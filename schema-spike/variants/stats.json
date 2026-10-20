@@ -1,0 +1,89 @@
+{
+ "release_nodes": 3256,
+ "skipped_pending": 184,
+ "skipped_external": 233,
+ "classes_generated": 869,
+ "structs": 776,
+ "enumeration_types": 93,
+ "enumeration_members": 515,
+ "properties": 1425,
+ "union_enums": 170,
+ "flattened_stored_properties": 57680,
+ "superseded_terms": 92,
+ "superseded_generated": 91,
+ "dropped_props_subset": 0,
+ "max_props_per_struct": 168,
+ "data_types": [
+  "Boolean",
+  "CssSelectorType",
+  "DataType",
+  "Date",
+  "DateTime",
+  "Distance",
+  "Duration",
+  "Energy",
+  "Float",
+  "Integer",
+  "Mass",
+  "Number",
+  "PronounceableText",
+  "Quantity",
+  "Text",
+  "Time",
+  "URL",
+  "XPathType"
+ ],
+ "variants": {
+  "a": {
+   "bytes": 5765048,
+   "files": 808,
+   "modules": {
+    "SchemaOrg": 808
+   }
+  },
+  "b": {
+   "bytes": 6359713,
+   "files": 807,
+   "modules": {
+    "SchemaOrg": 807
+   }
+  },
+  "c": {
+   "bytes": 6376009,
+   "files": 807,
+   "modules": {
+    "SchemaOrgCore": 31,
+    "SchemaOrgCreativeWorks": 153,
+    "SchemaOrgIntangibles": 93,
+    "SchemaOrgActions": 111,
+    "SchemaOrgPlacesOrganizations": 230,
+    "SchemaOrgCommerce": 75,
+    "SchemaOrgHealth": 80,
+    "SchemaOrgEvents": 34
+   }
+  },
+  "d": {
+   "bytes": 7880305,
+   "files": 807,
+   "modules": {
+    "SchemaOrg": 807
+   }
+  },
+  "e": {
+   "bytes": 735770,
+   "files": 831,
+   "modules": {
+    "SchemaOrg": 831
+   }
+  }
+ },
+ "domains": {
+  "CreativeWorks": 153,
+  "Intangibles": 93,
+  "Actions": 111,
+  "PlacesOrganizations": 230,
+  "Commerce": 75,
+  "Health": 80,
+  "Events": 34
+ }
+}

@@ -1,0 +1,13 @@
+{
+	"Frontend.NumProcessFailures": 1,
+	"Frontend.NumInstructionsExecuted": 46679626903,
+	"Frontend.WallClockMicroseconds": 318289,
+	"Frontend.MaxMallocUsage": 452674952,
+	"AST.NumASTBytesAllocated": 60537,
+	"AST.NumDepScanFilesystemLookups": 114,
+	"Parse.NumFunctionsParsed": 2,
+	"time.swift-frontend.App-all-arm64_apple_macos14.0--Onone.wall": 3.1828784942626953e-01,
+	"time.swift-frontend.App-all-arm64_apple_macos14.0--Onone.user": 3.9582600000000001e-01,
+	"time.swift-frontend.App-all-arm64_apple_macos14.0--Onone.sys": 1.1794600000000011e-01,
+	"time.swift-frontend.App-all-arm64_apple_macos14.0--Onone.instr": 3.4613425820000000e+09
+}

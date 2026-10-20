@@ -1,0 +1,98 @@
+waiting for AC power 16:47:25
+AC power back 03:33:28
+z debug run1 cold 3.9s load 21.2->21.1 AC
+z debug run1 incremental 0.77s
+f debug run1 cold 5.3s load 21.1->23.2 AC
+f debug run1 incremental 1.10s
+g debug run1 cold 5.2s load 23.2->22.5 AC
+g debug run1 incremental 0.99s
+e debug run1 cold 10.7s load 22.5->20.0 AC
+e debug run1 incremental 1.38s
+c debug run1 cold 22.5s load 20.0->25.7 AC
+c debug run1 incremental 1.46s
+d debug run1 cold 20.7s load 24.7->23.4 AC
+d debug run1 incremental 1.34s
+a debug run1 cold 39.6s load 23.4->44.6 AC
+a debug run1 incremental 1.66s
+b debug run1 cold 24.2s load 41.6->40.6 AC
+b debug run1 incremental 1.60s
+z release run1 cold 1.7s load 38.1->38.1 AC
+z release run1 incremental 0.75s
+f release run1 cold 11.5s load 38.1->31.2 AC
+f release run1 incremental 1.20s
+g release run1 cold 6.2s load 31.2->29.2 AC
+g release run1 incremental 1.10s
+e release run1 cold 21.5s load 29.2->22.3 AC
+e release run1 incremental 1.65s
+c release run1 cold 98.2s load 22.3->18.3 AC
+c release run1 incremental 3.24s
+d release run1 cold 176.5s load 18.3->33.2 AC
+d release run1 incremental 4.81s
+a release run1 cold 190.9s load 30.9->29.6 AC
+a release run1 incremental 4.07s
+b release run1 cold 231.0s load 29.6->9.8 AC
+b release run1 incremental 3.79s
+z debug run2 cold 1.6s load 9.2->9.2 AC
+z debug run2 incremental 0.72s
+f debug run2 cold 5.0s load 8.7->9.0 AC
+f debug run2 incremental 0.87s
+g debug run2 cold 4.9s load 9.0->9.6 AC
+g debug run2 incremental 0.86s
+e debug run2 cold 9.8s load 9.6->9.2 AC
+e debug run2 incremental 1.17s
+c debug run2 cold 22.7s load 9.2->10.5 AC
+c debug run2 incremental 1.34s
+d debug run2 cold 20.0s load 10.5->11.0 AC
+d debug run2 incremental 1.28s
+a debug run2 cold 40.0s load 11.0->11.4 AC
+a debug run2 incremental 1.53s
+b debug run2 cold 23.0s load 11.0->10.8 AC
+b debug run2 incremental 1.36s
+z release run2 cold 1.5s load 10.0->10.0 AC
+z release run2 incremental 0.91s
+f release run2 cold 11.3s load 10.0->8.3 AC
+f release run2 incremental 1.21s
+g release run2 cold 6.1s load 8.3->7.8 AC
+g release run2 incremental 1.07s
+e release run2 cold 21.0s load 7.8->6.2 AC
+e release run2 incremental 1.57s
+c release run2 cold 97.6s load 5.9->11.3 AC
+c release run2 incremental 3.14s
+d release run2 cold 173.9s load 10.6->8.1 AC
+d release run2 incremental 3.19s
+a release run2 cold 190.2s load 8.1->10.5 AC
+a release run2 incremental 4.01s
+b release run2 cold 230.1s load 10.3->12.9 AC
+b release run2 incremental 3.86s
+z debug run3 cold 2.0s load 12.0->12.0 AC
+z debug run3 incremental 0.72s
+f debug run3 cold 5.0s load 12.0->11.2 AC
+f debug run3 incremental 0.86s
+g debug run3 cold 4.8s load 11.2->10.5 AC
+g debug run3 incremental 0.90s
+e debug run3 cold 10.6s load 10.5->9.4 AC
+e debug run3 incremental 1.17s
+c debug run3 cold 23.1s load 9.4->13.8 AC
+c debug run3 incremental 1.39s
+d debug run3 cold 19.9s load 13.8->13.3 AC
+d debug run3 incremental 1.28s
+a debug run3 cold 40.7s load 13.3->14.3 AC
+a debug run3 incremental 1.54s
+b debug run3 cold 24.7s load 13.4->12.6 AC
+b debug run3 incremental 1.50s
+z release run3 cold 1.5s load 12.6->12.6 AC
+z release run3 incremental 0.89s
+f release run3 cold 11.3s load 12.6->11.6 AC
+f release run3 incremental 1.18s
+g release run3 cold 6.1s load 11.6->11.4 AC
+g release run3 incremental 1.24s
+e release run3 cold 21.1s load 11.4->8.3 AC
+e release run3 incremental 1.55s
+c release run3 cold 98.2s load 8.3->15.7 AC
+c release run3 incremental 3.17s
+d release run3 cold 173.9s load 15.7->8.5 AC
+d release run3 incremental 3.22s
+a release run3 cold 192.5s load 8.1->15.2 AC
+a release run3 incremental 4.07s
+b release run3 cold 230.0s load 14.3->10.2 AC
+b release run3 incremental 3.84s

@@ -1,0 +1,9 @@
+variant,config,run,kind,seconds,load1_before,load1_after,power,swift,time
+b,debug,1,cold,34.55,6.67,18.74,battery,swift,15:42:08
+b,debug,1,incremental,1.55,18.74,18.74,battery,swift,15:42:09
+f,debug,1,cold,10.44,18.74,16.46,battery,swift,15:42:20
+f,debug,1,incremental,1.47,16.46,15.86,battery,swift,15:42:22
+b,release,1,cold,326.00,15.86,20.52,battery,swift,15:47:48
+b,release,1,incremental,4.49,20.52,19.11,battery,swift,15:47:52
+f,release,1,cold,14.03,19.11,16.56,battery,swift,15:48:06
+f,release,1,incremental,1.20,16.56,15.31,battery,swift,15:48:08
