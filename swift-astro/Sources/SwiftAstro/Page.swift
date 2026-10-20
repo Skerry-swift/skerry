@@ -1,0 +1,100 @@
+import Foundation
+
+/// Renderable page content: head metadata plus body markup. Status pages (not found,
+/// error) conform to this alone; routed pages conform to ``Page``.
+public protocol PageContent<Route>: Sendable {
+    associatedtype Route: Routable
+    associatedtype Content: HTML
+
+    var meta: PageMeta<Route> { get }
+    @HTMLBuilder var content: Content { get }
+}
+
+/// A page is a Swift type: the route enum supplies its URL and rendering mode, `meta` its
+/// head, and `content` its markup. `Page` owns `<html>`, `<head>`, `<body>`, the skip link
+/// and `<main>`.
+///
+/// Conform to ``PrerenderedPage`` or ``OnDemandPage``, never to `Page` alone: the two
+/// differ in what `load` can see, so a prerendered page cannot read a request.
+public protocol Page<Route>: PageContent {
+    /// The page's linkable heading ids. Defaults to none.
+    associatedtype Anchors: PageAnchor = NoAnchors
+
+    /// Extra security headers for this page type, such as cross-origin isolation.
+    static var security: PageSecurity { get }
+}
+
+public extension Page {
+    static var security: PageSecurity { .standard }
+}
+
+/// A page the static build renders once per route into `dist/`.
+public protocol PrerenderedPage<Route>: Page {
+    /// Every route this page renders in the static build.
+    static func routes(in site: Site<Route>) async throws -> [Route]
+
+    /// Loads the page for one of its routes. The context has no request, since the
+    /// output is the same for every visitor. Throw ``PageError`` to pick the response.
+    static func load(_ route: Route, in context: PrerenderContext<Route>) async throws -> Self
+}
+
+/// A page the server renders for every request.
+public protocol OnDemandPage<Route>: Page {
+    /// On-demand routes that should appear in the sitemap. None by default.
+    static func sitemapRoutes(in site: Site<Route>) async throws -> [Route]
+
+    /// Loads the page for a request. Throw ``PageError`` to pick the response.
+    static func load(_ route: Route, in context: RequestContext<Route>) async throws -> Self
+}
+
+public extension OnDemandPage {
+    static func sitemapRoutes(in site: Site<Route>) async throws -> [Route] { [] }
+}
+
+extension Page {
+    public static var anchorsType: ObjectIdentifier { ObjectIdentifier(Anchors.self) }
+    public static var anchorsName: String { String(reflecting: Anchors.self) }
+}
+
+/// What a prerendered page's `load` can see: the site and the route, never a request.
+public struct PrerenderContext<Route: Routable>: Sendable {
+    public let site: Site<Route>
+    public let route: Route
+}
+
+/// What an on-demand page's `load` can see, including the request.
+public struct RequestContext<Route: Routable>: Sendable {
+    public let site: Site<Route>
+    public let route: Route
+    public let request: RequestInfo
+
+    /// True when the browser is prefetching (`Sec-Purpose: prefetch`), so side effects can wait.
+    public var isPrefetch: Bool {
+        request.header("sec-purpose")?.contains("prefetch") ?? false
+    }
+}
+
+/// The parts of an HTTP request an on-demand page may read.
+public struct RequestInfo: Sendable {
+    public let method: String
+    public let headers: [String: String]
+
+    public init(method: String, headers: [String: String]) {
+        self.method = method
+        self.headers = Dictionary(headers.map { ($0.key.lowercased(), $0.value) }, uniquingKeysWith: { $1 })
+    }
+
+    public func header(_ name: String) -> String? {
+        headers[name.lowercased()]
+    }
+}
+
+/// Thrown from `load` to choose the response instead of building status codes by hand.
+public enum PageError: Error, Sendable {
+    /// 404 on demand; fails the static build.
+    case notFound
+    /// 308 or 307 on demand; a redirect page in the static build.
+    case redirect(to: any Routable, permanent: Bool)
+    /// 401 on demand; fails the static build.
+    case unauthorized
+}

@@ -1,0 +1,92 @@
+import Foundation
+
+/// Everything a page puts in `<head>`: title, description, canonical URL, Open Graph and
+/// one JSON-LD `@graph`. Authors state intent; `Page` writes the tags.
+public struct PageMeta<Route: Routable>: Sendable {
+    public enum Canonical: Sendable {
+        /// The route being rendered. The default.
+        case current
+        /// Another route, for duplicate content.
+        case route(Route)
+        /// No canonical link (status pages).
+        case none
+    }
+
+    public var title: String
+    public var description: String
+    public var canonical: Canonical
+    public var kind: PageKind<Route>
+    public var image: SocialImage?
+    /// Adds `<meta name="robots" content="noindex">` and leaves the page out of the sitemap.
+    public var noindex: Bool
+    /// `lastmod` in the sitemap. Defaults to the article's modified or published date.
+    public var lastModified: Date?
+    /// `Cache-Control` for the page; see ``cache(_:)``.
+    public var cachePolicy: CachePolicy = .default
+
+    public init(
+        title: String,
+        description: String,
+        canonical: Route? = nil,
+        schema kind: PageKind<Route> = .website,
+        image: SocialImage? = nil,
+        noindex: Bool = false,
+        lastModified: Date? = nil
+    ) {
+        self.title = title
+        self.description = description
+        self.canonical = canonical.map(Canonical.route) ?? .current
+        self.kind = kind
+        self.image = image
+        self.noindex = noindex
+        self.lastModified = lastModified
+    }
+
+    /// Overrides the default cache headers: `.cache(.public(maxAge: .minutes(5)))`.
+    public func cache(_ policy: CachePolicy) -> Self {
+        var copy = self
+        copy.cachePolicy = policy
+        return copy
+    }
+
+    /// Meta for a page that has no URL of its own, such as the not-found page.
+    public static func status(title: String, description: String) -> Self {
+        var meta = PageMeta(title: title, description: description, noindex: true)
+        meta.canonical = .none
+        return meta
+    }
+
+    var sitemapDate: Date? {
+        if let lastModified { return lastModified }
+        if case .article(let info) = kind { return info.modified ?? info.published }
+        return nil
+    }
+
+    var openGraphType: String {
+        switch kind {
+        case .article: "article"
+        case .profile: "profile"
+        case .website, .collection, .game, .discussion, .howTo: "website"
+        }
+    }
+}
+
+/// The image social cards and JSON-LD use. `alt` is required.
+public struct SocialImage: Sendable {
+    public var url: String
+    public var alt: String
+    public var width: Int?
+    public var height: Int?
+
+    /// `url` is absolute or root-relative; root-relative URLs are resolved against the site URL.
+    public init(url: String, alt: String, width: Int? = nil, height: Int? = nil) {
+        self.url = url
+        self.alt = alt
+        self.width = width
+        self.height = height
+    }
+
+    public init(_ asset: PublicAsset, alt: String, width: Int? = nil, height: Int? = nil) {
+        self.init(url: asset.href, alt: alt, width: width, height: height)
+    }
+}

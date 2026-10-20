@@ -1,0 +1,81 @@
+import Foundation
+
+/// Command-line entry point for a site executable:
+///
+///     swift run SampleSite build [--out dist] [--previous <dir with last deploy's sitemap.xml>]
+///     swift run SampleSite serve [--port 8080] [--host 127.0.0.1]
+///     SWIFT_ASTRO_STAGE=production swift run SampleSite serve [--dist dist]
+///
+/// `serve` needs an HTTP server, which lives in the separate `SwiftAstroServer` product so
+/// static-only sites do not compile it: use `ServerCommand.run(site)` from there, or pass
+/// `serve:` yourself.
+public enum SiteCommand {
+    /// Starts an HTTP server for `SiteServer` on a host and port.
+    public typealias Serve<Route: Routable> = @Sendable (SiteServer<Route>, String, Int) async throws -> Void
+
+    public static func run<Route: Routable>(
+        _ site: Site<Route>,
+        arguments: [String] = Array(CommandLine.arguments.dropFirst()),
+        serve: Serve<Route>? = nil
+    ) async -> Int32 {
+        func option(_ name: String) -> String? {
+            guard let index = arguments.firstIndex(of: name), index + 1 < arguments.count else { return nil }
+            return arguments[index + 1]
+        }
+        let command = arguments.first ?? "build"
+        do {
+            switch command {
+            case "build":
+                #if DEBUG
+                // Debug builds render about 20 times slower (unspecialized generics,
+                // unoptimized hashing); fine for `serve`, slow for a whole site.
+                FileHandle.standardError.write(Data("swift-astro: this is a debug build; for production output use `swift build -c release` (about 20x faster to render).\n".utf8))
+                #endif
+                let out = URL(fileURLWithPath: option("--out") ?? "dist", relativeTo: URL(fileURLWithPath: FileManager.default.currentDirectoryPath))
+                let started = Date()
+                let previous = option("--previous").map { URL(fileURLWithPath: $0, isDirectory: true) }
+                let report = try await StaticBuilder(site: site, outputDirectory: out.standardizedFileURL, previousSitemapDirectory: previous).build()
+                print("swift-astro: built \(report.pages.count) pages (\(report.unchangedFiles) files unchanged, \(report.removedFiles.count) stale files removed; budgets: \(report.measuredPages) measured, \(report.reusedMeasurements) reused, \(report.unmeasuredPages) off), \(report.redirects.count) redirects, \(report.files.count) files into \(out.standardizedFileURL.path) in \(String(format: "%.2f", Date().timeIntervalSince(started)))s")
+                print("Route weights (\(report.compression.rawValue)):")
+                for weight in report.weights {
+                    let top = weight.largest.prefix(3).map { "\($0.name) \($0.size)" }.joined(separator: ", ")
+                    print("  \(weight.path)  html \(weight.html)  css \(weight.css)  js \(weight.js)  wasm \(weight.wasm)  img \(weight.images)  requests \(weight.requests)  [largest: \(top)]")
+                }
+                if !report.redirects.isEmpty {
+                    print("Redirects (written to _redirects):")
+                    for redirect in report.redirects { print("  \(redirect.from) -> \(redirect.to) \(redirect.permanent ? 308 : 307)") }
+                }
+                if !report.unappliedHeaders.isEmpty {
+                    print("warning: static header mode is metaFallback; these headers are not applied:")
+                    for header in report.unappliedHeaders { print("  - \(header)") }
+                }
+                for warning in report.warnings { print("warning: \(warning)") }
+                print(site.staticHeaders == .headersFile ? "Headers for every page (written to _headers):" : "Headers the server would send (CSP and referrer go in <meta> tags):")
+                for (name, value) in report.pageHeaders { print("  \(name): \(value)") }
+                return 0
+            case "serve":
+                guard let serve else {
+                    FileHandle.standardError.write(Data("swift-astro: this site was built without a server. Add the SwiftAstroServer product and call ServerCommand.run(site), or deploy dist/ to a static host.\n".utf8))
+                    return 64
+                }
+                var site = site
+                // Production headers (HSTS, upgrade-insecure-requests) break plain-http localhost.
+                if ProcessInfo.processInfo.environment["SWIFT_ASTRO_STAGE"] == nil { site.stage = .development }
+                let host = option("--host") ?? "127.0.0.1", port = option("--port").flatMap(Int.init) ?? 8080
+                if site.stage == .production {
+                    let dist = URL(fileURLWithPath: option("--dist") ?? "dist", isDirectory: true).standardizedFileURL
+                    try await serve(SiteServer(site: site, prebuilt: dist), host, port)
+                } else {
+                    try await serve(SiteServer(site: site), host, port)
+                }
+                return 0
+            default:
+                FileHandle.standardError.write(Data("usage: build [--out dir] [--previous dir] | serve [--host h] [--port n] [--dist dir]\n".utf8))
+                return 64
+            }
+        } catch {
+            FileHandle.standardError.write(Data("swift-astro: \(error)\n".utf8))
+            return 1
+        }
+    }
+}
