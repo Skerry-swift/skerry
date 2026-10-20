@@ -1,0 +1,9 @@
+---
+import Base from '../layouts/Base.astro';
+import { website, publisher } from '../site';
+const graph = { '@context': 'https://schema.org', '@graph': [website, publisher] };
+---
+<Base title="Page not found" description="There is no page at this address." noindex graph={graph}>
+  <h1>Page not found</h1>
+  <p><a href="/">Go to the home page</a></p>
+</Base>

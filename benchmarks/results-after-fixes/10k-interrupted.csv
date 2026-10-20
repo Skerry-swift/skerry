@@ -1,0 +1,13 @@
+config,kind,run,phase,seconds,max_rss_bytes,load1,power
+astro-10k,cold,1,site,5.95,4848107520,8.83,ac
+astro-10k-c32,cold,1,site,5.02,3935518720,8.17,ac
+astro-10k-par10,cold,1,site,12.56,11632672768,7.60,ac
+swift-fixed-10k,cold,1,resolve,15.51,129204224,6.87,ac
+swift-fixed-10k,cold,1,compile,14.03,550404096,6.00,ac
+swift-fixed-10k,cold,1,site,1.51,176472064,5.79,ac
+swift-fixed-10k-budgets-off,fresh,1,site,1.28,142016512,5.97,ac
+astro-10k,warm,1,site,6.77,3667673088,5.81,ac
+astro-10k-inc-c32,warm,1,site,5.78,3425861632,5.09,ac
+swift-fixed-10k,warm,1,compile,1.95,181600256,5.33,ac
+swift-fixed-10k,warm,1,site,0.89,162234368,5.06,battery
+astro-10k,cold,2,site,6.42,4842225664,5.06,battery

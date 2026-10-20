@@ -1,0 +1,16 @@
+config,kind,run,phase,seconds,max_rss_bytes,load1,power
+swift-fixed,fresh,1,site,3.08,92635136,7.89,ac
+swift-fixed-budgets-off,fresh,1,site,0.60,78544896,7.74,ac
+swift-fixed,fresh,2,site,2.98,92733440,7.44,ac
+swift-fixed-budgets-off,fresh,2,site,0.59,78544896,7.48,ac
+swift-fixed,fresh,3,site,3.01,92438528,7.12,ac
+swift-fixed-budgets-off,fresh,3,site,0.59,78004224,7.19,ac
+swift-fixed,fresh,4,site,3.13,92225536,7.02,ac
+swift-fixed-budgets-off,fresh,4,site,0.61,78561280,6.62,ac
+swift-fixed,fresh,5,site,3.11,93274112,6.41,ac
+swift-fixed-budgets-off,fresh,5,site,0.62,78839808,6.41,ac
+astro-fresh,cold,1,site,3.85,2742206464,7.36,ac
+astro-fresh,cold,2,site,3.28,2730950656,7.74,ac
+astro-fresh,cold,3,site,3.16,2707537920,7.48,ac
+astro-fresh,cold,4,site,3.24,2724790272,7.19,ac
+astro-fresh,cold,5,site,3.23,2161442816,6.62,ac

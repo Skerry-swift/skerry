@@ -1,0 +1,24 @@
+---
+import { getCollection, render } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import { articleGraph, displayDate, isoDay } from '../../site';
+
+export async function getStaticPaths() {
+  const posts = await getCollection('posts');
+  return posts.map((post) => ({ params: { slug: post.id }, props: { post } }));
+}
+
+const { post } = Astro.props;
+const { Content } = await render(post);
+const path = `/posts/${post.id}/`;
+---
+<Base title={post.data.title} description={post.data.summary} path={path} ogType="article"
+      published={post.data.date} graph={articleGraph(path, post.data.title, post.data.summary, post.data.date)}>
+  <article>
+    <h1>{post.data.title}</h1>
+    <p class="meta">Published <time datetime={isoDay(post.data.date)}>{displayDate(post.data.date)}</time></p>
+    <ul class="tags">{post.data.tags.map((tag) => <li>{tag}</li>)}</ul>
+    <Content />
+    <footer><p><a href="/">All posts</a></p></footer>
+  </article>
+</Base>

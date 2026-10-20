@@ -1,0 +1,50 @@
+import Foundation
+
+/// A file from a target's `Public/` folder. The build plugin generates one static symbol per
+/// file (`PublicAsset.stylesCss`) with its content hash and SRI integrity, so a missing or
+/// misspelled asset is a compile error and URLs change whenever content does.
+public struct PublicAsset: Sendable, Hashable {
+    /// Path inside `Public/`, for example `styles.css`.
+    public let source: String
+    public let contentHash: String
+    /// `sha256-…` for the `integrity` attribute.
+    public let integrity: String
+    /// The file inside the target's resource bundle.
+    public let url: URL?
+
+    public init(source: String, contentHash: String, integrity: String, url: URL?) {
+        self.source = source
+        self.contentHash = contentHash
+        self.integrity = integrity
+        self.url = url
+    }
+
+    /// The hashed, cache-forever URL: `/_astro/styles.1a2b3c4d5e.css`.
+    public var href: String {
+        let name = (source as NSString).deletingPathExtension
+        let ext = (source as NSString).pathExtension
+        return "/_astro/" + name + "." + contentHash + (ext.isEmpty ? "" : "." + ext)
+    }
+
+    public var contentType: String {
+        switch (source as NSString).pathExtension.lowercased() {
+        case "css": "text/css; charset=utf-8"
+        case "js", "mjs": "text/javascript; charset=utf-8"
+        case "svg": "image/svg+xml"
+        case "png": "image/png"
+        case "jpg", "jpeg": "image/jpeg"
+        case "webp": "image/webp"
+        case "avif": "image/avif"
+        case "ico": "image/x-icon"
+        case "woff2": "font/woff2"
+        case "txt": "text/plain; charset=utf-8"
+        case "json", "webmanifest": "application/json"
+        default: "application/octet-stream"
+        }
+    }
+
+    public func data() throws -> Data {
+        guard let url else { throw SiteBuildError(["Public/\(source) is missing from the resource bundle"]) }
+        return try Data(contentsOf: url)
+    }
+}

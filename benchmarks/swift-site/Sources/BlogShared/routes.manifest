@@ -1,0 +1,6 @@
+# The benchmark blog's routes.
+enum Route
+
+# case    shape
+home      /
+post      /posts/:slug
