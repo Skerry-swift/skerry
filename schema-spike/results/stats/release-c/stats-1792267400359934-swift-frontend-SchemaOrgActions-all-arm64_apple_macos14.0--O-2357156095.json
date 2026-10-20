@@ -1,0 +1,10 @@
+{
+	"Frontend.NumProcessFailures": 1,
+	"Frontend.NumInstructionsExecuted": 43281496141,
+	"Frontend.WallClockMicroseconds": 447191,
+	"Frontend.MaxMallocUsage": 711198808,
+	"AST.NumASTBytesAllocated": 3457280,
+	"AST.NumDepScanFilesystemLookups": 113,
+	"Parse.NumFunctionsParsed": 272,
+	"Parse.NumIterableDeclContextParsed": 111
+}

@@ -1,0 +1,9 @@
+variant,config,run,kind,seconds,load1_before,load1_after,power,swift,time
+e,debug,1,cold,15.47,6.85,6.82,AC,/Users/proxy-alt/Library/Developer/Toolchains/swift-6.4.1-RELEASE.xctoolchain/usr/bin/swift,04:19:15
+e,debug,1,incremental,1.05,6.82,6.82,AC,/Users/proxy-alt/Library/Developer/Toolchains/swift-6.4.1-RELEASE.xctoolchain/usr/bin/swift,04:19:17
+b,debug,1,cold,27.49,6.82,9.32,AC,/Users/proxy-alt/Library/Developer/Toolchains/swift-6.4.1-RELEASE.xctoolchain/usr/bin/swift,04:19:44
+b,debug,1,incremental,1.25,9.32,9.32,AC,/Users/proxy-alt/Library/Developer/Toolchains/swift-6.4.1-RELEASE.xctoolchain/usr/bin/swift,04:19:46
+e,release,1,cold,24.35,9.32,6.95,AC,/Users/proxy-alt/Library/Developer/Toolchains/swift-6.4.1-RELEASE.xctoolchain/usr/bin/swift,04:20:10
+e,release,1,incremental,1.45,6.95,6.95,AC,/Users/proxy-alt/Library/Developer/Toolchains/swift-6.4.1-RELEASE.xctoolchain/usr/bin/swift,04:20:12
+b,release,1,cold,260.76,6.95,10.36,AC,/Users/proxy-alt/Library/Developer/Toolchains/swift-6.4.1-RELEASE.xctoolchain/usr/bin/swift,04:24:33
+b,release,1,incremental,3.88,10.36,9.77,AC,/Users/proxy-alt/Library/Developer/Toolchains/swift-6.4.1-RELEASE.xctoolchain/usr/bin/swift,04:24:37

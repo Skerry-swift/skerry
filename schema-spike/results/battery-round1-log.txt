@@ -1,0 +1,20 @@
+z debug run1 cold 2.7s load 8.0->7.9 battery
+z debug run1 incremental 0.79s
+f debug run1 cold 8.3s load 7.9->10.9 battery
+f debug run1 incremental 1.13s
+g debug run1 cold 6.0s load 10.9->10.3 battery
+g debug run1 incremental 0.96s
+e debug run1 cold 10.7s load 10.3->9.7 battery
+e debug run1 incremental 1.19s
+c debug run1 cold 28.6s load 9.7->17.9 battery
+c debug run1 incremental 1.54s
+d debug run1 cold 26.8s load 17.9->35.7 battery
+d debug run1 incremental 1.46s
+a debug run1 cold 54.1s load 33.2->37.6 battery
+a debug run1 incremental 1.77s
+b debug run1 cold 33.6s load 34.9->28.9 battery
+b debug run1 incremental 1.56s
+z release run1 cold 1.8s load 28.9->28.9 battery
+z release run1 incremental 0.80s
+f release run1 cold 23.5s load 27.0->32.4 battery
+f release run1 incremental 1.28s

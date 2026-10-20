@@ -1,0 +1,1 @@
+Article,BlogPosting,NewsArticle,Person,Organization,WebSite,WebPage,BreadcrumbList,ListItem,ImageObject,Product,Offer,AggregateRating,Review,Rating,Brand,MusicEvent,Event,Place,PostalAddress,GeoCoordinates,LocalBusiness,OpeningHoursSpecification,FAQPage,Question,Answer,VideoObject,SearchAction,EntryPoint,MusicGroup

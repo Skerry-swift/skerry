@@ -1,0 +1,45 @@
+{
+ "release_nodes": 3256,
+ "skipped_pending": 184,
+ "skipped_external": 233,
+ "classes_generated": 63,
+ "structs": 41,
+ "enumeration_types": 22,
+ "enumeration_members": 75,
+ "properties": 415,
+ "union_enums": 70,
+ "flattened_stored_properties": 2893,
+ "superseded_terms": 92,
+ "superseded_generated": 26,
+ "dropped_props_subset": 46,
+ "max_props_per_struct": 145,
+ "data_types": [
+  "Boolean",
+  "CssSelectorType",
+  "DataType",
+  "Date",
+  "DateTime",
+  "Distance",
+  "Duration",
+  "Energy",
+  "Float",
+  "Integer",
+  "Mass",
+  "Number",
+  "PronounceableText",
+  "Quantity",
+  "Text",
+  "Time",
+  "URL",
+  "XPathType"
+ ],
+ "variants": {
+  "b": {
+   "bytes": 343841,
+   "files": 50,
+   "modules": {
+    "SchemaOrg": 50
+   }
+  }
+ }
+}
