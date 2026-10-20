@@ -59,7 +59,7 @@ Compiling is the slow part of a swift-astro build: a cold release compile of the
 | | Debug | Release |
 | --- | --- | --- |
 | Cold compile | 7.6 s | 15–18 s |
-| Rebuild after editing one line of site code | 1.9 s | 5.8 s |
+| Rebuild after editing one line of site code | 1.9 s | 2.8–3.5 s (5–6 s when SwiftPM re-reads the manifests) |
 | Render one page (CPU, approximate) | about 25 ms | under 1 ms |
 | Full `build` of 5,000 pages | 15 s | 0.7 s |
 
@@ -83,6 +83,21 @@ A restored cache compiles nothing that hasn't changed, even though a fresh check
 - **SwiftPM's deprecated `--build-system native`** recompiled 45 files after a restore, so the default build system is the one to use.
 - **Size:** the cache was 420–530 MB.
 - **How this was tested:** a fresh checkout was simulated by giving every file a new timestamp and restoring `.build` from an archive. The workflow itself hasn't run on GitHub, whose hosted runners are slower than the M5 used here.
+
+**Where the rest of an incremental build goes.** Measured on 2026-10-19 on AC power, release builds of the benchmark site, three runs each in two interleaved rounds:
+
+| | Current package | Package without `SwiftAstroServer` |
+| --- | --- | --- |
+| Remote packages resolved | 26 | 2 |
+| Cold, including fetching dependencies | 30.8 s | 15.2 s |
+| No-op rebuild | 1.6–2.4 s | 0.8–1.3 s |
+| Edit one line | 2.8–3.5 s | 2.0–2.2 s |
+| Rebuild with manifests re-read (`--manifest-cache none`) | 4.6–5.1 s | 1.5–1.6 s |
+| Load the package graph alone (`show-dependencies`) | 3.3–3.5 s | 0.9 s |
+
+- **Hummingbird's dependency graph is the biggest fixed cost.** The benchmark site never imports the server, but SwiftPM still resolves and evaluates the manifests of the 22 packages Hummingbird brings in, on every build where its manifest cache misses. Moving the server into its own package (sites that serve on-demand routes would depend on both) would cut about 1 s from every build and 3 s whenever manifests are re-read. That is a package-shape change against DESIGN.md, so it is proposed, not made.
+- **The codegen plugin is not the cost.** The tool runs in under 10 ms. Building it takes about 4 s from scratch, in parallel with larger modules, so shipping it prebuilt would save at most a second or two of a cold build.
+- **The compile itself is small.** The site's own module compiles and links in well under a second; most of an edit build is SwiftPM planning and the plugin sandbox.
 
 A content-only change, once phase 4's collections load Markdown at build time, needs no compile beyond the no-op: about 2 s of `swift build` plus well under 2 s of `build` for 10,000 pages.
 
