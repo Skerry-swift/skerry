@@ -82,24 +82,25 @@ A restored cache compiles nothing that hasn't changed, even though a fresh check
 - **Linux** re-plans and re-links every module after a restore, without recompiling, which is why it takes 10 s rather than 2 s.
 - **SwiftPM's deprecated `--build-system native`** recompiled 45 files after a restore, so the default build system is the one to use.
 - **Size:** the cache was 420–530 MB.
-- **How this was tested:** a fresh checkout was simulated by giving every file a new timestamp and restoring `.build` from an archive. The same recipe runs as this repository's CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)), on GitHub's `ubuntu-latest` runner in the `swift:6.4` container, building the package with its tests in debug: 3 min 15 s cold, and 33 s with the cache restored (2026-10-20). All tests pass there.
+- **How this was tested:** a fresh checkout was simulated by giving every file a new timestamp and restoring `.build` from an archive. The same recipe runs as this repository's CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)), on GitHub's `ubuntu-latest` runner in the `swift:6.4` container, building the package with its tests in debug (a second job builds `swift-astro-server` and the sample site): 3 min 15 s cold, and 33 s with the cache restored (2026-10-20). All tests pass there.
 
-**Where the rest of an incremental build goes.** Measured on 2026-10-19 on AC power, release builds of the benchmark site, three runs each in two interleaved rounds:
+**Where the rest of an incremental build goes.** Release builds of the benchmark site, three runs each in two interleaved rounds, on AC power throughout, measured on 2026-10-19 with [`benchmarks/server-split-bench.sh`](../benchmarks/server-split-bench.sh). The earlier column is the package as it was, with `SwiftAstroServer` as a target here; the later one is after the server moved to its own package, `swift-astro-server`:
 
-| | Current package | Package without `SwiftAstroServer` |
+| | Server target in this package | Server in `swift-astro-server` |
 | --- | --- | --- |
 | Remote packages resolved | 26 | 2 |
-| Cold, including fetching dependencies | 30.8 s | 15.2 s |
-| No-op rebuild | 1.6–2.4 s | 0.8–1.3 s |
-| Edit one line | 2.8–3.5 s | 2.0–2.2 s |
-| Rebuild with manifests re-read (`--manifest-cache none`) | 4.6–5.1 s | 1.5–1.6 s |
-| Load the package graph alone (`show-dependencies`) | 3.3–3.5 s | 0.9 s |
+| Cold, including fetching dependencies | 25 s | 17 s |
+| No-op rebuild | 1.8–2.4 s | 1.0–1.3 s |
+| Edit one line | 3.1–3.3 s | 2.2–2.3 s |
+| Rebuild with manifests re-read (`--manifest-cache none`) | 5.6–6.2 s (one run 8.3 s) | 1.6–2.0 s |
+| Load the package graph alone (`show-dependencies`) | 4.1–4.8 s (one run 6.7 s) | 0.9–1.1 s |
 
-- **Hummingbird's dependency graph is the biggest fixed cost.** The benchmark site never imports the server, but SwiftPM still resolves and evaluates the manifests of the 22 packages Hummingbird brings in, on every build where its manifest cache misses. Moving the server into its own package (sites that serve on-demand routes would depend on both) would cut about 1 s from every build and 3 s whenever manifests are re-read. That is a package-shape change against DESIGN.md, so it is proposed, not made.
+- **Hummingbird's dependency graph was the biggest fixed cost**, so the server now lives in its own package. The benchmark site never imports the server, but SwiftPM still resolved and evaluated the manifests of the 24 packages Hummingbird and swift-http-types bring in, on every build where its manifest cache missed. A static-only site now saves about 0.9 s on every build and about 4 s whenever manifests are re-read. A site that serves depends on both packages and still pays that cost.
+- **Earlier figures.** The proposal measured a trimmed copy of the package without the server: no-op 0.8–1.3 s, edit 2.0–2.2 s. The real split lands close to that. The earlier script never restored `Pages.swift` between edits, so a second round in the same site directory redeclares a constant and every edit build fails early; if the earlier second round reused its directory, its edit times are too low. The script now restores the file before each edit and marks failed builds; the raw results are in [`benchmarks/results-after-fixes/server-split-after.txt`](../benchmarks/results-after-fixes/server-split-after.txt).
 - **The codegen plugin is not the cost.** The tool runs in under 10 ms. Building it takes about 4 s from scratch, in parallel with larger modules, so shipping it prebuilt would save at most a second or two of a cold build.
 - **The compile itself is small.** The site's own module compiles and links in well under a second; most of an edit build is SwiftPM planning and the plugin sandbox.
 
-A content-only change, once phase 4's collections load Markdown at build time, needs no compile beyond the no-op: about 2 s of `swift build` plus well under 2 s of `build` for 10,000 pages.
+A content-only change, once phase 4's collections load Markdown at build time, needs no compile beyond the no-op: about 1 s of `swift build` plus well under 2 s of `build` for 10,000 pages.
 
 ## Layout
 
