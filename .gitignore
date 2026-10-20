@@ -1,0 +1,26 @@
+# macOS
+.DS_Store
+
+# Swift build products
+.build/
+.build-*/
+.swiftpm/
+*.noindex/
+dist/
+
+# Node / Astro
+node_modules/
+.astro/
+
+# Generated benchmark inputs (regenerate with benchmarks/generate_posts.py) and raw logs
+benchmarks/content/
+benchmarks/results*/logs/
+
+# Kept out of this repository
+wasm-split-spike/
+
+# Generated schema.org packages (regenerate with schema-spike/gen/gen.py; see schema-spike/README.md)
+schema-spike/variants/*/Sources/
+
+# Python
+__pycache__/
