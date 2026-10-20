@@ -1,0 +1,9 @@
+# The sample site's routes: one URL shape per case. The build plugin generates the
+# `Route` enum, its `location`, `init?(location:)` and `rendering` from this table.
+enum Route
+
+# case    shape                   options
+home      /
+about     /about
+post      /posts/:slug
+search    /search?q=:query        on-demand

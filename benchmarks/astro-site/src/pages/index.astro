@@ -1,0 +1,25 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import { SITE, collectionGraph, displayDate, isoDay } from '../site';
+
+// The 50 newest posts, as on the swift-astro side.
+const posts = (await getCollection('posts'))
+  .sort((a, b) => b.data.date.getTime() - a.data.date.getTime())
+  .slice(0, 50);
+const graph = collectionGraph(posts.map((p) => ({ path: `/posts/${p.id}/`, name: p.data.title })));
+---
+<Base title={SITE.name} description={SITE.description} path="/" graph={graph}>
+  <h1>Field Notes</h1>
+  <p>A 5,000-post benchmark blog.</p>
+  <section class="posts">
+    <h2>Latest posts</h2>
+    {posts.map((post) => (
+      <article class="post-summary">
+        <h3><a href={`/posts/${post.id}/`}>{post.data.title}</a></h3>
+        <p>{post.data.summary}</p>
+        <p class="meta"><time datetime={isoDay(post.data.date)}>{displayDate(post.data.date)}</time></p>
+      </article>
+    ))}
+  </section>
+</Base>

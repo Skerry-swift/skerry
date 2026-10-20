@@ -1,0 +1,41 @@
+--- swift-astro/Sources/SwiftAstro/Budgets.swift	2026-10-16 21:59:25
++++ patched/swift-astro/Sources/SwiftAstro/Budgets.swift	2026-10-16 22:22:45
+@@ -171,7 +171,14 @@
+     }
+ 
+     static var defaultMethod: CompressionMethod {
+-        brotliExecutable != nil ? .brotliBinary : fallbackMethod
++        // BENCHMARK PATCH 2: SWIFT_ASTRO_BUDGET_COMPRESSION=apple|zlib picks the fallback
++        // method even where a brotli binary is installed (the original has no switch).
++        switch ProcessInfo.processInfo.environment["SWIFT_ASTRO_BUDGET_COMPRESSION"] {
++        case "apple": return .appleBrotli
++        case "zlib": return .zlib
++        default: break
++        }
++        return brotliExecutable != nil ? .brotliBinary : fallbackMethod
+     }
+ 
+     static var fallbackMethod: CompressionMethod {
+@@ -199,12 +206,16 @@
+             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+             let files = blobs.indices.map { dir.appending(path: "f\($0)") }
+             for (blob, file) in zip(blobs, files) { try blob.write(to: file) }
+-            let process = Process()
+-            process.executableURL = executable
+-            process.arguments = ["-q", "11", "-k", "-f", "--"] + files.map(\.path)
+-            try process.run()
+-            process.waitUntilExit()
+-            guard process.terminationStatus == 0 else { return nil }
++            // BENCHMARK PATCH 1: Process accepts at most 4096 arguments, so run brotli in
++            // batches instead of once over every file (the original crashes past ~4,090 pages).
++            for start in stride(from: 0, to: files.count, by: 1000) {
++                let process = Process()
++                process.executableURL = executable
++                process.arguments = ["-q", "11", "-k", "-f", "--"] + files[start..<min(files.count, start + 1000)].map(\.path)
++                try process.run()
++                process.waitUntilExit()
++                guard process.terminationStatus == 0 else { return nil }
++            }
+             return try files.map { file in
+                 try FileManager.default.attributesOfItem(atPath: file.path + ".br")[.size] as? Int ?? 0
+             }

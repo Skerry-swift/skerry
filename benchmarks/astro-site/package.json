@@ -1,0 +1,12 @@
+{
+  "name": "astro-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "astro build"
+  },
+  "dependencies": {
+    "astro": "7.4.0",
+    "@astrojs/markdown-satteri": "0.4.4"
+  }
+}

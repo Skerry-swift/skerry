@@ -1,0 +1,15 @@
+--- patched/swift-astro/Sources/SwiftAstro/StaticBuild.swift	2026-10-16 22:00:15
++++ patched-fast/swift-astro/Sources/SwiftAstro/StaticBuild.swift	2026-10-16 22:27:30
+@@ -167,8 +167,11 @@
+ 
+         // Budgets: measure every document and site-wide asset in one compression pass.
+         (report.weights, report.compression) = try weights(of: documents)
++        // BENCHMARK PATCH 3: look routes up by path once instead of a linear search per page
++        // (quadratic: about 90% of a 5,000-page build).
++        let routeByPath = Dictionary(planned.map { ($0.route.path, $0.route) }, uniquingKeysWith: { first, _ in first })
+         for weight in report.weights {
+-            guard let route = planned.first(where: { $0.route.path == weight.path })?.route else { continue }
++            guard let route = routeByPath[weight.path] else { continue }
+             let budget = site.budgets.budget(for: route)
+             let violations = weight.violations(of: budget)
+             switch budget.severity {

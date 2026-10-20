@@ -1,0 +1,52 @@
+---
+// The document swift-astro's SiteRenderer writes: head metadata, JSON-LD, skip link,
+// header, <main>, footer.
+import '../styles/styles.css';
+import { SITE, ldJSON, isoTimestamp } from '../site';
+
+interface Props {
+  title: string;
+  description: string;
+  path?: string;          // canonical path; omitted on the 404 page
+  ogType?: 'website' | 'article';
+  published?: Date;
+  noindex?: boolean;
+  graph: unknown;
+}
+const { title, description, path, ogType = 'website', published, noindex = false, graph } = Astro.props;
+const fullTitle = title === SITE.name ? title : `${title} · ${SITE.name}`;
+const url = path ? SITE.url + path : undefined;
+const current = Astro.url.pathname;
+---
+<!DOCTYPE html>
+<html lang={SITE.language}>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    {noindex && <meta name="robots" content="noindex" />}
+    {url && <link rel="canonical" href={url} />}
+    <meta property="og:type" content={ogType} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    {url && <meta property="og:url" content={url} />}
+    <meta property="og:site_name" content={SITE.name} />
+    <meta property="og:locale" content="en_US" />
+    {published && <meta property="article:published_time" content={isoTimestamp(published)} />}
+    <meta name="twitter:card" content="summary" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script type="application/ld+json" set:html={ldJSON(graph)} />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+      <a href="/" aria-current={current === '/' ? 'page' : undefined} class="site-title">Field Notes</a>
+      <nav aria-label="Main">
+        <ul><li><a href="/" aria-current={current === '/' ? 'page' : undefined}>Posts</a></li></ul>
+      </nav>
+    </header>
+    <main id="main" tabindex="-1"><slot /></main>
+    <footer class="site-footer"><p>© 2026 Ada Example</p></footer>
+  </body>
+</html>
