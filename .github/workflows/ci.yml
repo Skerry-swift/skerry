@@ -1,5 +1,6 @@
-# Linux CI for the swift-astro package (DESIGN.md: "add a Linux CI job before phase 2").
-# The package lives in swift-astro/; benchmarks/ and the spikes are not built here.
+# Linux CI for the swift-astro packages (DESIGN.md: "add a Linux CI job before phase 2").
+# The core package lives in swift-astro/ and the Hummingbird server, with the sample site's
+# executable, in swift-astro-server/; benchmarks/ and the spikes are not built here.
 name: CI
 
 on:
@@ -32,6 +33,27 @@ jobs:
 
       - run: swift build --build-tests
       - run: swift test --skip-build
+
+  # The server package depends on ../swift-astro by path, so it builds that package too.
+  linux-server:
+    runs-on: ubuntu-latest
+    container: swift:6.4
+    defaults:
+      run:
+        working-directory: swift-astro-server
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: swift-astro-server/.build
+          key: swift-6.4-server-${{ runner.os }}-${{ hashFiles('swift-astro-server/Package.resolved', 'swift-astro/Package.resolved') }}
+          restore-keys: |
+            swift-6.4-server-${{ runner.os }}-
+
+      - run: apt-get update -qq && apt-get install -y -qq zlib1g-dev brotli
+
+      - run: swift build
 
       # The sample site end to end: codegen plugin, static build, sitemap and budgets.
       - run: swift run SampleSite build --out dist
