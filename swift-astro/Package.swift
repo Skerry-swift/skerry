@@ -7,15 +7,15 @@ let package = Package(
     products: [
         .library(name: "SwiftAstroShared", targets: ["SwiftAstroShared"]),
         .library(name: "SwiftAstro", targets: ["SwiftAstro"]),
-        .library(name: "SwiftAstroServer", targets: ["SwiftAstroServer"]),
         .library(name: "SwiftAstroTesting", targets: ["SwiftAstroTesting"]),
         .plugin(name: "SwiftAstroPlugin", targets: ["SwiftAstroPlugin"]),
-        .executable(name: "SampleSite", targets: ["SampleSite"]),
+        // The sample site's pages, for the SampleSite executable in ../swift-astro-server.
+        .library(name: "SampleSiteKit", targets: ["SampleSiteKit"]),
     ],
+    // The Hummingbird server is a separate package, ../swift-astro-server, so static-only
+    // sites never resolve Hummingbird's dependency graph.
     dependencies: [
         .package(url: "https://github.com/elementary-swift/elementary.git", from: "0.8.2"),
-        .package(url: "https://github.com/hummingbird-project/hummingbird.git", from: "2.27.0"),
-        .package(url: "https://github.com/apple/swift-http-types.git", from: "1.4.0"),
     ],
     targets: [
         // Shared module: types both the server and (later) the wasm client use.
@@ -35,15 +35,6 @@ let package = Package(
                 .product(name: "Elementary", package: "elementary"),
             ]
         ),
-        // The Hummingbird 2 HTTP server, for `serve` and on-demand routes in production.
-        .target(
-            name: "SwiftAstroServer",
-            dependencies: [
-                "SwiftAstro",
-                .product(name: "Hummingbird", package: "hummingbird"),
-                .product(name: "HTTPTypes", package: "swift-http-types"),
-            ]
-        ),
         .target(name: "SwiftAstroTesting", dependencies: ["SwiftAstro"]),
 
         // Build plugin: route tables, Public/ asset symbols, site typealiases, import check.
@@ -51,7 +42,7 @@ let package = Package(
         .executableTarget(name: "SwiftAstroCodegen", dependencies: ["SwiftAstroCodegenCore"]),
         .plugin(name: "SwiftAstroPlugin", capability: .buildTool(), dependencies: ["SwiftAstroCodegen"]),
 
-        // Sample site.
+        // Sample site. Its executable, which serves, is in ../swift-astro-server.
         .target(
             name: "SampleShared",
             dependencies: ["SwiftAstroShared"],
@@ -66,7 +57,6 @@ let package = Package(
             resources: [.copy("Public")],
             plugins: ["SwiftAstroPlugin"]
         ),
-        .executableTarget(name: "SampleSite", dependencies: ["SampleSiteKit", "SwiftAstroServer"], path: "Examples/SampleSite"),
 
         .testTarget(name: "SwiftAstroTests", dependencies: ["SwiftAstro", "SwiftAstroTesting"]),
         .testTarget(
