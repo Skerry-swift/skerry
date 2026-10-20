@@ -82,7 +82,7 @@ A restored cache compiles nothing that hasn't changed, even though a fresh check
 - **Linux** re-plans and re-links every module after a restore, without recompiling, which is why it takes 10 s rather than 2 s.
 - **SwiftPM's deprecated `--build-system native`** recompiled 45 files after a restore, so the default build system is the one to use.
 - **Size:** the cache was 420–530 MB.
-- **How this was tested:** a fresh checkout was simulated by giving every file a new timestamp and restoring `.build` from an archive. The workflow itself hasn't run on GitHub, whose hosted runners are slower than the M5 used here.
+- **How this was tested:** a fresh checkout was simulated by giving every file a new timestamp and restoring `.build` from an archive. The same recipe runs as this repository's CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)), on GitHub's `ubuntu-latest` runner in the `swift:6.4` container, building the package with its tests in debug: 3 min 15 s cold, and 33 s with the cache restored (2026-10-20). All tests pass there.
 
 **Where the rest of an incremental build goes.** Measured on 2026-10-19 on AC power, release builds of the benchmark site, three runs each in two interleaved rounds:
 
