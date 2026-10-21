@@ -105,6 +105,10 @@ public struct SiteServer<Route: Routable>: Sendable {
             if let (_, target) = Route.historicalRedirect(for: location.segments) {
                 return ServedResponse(status: 308, headers: [("Location", target.path), ("Cache-Control", "public, max-age=3600")], body: Data())
             }
+            // Hand-written redirects; a temporary one is not cached.
+            if let (redirect, target) = site.siteRedirect(for: location.segments) {
+                return ServedResponse(status: redirect.permanent ? 308 : 307, headers: [("Location", target), ("Cache-Control", redirect.permanent ? "public, max-age=3600" : "no-cache")], body: Data())
+            }
             return finish(await notFound(), head: isHead)
         }
         // Canonical form: one URL per route, with the trailing slash.
