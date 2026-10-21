@@ -8,8 +8,6 @@ enum TestRoute: Routable {
     case missing
     case live
 
-    var rendering: Rendering { self == .live ? .onDemand : .prerender }
-
     var location: RouteLocation {
         switch self {
         case .home: []

@@ -1,7 +1,8 @@
 import Foundation
 
 /// A route table written once, as a manifest the build plugin turns into a `Routable` enum
-/// with `location`, `init?(location:)` and `rendering`.
+/// with `location` and `init?(location:)`. Rendering modes are not declared here: a route
+/// is on demand when the page that renders it is an `OnDemandPage`.
 ///
 ///     enum Route
 ///     locales   en fr de                         # optional; the first is the default
@@ -9,7 +10,7 @@ import Foundation
 ///     home      /
 ///     post      /:locale?/posts/:slug
 ///     archive   /archive/:year:Int
-///     search    /search?q=:query&page=:page:Int=1   on-demand
+///     search    /search?q=:query&page=:page:Int=1
 ///
 /// - Path slots are `:name` (`String`) or `:name:Int`.
 /// - Query items are `key=:name` (`String?`), `key=:name:Int` (`Int?`), or with a default,
@@ -49,7 +50,6 @@ public struct RouteManifest: Equatable, Sendable {
         public let name: String
         public let segments: [Segment]
         public let query: [QueryItem]
-        public let onDemand: Bool
         public let line: Int
         /// The shape starts with `/:locale?`.
         public var localized = false
@@ -97,12 +97,16 @@ public struct RouteManifest: Equatable, Sendable {
                 continue
             }
             guard words.count >= 2, isIdentifier(words[0]) else {
-                fail(lineNumber, "expected `caseName /shape [on-demand]`")
+                fail(lineNumber, "expected `caseName /shape`")
                 continue
             }
-            let options = Set(words.dropFirst(2))
-            if let unknown = options.subtracting(["on-demand", "prerender"]).first {
-                fail(lineNumber, "unknown option \(unknown); use on-demand or prerender")
+            let options = words.dropFirst(2)
+            if let option = options.first {
+                if option == "on-demand" || option == "prerender" {
+                    fail(lineNumber, "`\(option)` is no longer a manifest option: a route's rendering mode comes from its page type (PrerenderedPage or OnDemandPage); remove it")
+                } else {
+                    fail(lineNumber, "unexpected \(option) after the shape")
+                }
             }
             var shape = words[1]
             guard shape.hasPrefix("/") else { fail(lineNumber, "shape must start with /"); continue }
@@ -159,7 +163,7 @@ public struct RouteManifest: Equatable, Sendable {
             if manifest.cases.contains(where: { $0.name == words[0] }) {
                 fail(lineNumber, "case \(words[0]) is declared twice")
             }
-            var new = Case(name: words[0], segments: segments, query: query, onDemand: options.contains("on-demand"), line: lineNumber)
+            var new = Case(name: words[0], segments: segments, query: query, line: lineNumber)
             new.localized = localized
             if let earlier = manifest.cases.first(where: { $0.shadows(new) }) {
                 fail(lineNumber, "\(new.name) can never match: \(earlier.name) on line \(earlier.line) matches the same URLs first")
@@ -221,16 +225,6 @@ public struct RouteManifest: Equatable, Sendable {
                 "\(p.name): \(p.swiftType)" + (p.defaultExpression.map { " = \($0)" } ?? "")
             }.joined(separator: ", ")
             out += "    case \(c.name)\(params.isEmpty ? "" : "(\(params))")\n"
-        }
-        let onDemand = cases.filter(\.onDemand)
-        if !onDemand.isEmpty {
-            let prerendered = cases.filter { !$0.onDemand }
-            out += "\n    \(a)var rendering: Rendering {\n        switch self {\n"
-            out += "        case \(onDemand.map { "." + $0.name }.joined(separator: ", ")): .onDemand\n"
-            if !prerendered.isEmpty {
-                out += "        case \(prerendered.map { "." + $0.name }.joined(separator: ", ")): .prerender\n"
-            }
-            out += "        }\n    }\n"
         }
 
         out += "\n    \(a)var location: RouteLocation {\n        switch self {\n"

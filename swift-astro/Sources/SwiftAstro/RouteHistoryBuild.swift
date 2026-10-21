@@ -10,13 +10,13 @@ public struct Redirect: Sendable, Hashable {
 
 /// Collisions in a site's route history, and history targets that no page builds.
 public func validateRouteHistory<Route>(_ site: Site<Route>) async throws -> [String] {
-    HistoryCheck.problems(for: Route.self, built: try await planRoutes(for: site).map(\.route))
+    HistoryCheck.problems(site: site, built: try await planRoutes(for: site).map(\.route))
 }
 
 /// Checks a route enum's history against the current routes.
 enum HistoryCheck {
     /// Collisions: an old pattern that matches a current route would shadow or be shadowed.
-    static func problems<Route: Routable>(for routeType: Route.Type, built: [Route]) -> [String] {
+    static func problems<Route: Routable>(site: Site<Route>, built: [Route]) -> [String] {
         var problems: [String] = []
         var seen: Set<String> = []
         for entry in Route.history {
@@ -30,7 +30,7 @@ enum HistoryCheck {
                     problems.append("route history entry \(pattern) collides with the current route \(current.path)")
                 }
                 let target = entry.target(RouteCaptures([:]))
-                if target.rendering == .prerender && !built.contains(target) {
+                if site.rendering(of: target) == .prerender && !built.contains(target) {
                     problems.append("route history entry \(pattern) redirects to \(target.path), which no page builds")
                 }
             } else {

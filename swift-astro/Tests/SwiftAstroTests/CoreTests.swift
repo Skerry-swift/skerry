@@ -24,13 +24,11 @@ struct RouteTests {
         #expect(RouteLocation(path: "/items/%zz/") == nil)
     }
 
-    @Test func defaultRenderingIsPrerender() {
-        enum Plain: Routable {
-            case only
-            var location: RouteLocation { [] }
-            init?(location: RouteLocation) { self = .only }
-        }
-        #expect(Plain.only.rendering == .prerender)
+    @Test func renderingComesFromThePageType() {
+        let site = decisionSite()
+        #expect(site.rendering(of: .home) == .prerender)
+        #expect(site.rendering(of: .live) == .onDemand)
+        #expect(decisionSite(liveIsPrerendered: true).rendering(of: .live) == .prerender)
     }
 
     @Test func linkMarksTheCurrentPage() async throws {

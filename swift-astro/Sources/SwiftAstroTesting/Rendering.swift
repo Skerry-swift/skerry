@@ -46,12 +46,12 @@ public func checkEveryRoute<Route: Routable>(_ site: Site<Route>) async throws -
             problems.append("\(route) has location \(route.path), which parses back to \(Route(location: route.location).map { "\($0)" } ?? "nothing")")
         }
         do {
-            switch try await renderer.render(route, request: route.rendering == .onDemand ? emptyRequest : nil) {
+            switch try await renderer.render(route, request: site.rendering(of: route) == .onDemand ? emptyRequest : nil) {
             case .page(let page):
                 check.html[route.path] = page.html
                 anchors[route.path] = page.anchors
                 fragmentLinks += page.fragmentLinks.map { (route.path, $0) }
-                if route.rendering == .prerender { check.prerendered.append(route.path) } else { check.onDemand.append(route.path) }
+                if site.rendering(of: route) == .prerender { check.prerendered.append(route.path) } else { check.onDemand.append(route.path) }
                 for case let linked as Route in page.links where !seen.contains(linked) {
                     queue.append(linked)
                 }

@@ -36,19 +36,14 @@ public func planRoutes<Route>(for site: Site<Route>) async throws -> [PlannedRou
             problems.append("\(name) conforms to Page directly; conform to PrerenderedPage or OnDemandPage")
             continue
         }
-        let expected: Rendering = pageType is any PrerenderedPage<Route>.Type ? .prerender : .onDemand
         for route in routes {
-            if route.rendering != expected {
-                problems.append(PageKindCheck.mismatch(route: route, pageType: site.page(route)))
-                continue
-            }
             let routedTo = site.page(route)
             if ObjectIdentifier(routedTo) != ObjectIdentifier(pageType) {
                 problems.append("\(name).routes lists \(route.path), but the site routes it to \(routedTo)")
             }
-            if route.rendering == .onDemand { continue }
+            if site.rendering(of: route) == .onDemand { continue }
             if !route.location.query.isEmpty {
-                problems.append("\(route.path) is prerendered but has query parameters; make it .onDemand")
+                problems.append("\(route.path) is prerendered but has query parameters; render it with an OnDemandPage")
             }
             if route.location.segments.contains(where: { $0.isEmpty || $0.contains("/") || $0 == "." || $0 == ".." }) {
                 problems.append("\(route) has a path segment that cannot be a directory name")
@@ -150,7 +145,7 @@ public struct StaticBuilder<Route: Routable>: Sendable {
         // Paths are percent-encoded on every call, so compute each once.
         let plannedPaths = planned.map(\.route.path)
         let builtPaths = Set(plannedPaths)
-        var problems = HistoryCheck.problems(for: Route.self, built: planned.map(\.route))
+        var problems = HistoryCheck.problems(site: site, built: planned.map(\.route))
         var report = BuildReport()
         var sitemap: [SitemapEntry] = []
         for pageType in site.pages {
@@ -386,7 +381,7 @@ public struct StaticBuilder<Route: Routable>: Sendable {
         }
         summary.anchors = page.anchors
         summary.fragmentLinks = page.fragmentLinks
-        summary.linkedPrerenderPaths = page.links.compactMap { ($0 as? Route).flatMap { $0.rendering == .prerender ? $0.path : nil } }
+        summary.linkedPrerenderPaths = page.links.compactMap { ($0 as? Route).flatMap { site.rendering(of: $0) == .prerender ? $0.path : nil } }
 
         // Budget measurement: skipped when the route's budget is off, reused when the
         // previous build measured the same bytes the same way, else measured now (in

@@ -100,6 +100,13 @@ public struct Site<Route: Routable>: Sendable {
         self.skipLinkText = skipLinkText
     }
 
+    /// How a route is produced. The page type that renders it is the only declaration:
+    /// a route is on demand when `page(route)` is an `OnDemandPage`, and prerendered
+    /// otherwise. A page that conforms to `Page` alone fails `planRoutes`.
+    public func rendering(of route: Route) -> Rendering {
+        page(route) is any OnDemandPage<Route>.Type ? .onDemand : .prerender
+    }
+
     /// Absolute URL of a route.
     public func url(for route: Route) -> String {
         baseURL + route.path

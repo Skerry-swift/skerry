@@ -119,16 +119,18 @@ Two packages. A static-only site depends on this one, `swift-astro`, uses the `S
 
 ## Authoring in brief
 
-Routes are one table, `routes.manifest`, in the module that owns the route enum. The build plugin generates `enum Route: Routable` with its cases, `location`, `init?(location:)` and `rendering`:
+Routes are one table, `routes.manifest`, in the module that owns the route enum. The build plugin generates `enum Route: Routable` with its cases, `location` and `init?(location:)`:
 
 ```
 enum Route
-# case    shape                   options
+# case    shape
 home      /
 post      /posts/:slug
 archive   /archive/:year:Int
-search    /search?q=:query        on-demand
+search    /search?q=:query
 ```
+
+The manifest says nothing about rendering. A route is on demand when the page that renders it (`Site.page`) is an `OnDemandPage`, and prerendered when it is a `PrerenderedPage`; `site.rendering(of:)` reports which. See deviation 4 for why the page type is the source.
 
 | Syntax | Generates | URL |
 | --- | --- | --- |
@@ -137,7 +139,7 @@ search    /search?q=:query        on-demand
 | `page=:page:Int=1`, `sort=:sort=new` (query with default) | `page: Int = 1`, `sort: String = "new"` | left out when equal to the default; missing or malformed reads as the default |
 | `locales en fr pt-BR` line, then `/:locale?/…` as the first segment | `enum SiteLocale` and `locale: SiteLocale = .en` as the first associated value | the default locale has no prefix (`/posts/hi/`), others do (`/fr/posts/hi/`); `/en/…` does not match |
 
-The sample's search route is `search  /search?q=:query&page=:page:Int=1  on-demand`, which generates `case search(query: String?, page: Int = 1)`. Pages read `query` and `page` from the route, never from the query string. Locale support is deliberately minimal: there is a prefix and a list, but no `hreflang` alternates, per-locale sitemap entries or translated slugs, since i18n routing is not designed yet. Cases are tried in order. A duplicate case, a reused name, or a case an earlier one always shadows is an error at the manifest line. The target excludes the file (`exclude: ["routes.manifest"]`) and uses the plugin. History and other members stay in Swift extensions.
+The sample's search route is `search  /search?q=:query&page=:page:Int=1`, rendered by an `OnDemandPage`, which generates `case search(query: String?, page: Int = 1)`. Pages read `query` and `page` from the route, never from the query string. Locale support is deliberately minimal: there is a prefix and a list, but no `hreflang` alternates, per-locale sitemap entries or translated slugs, since i18n routing is not designed yet. Cases are tried in order. A duplicate case, a reused name, or a case an earlier one always shadows is an error at the manifest line. The target excludes the file (`exclude: ["routes.manifest"]`) and uses the plugin. History and other members stay in Swift extensions.
 
 Because the route type is named `Route`, the plugin also writes the site target's `Link` and `PageMeta` typealiases. Pages are `PrerenderedPage` or `OnDemandPage`:
 
@@ -181,7 +183,7 @@ struct SearchPage: OnDemandPage {
 The build collects every problem and fails with the full list:
 
 - a page's `routes` lists a route that `Site.page` sends to a different page;
-- a route's rendering mode does not match its page kind (a `.prerender` route rendered by an `OnDemandPage`, or the reverse), or a page conforms to `Page` without choosing a kind;
+- a page conforms to `Page` without choosing `PrerenderedPage` or `OnDemandPage`;
 - two pages produce the same path;
 - a prerendered route has query parameters;
 - a page throws while prerendering, including `PageError.notFound` and `.unauthorized`;
@@ -252,9 +254,9 @@ DESIGN.md records eight decisions on the questions this package raised. Here is 
 4. **`PrerenderedPage` and `OnDemandPage`.**
    - A prerendered `load` gets a `PrerenderContext` (site and route only), so `context.request` and `context.isPrefetch` do not compile.
    - An on-demand `load` gets a `RequestContext` with a non-optional `request`. `sitemapRoutes(in:)` lets on-demand routes opt into the sitemap.
-   - The build and renderer reject a route whose `.prerender`/`.onDemand` mode does not match its page kind.
+   - The page kind is also the route's rendering mode; nothing else declares it (deviation 4).
 
-   *Tests:* `CompileTimeTests` type-checks snippets with the toolchain that built the tests. It shows that `context.request` and `context.isPrefetch` fail in a prerendered page and compile in an on-demand one, and that `HTMLRaw` and `b` are not in scope. `PageKindTests` covers the runtime mismatch.
+   *Tests:* `CompileTimeTests` type-checks snippets with the toolchain that built the tests. It shows that `context.request` and `context.isPrefetch` fail in a prerendered page and compile in an on-demand one, and that `HTMLRaw` and `b` are not in scope. `PageKindTests` shows the page kind deciding the mode.
 5. **`import Elementary` fails the build.** The plugin's tool scans every Swift file of each target that uses the plugin. It catches any access level, attribute, or scoped import such as `import struct Elementary.HTMLRaw`. The build fails at the import line unless the file is listed in the target's `EscapeHatches.txt` as `Path/File.swift: reason`. An entry without a reason is an error, and an entry for a file that no longer imports Elementary is a warning. Verified end to end: adding `import Elementary` to `Examples/SampleSiteKit` makes `swift build` fail with that message. *Tests:* `ImportCheckTests`, including runs of the real `SwiftAstroCodegen` binary that exit 1 on a bad import and 0 for an allowlisted one.
 6. **Production serves `dist/`.**
    - `SiteServer(site:prebuilt:)` serves prerendered routes, hashed assets, `robots.txt`, the sitemap and `404.html` from the built directory, and renders only on-demand routes.
@@ -318,8 +320,11 @@ Result: every sample page passes with no errors. The only warning is "Google rec
 
 1. **Typealiases are generated only for a manifest route enum named `Route`** (decision 2). The plugin cannot see Swift declarations, so a hand-written `enum Route` still needs the two typealias lines; the manifest is the signal. Generated files land in the plugin's work directory, so editors show them only after a build.
 2. **The route table is a manifest** (decision 1, option (a); the reasons are above). Parameters are `String` and `Int`, optional or with a default. A query item without a default stays optional (`q=:query` gives `String?`), not the required `String` of DESIGN's `case search(q: String, page: Int = 1)`. That keeps existing manifests and call sites working; write `q=:query=` for a non-optional `String` that defaults to `""`. Locale prefixes cover only the URL. `hreflang`, per-locale sitemap alternates and String Catalogs wait for the i18n design.
-3. **Route-to-page mapping** is a `Site(page:)` closure plus a `pages` list used to enumerate routes. DESIGN does not say how pages are registered. The build now also checks that each route's rendering mode matches its page kind.
-4. **Request access is split by protocol** (decision 4). A page that conforms only to `Page` compiles but fails the build with a message, since Swift cannot forbid conforming to a refined protocol's base. Rendering mode is still declared twice, once in the manifest and once by the page kind, and the build checks that they agree. Deriving one from the other is a possible follow-up.
+3. **Route-to-page mapping** is a `Site(page:)` closure plus a `pages` list used to enumerate routes. DESIGN does not say how pages are registered. Each route's rendering mode is read from the page type it maps to.
+4. **Request access is split by protocol** (decision 4). A page that conforms only to `Page` compiles but fails the build with a message, since Swift cannot forbid conforming to a refined protocol's base. **The rendering mode has one source: the page type.** It used to be declared twice, as an `on-demand` option in the manifest and by the page's protocol, with a build check that they agreed. Now `Routable` has no `rendering` property, the manifest rejects `on-demand` and `prerender` with a message saying to remove them, and `Site.rendering(of:)` reads the mode from `Site.page(route)`.
+   - *Why the page type and not the manifest:* the page type cannot be left out, because its protocol decides what `load` receives, so it is already checked by the compiler. A manifest flag is a string that only a build check could tie to the code, and it would also need a convention for hand-written route enums. Moving a route between modes now means changing one page's conformance.
+   - *What it costs:* a route's mode needs the `Site`, not just the route value. Everything that asks (the static build, the server, cache headers, the history check, `checkEveryRoute`) already has the site. A Wasm client that needs the mode without the site would need it generated again (phase 5).
+   - *Tests:* `CoreTests.renderingComesFromThePageType`, `PageKindTests.thePageKindDecidesTheRenderingMode` (the same route switches mode, and its `Cache-Control` follows), `RouteManifestTests` (no `rendering` in the generated code; `on-demand` rejected), and the sample's `search` route.
 5. **Headings.** `h1`–`h6` are not exported. `Heading` takes its level from nesting: a sectioning element (`Section`, `Article`, `Aside`, `Nav`) goes one level deeper only after a heading has appeared around it. That makes a post's `Article` title an `h1`, while cards in a section on the home page become `h3`. The DESIGN example uses lowercase `article`/`h1`.
 6. **Escape hatch and content model** (decision 5, leftovers item 7). Lists, images and inputs are typed (see Phase 1 leftovers). The checks that cannot be types run at build time on rendered pages: nested links, and remote image origins against the CSP. The server only logs them, so a page that breaks one on demand is still served. Other tier-1 rules are not checked yet: table `scope`, `dl` structure, and labels for future form controls.
    Escape hatch: Site code imports `SwiftAstro`, which re-exports only a curated set of Elementary elements, so `HTMLRaw` and Tier 3 tags (`b`, `i`, `u`, `s`, …) are not in scope. The plugin fails the build on `import Elementary` outside `EscapeHatches.txt`. The scan is line-based, so an import hidden inside a `/* */` block comment that spans lines would be flagged, not missed. Only targets that use the plugin are checked. If site targets enable `MemberImportVisibility`, modifiers such as `.attributes(...)` would need `import Elementary`, which would then have to be allowlisted; re-exporting those modifiers from SwiftAstro is the fix if that happens.
@@ -331,7 +336,6 @@ Result: every sample page passes with no errors. The only warning is "Google rec
    - `hreflang`, String Catalogs and full i18n routing;
    - layout primitives;
    - typed cookies;
-   - deriving each route's rendering mode from one place;
    - Linux beyond the Docker run (deviation 14).
 
    The 5,000-page benchmark is running in a separate session.
