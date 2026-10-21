@@ -12,7 +12,7 @@ public struct ServedResponse: Sendable {
 }
 
 /// Answers requests for a site: hashed assets, generated plumbing files, prerendered and
-/// on-demand pages, the not-found page and the report endpoint. The Hummingbird adapter (in SwiftAstroServer)
+/// on-demand pages, the not-found page and the report endpoint. The Hummingbird adapter (SwiftAstroServer, in the swift-astro-server package)
 /// in `serve(_:host:port:)` is a thin shell around this, so tests need no sockets.
 public struct SiteServer<Route: Routable>: Sendable {
     public let site: Site<Route>

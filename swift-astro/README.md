@@ -2,7 +2,7 @@
 
 > **Compatibility note (phase 1 leftovers).** `ul`, `ol` and `li` are now typed: `li` is not `HTML`, so it compiles only directly inside `ul { }` or `ol { }`, and those take only `li`. Build items with `for` loops; `ForEach { li … }` and `li` outside a list no longer compile. `Site(...)` gained `error:` and `staticHeaders:`, both with defaults. The `_headers` file now sets `Cache-Control` per page instead of on `/*`. `routes.manifest`, `PrerenderedPage` and the rest of `Site` are unchanged.
 
-This package is phase 1 of the framework described in [`../DESIGN.md`](../DESIGN.md). It covers pages, typed routes, head and SEO metadata, and one JSON-LD `@graph` per page. It also has a static build, `sitemap.xml`, `robots.txt`, security headers and a Hummingbird 2 server, plus the later phase 1 additions: route history, typed fragments, budgets and conditional requests. The client and Wasm targets come in phase 5, and the `wasm-split-spike/` folder is a separate spike.
+This package is phase 1 of the framework described in [`../DESIGN.md`](../DESIGN.md). It covers pages, typed routes, head and SEO metadata, and one JSON-LD `@graph` per page. It also has a static build, `sitemap.xml`, `robots.txt`, security headers and a Hummingbird 2 server (in the sibling package [`../swift-astro-server`](../swift-astro-server)), plus the later phase 1 additions: route history, typed fragments, budgets and conditional requests. The client and Wasm targets come in phase 5, and the `wasm-split-spike/` folder is a separate spike.
 
 ## Run it
 
@@ -22,22 +22,22 @@ swift build
 swift test
 ```
 
-Write the sample site to `dist/`:
+The sample site's executable serves, so it lives in the server package, `../swift-astro-server`; its pages (`SampleSiteKit`) and tests stay here. From this directory, write the sample site to `dist/`:
 
 ```bash
-swift run SampleSite build
+swift run --package-path ../swift-astro-server SampleSite build
 ```
 
 Development server: renders every route, prerendered and on-demand, on each request, so edits show without a build:
 
 ```bash
-swift run SampleSite serve --port 8080
+swift run --package-path ../swift-astro-server SampleSite serve --port 8080
 ```
 
 Production server: serves the prebuilt `dist/` for prerendered routes and renders only on-demand routes. Run `build` first; `--dist` defaults to `dist`:
 
 ```bash
-SWIFT_ASTRO_STAGE=production swift run SampleSite serve --dist dist
+SWIFT_ASTRO_STAGE=production swift run --package-path ../swift-astro-server SampleSite serve --dist dist
 ```
 
 - `build --out <dir>` writes to another directory. The builder only touches directories it created, which it recognises by the `.swift-astro-build` marker file. It updates them in place: unchanged files are left alone, and files a previous build wrote that this one did not are removed.
@@ -54,7 +54,7 @@ SWIFT_ASTRO_STAGE=production swift run SampleSite serve --dist dist
 
 Compiling is the slow part of a swift-astro build: a cold release compile of the 5,000-post benchmark site takes about 15–18 s on an M5. Rendering is fast once compiled. Two habits keep the compile out of the way.
 
-**While editing, run a debug build of the server.** `swift run SampleSite serve` builds in debug (the SwiftPM default) and renders each page when it's requested. On the benchmark site:
+**While editing, run a debug build of the server.** `swift run SampleSite serve` (from `../swift-astro-server`) builds in debug (the SwiftPM default) and renders each page when it's requested. On the benchmark site:
 
 | | Debug | Release |
 | --- | --- | --- |
@@ -82,39 +82,40 @@ A restored cache compiles nothing that hasn't changed, even though a fresh check
 - **Linux** re-plans and re-links every module after a restore, without recompiling, which is why it takes 10 s rather than 2 s.
 - **SwiftPM's deprecated `--build-system native`** recompiled 45 files after a restore, so the default build system is the one to use.
 - **Size:** the cache was 420–530 MB.
-- **How this was tested:** a fresh checkout was simulated by giving every file a new timestamp and restoring `.build` from an archive. The same recipe runs as this repository's CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)), on GitHub's `ubuntu-latest` runner in the `swift:6.4` container, building the package with its tests in debug: 3 min 15 s cold, and 33 s with the cache restored (2026-10-20). All tests pass there.
+- **How this was tested:** a fresh checkout was simulated by giving every file a new timestamp and restoring `.build` from an archive. The same recipe runs as this repository's CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)), on GitHub's `ubuntu-latest` runner in the `swift:6.4` container, building the package with its tests in debug (a second job builds `swift-astro-server` and the sample site): 3 min 15 s cold, and 33 s with the cache restored (2026-10-20). All tests pass there.
 
-**Where the rest of an incremental build goes.** Measured on 2026-10-19 on AC power, release builds of the benchmark site, three runs each in two interleaved rounds:
+**Where the rest of an incremental build goes.** Release builds of the benchmark site, three runs each in two interleaved rounds, on AC power throughout, measured on 2026-10-19 with [`benchmarks/server-split-bench.sh`](../benchmarks/server-split-bench.sh). The earlier column is the package as it was, with `SwiftAstroServer` as a target here; the later one is after the server moved to its own package, `swift-astro-server`:
 
-| | Current package | Package without `SwiftAstroServer` |
+| | Server target in this package | Server in `swift-astro-server` |
 | --- | --- | --- |
 | Remote packages resolved | 26 | 2 |
-| Cold, including fetching dependencies | 30.8 s | 15.2 s |
-| No-op rebuild | 1.6–2.4 s | 0.8–1.3 s |
-| Edit one line | 2.8–3.5 s | 2.0–2.2 s |
-| Rebuild with manifests re-read (`--manifest-cache none`) | 4.6–5.1 s | 1.5–1.6 s |
-| Load the package graph alone (`show-dependencies`) | 3.3–3.5 s | 0.9 s |
+| Cold, including fetching dependencies | 25 s | 17 s |
+| No-op rebuild | 1.8–2.4 s | 1.0–1.3 s |
+| Edit one line | 3.1–3.3 s | 2.2–2.3 s |
+| Rebuild with manifests re-read (`--manifest-cache none`) | 5.6–6.2 s (one run 8.3 s) | 1.6–2.0 s |
+| Load the package graph alone (`show-dependencies`) | 4.1–4.8 s (one run 6.7 s) | 0.9–1.1 s |
 
-- **Hummingbird's dependency graph is the biggest fixed cost.** The benchmark site never imports the server, but SwiftPM still resolves and evaluates the manifests of the 22 packages Hummingbird brings in, on every build where its manifest cache misses. Moving the server into its own package (sites that serve on-demand routes would depend on both) would cut about 1 s from every build and 3 s whenever manifests are re-read. That is a package-shape change against DESIGN.md, so it is proposed, not made.
+- **Hummingbird's dependency graph was the biggest fixed cost**, so the server now lives in its own package. The benchmark site never imports the server, but SwiftPM still resolved and evaluated the manifests of the 24 packages Hummingbird and swift-http-types bring in, on every build where its manifest cache missed. A static-only site now saves about 0.9 s on every build and about 4 s whenever manifests are re-read. A site that serves depends on both packages and still pays that cost.
+- **Earlier figures.** The proposal measured a trimmed copy of the package without the server: no-op 0.8–1.3 s, edit 2.0–2.2 s. The real split lands close to that. The earlier script never restored `Pages.swift` between edits, so a second round in the same site directory redeclares a constant and every edit build fails early; if the earlier second round reused its directory, its edit times are too low. The script now restores the file before each edit and marks failed builds; the raw results are in [`benchmarks/results-after-fixes/server-split-after.txt`](../benchmarks/results-after-fixes/server-split-after.txt).
 - **The codegen plugin is not the cost.** The tool runs in under 10 ms. Building it takes about 4 s from scratch, in parallel with larger modules, so shipping it prebuilt would save at most a second or two of a cold build.
 - **The compile itself is small.** The site's own module compiles and links in well under a second; most of an edit build is SwiftPM planning and the plugin sandbox.
 
-A content-only change, once phase 4's collections load Markdown at build time, needs no compile beyond the no-op: about 2 s of `swift build` plus well under 2 s of `build` for 10,000 pages.
+A content-only change, once phase 4's collections load Markdown at build time, needs no compile beyond the no-op: about 1 s of `swift build` plus well under 2 s of `build` for 10,000 pages.
 
 ## Layout
 
-A static-only site depends on the `SwiftAstro` product and calls `SiteCommand.run(site)`, which can `build`. A site that also serves depends on `SwiftAstroServer` and calls `ServerCommand.run(site)` instead; the sample does this. Splitting the targets keeps Hummingbird, SwiftNIO (with SSL and HTTP/2), swift-crypto and swift-certificates out of static-only builds. `PackageLayoutTests` builds the static sample kit in its own scratch directory and fails if any of those modules is compiled.
+Two packages. A static-only site depends on this one, `swift-astro`, uses the `SwiftAstro` product and calls `SiteCommand.run(site)`, which can `build`. A site that also serves depends on the sibling package `swift-astro-server` as well, uses its `SwiftAstroServer` product and calls `ServerCommand.run(site)` instead; the sample's executable does this. Keeping the server in its own package keeps Hummingbird, SwiftNIO (with SSL and HTTP/2), swift-crypto and swift-certificates out of static-only builds, and also keeps SwiftPM from resolving and loading the manifests of their 24 packages on every build (see "Where the rest of an incremental build goes"). `PackageLayoutTests` checks that this package's manifest has no Hummingbird or swift-http-types dependency and no server target, and builds the static sample kit in its own scratch directory, failing if any server-stack module is compiled.
 
 | Target | Role |
 | --- | --- |
 | `SwiftAstroShared` | Shared module, no Foundation: `Routable`, `Rendering` (`.prerender` / `.onDemand`), `RouteLocation`, route history, `Fragment`/`PageAnchor`, percent-encoding, SHA-256 |
 | `SwiftAstro` | Core and static build, with no networking dependencies: `PrerenderedPage`, `OnDemandPage`, `PageMeta`, `PageKind` JSON-LD, `Site`, typed elements, `RawHTML(unsafe:)`, the static builder, sitemap, robots, security headers, budgets, the socket-free `SiteServer` (development and prebuilt), and `SiteCommand` (`build`). Static-only sites depend on this alone. |
-| `SwiftAstroServer` | The Hummingbird 2 HTTP server: `serve(_:host:port:)` and `ServerCommand.run(site)`, which is `SiteCommand` with `serve` wired up. Add it only for `serve` or on-demand routes in production. It brings Hummingbird, SwiftNIO and swift-http-types. |
+| `SwiftAstroServer` (package `../swift-astro-server`) | The Hummingbird 2 HTTP server: `serve(_:host:port:)` and `ServerCommand.run(site)`, which is `SiteCommand` with `serve` wired up. Add the package only for `serve` or on-demand routes in production. It depends on this package by path and brings Hummingbird, SwiftNIO and swift-http-types. |
 | `CZlib` | System zlib, for budget measurement where brotli is unavailable |
 | `SwiftAstroTesting` | `render(_:at:in:)`, `checkEveryRoute(_:)`, `SchemaOrgValidator`, `snapshotMismatch(_:named:)` |
 | `SwiftAstroPlugin` + `SwiftAstroCodegen` + `SwiftAstroCodegenCore` | Build-tool plugin, no macros and no swift-syntax. Per target it generates the route enum from `routes.manifest`, `PublicAsset` symbols (content hash, SRI `integrity`, hashed `/_astro/` URL) from `Public/`, and the `Link`/`PageMeta` typealiases; it fails the build on a disallowed `import Elementary` |
 | `Examples/SampleShared` | The sample's `routes.manifest` (the generated `Route` enum), route history and posts, which a future client target can share |
-| `Examples/SampleSiteKit`, `Examples/SampleSite` | The sample site: home (collection), three posts (articles), about (profile), search (on-demand), not-found |
+| `Examples/SampleSiteKit`, `../swift-astro-server/Examples/SampleSite` | The sample site: home (collection), three posts (articles), about (profile), search (on-demand), not-found. The kit is a library product here so the executable in the server package can use it |
 
 ## Authoring in brief
 
@@ -293,7 +294,7 @@ These fixes come from the 5,000-page benchmark (`../benchmarks/RESULTS.md`, "swi
 | 3. Quadratic lookup | routes are looked up by path in a dictionary, and each route's path is computed once | covered by `ManyBlobTests` at 4,200 pages |
 | 4. Date formatters per call | ISO 8601 and HTTP dates are formatted by hand from `gmtime_r`; the display `DateFormatter` is cached per language behind a lock | `DateFormattingTests` (matches `ISO8601DateFormatter`; 200 concurrent calls) |
 | 5. Pipeline shape | <ul><li>pages render on every core (`StaticBuilder.concurrency`), with results kept in route order;</li><li>each page is written as soon as it renders, without `.atomic`;</li><li>a file is skipped when its ETag (pages) or bytes (other files) match;</li><li>files the previous build wrote and this one did not are removed.</li></ul>`dist/` is no longer deleted. The page index is marked incomplete while a build runs, and the production server refuses an incomplete build. | `PipelineTests` (identical output at concurrency 1 and 16; unchanged files keep their mtime; stale files removed; failed build marks the index) |
-| 6. Server in every build | Hummingbird moved to the `SwiftAstroServer` target and product (see Layout) | `PackageLayoutTests` |
+| 6. Server in every build | Hummingbird moved to the `SwiftAstroServer` target and product, and later to its own package, `../swift-astro-server` (see Layout) | `PackageLayoutTests` |
 
 ## JSON-LD validation (phase 1 gate)
 
@@ -309,7 +310,7 @@ Result: every sample page passes with no errors. The only warning is "Google rec
 
 **Limits of this check.** The type and property table is a hand-written subset of schema.org, covering only the types swift-astro emits. Google's rules come from memory of Search Central and were not re-checked against the current docs. **No online validator was run**, since that means submitting the pages to a third-party service. To get a second opinion:
 
-1. Run `swift run SampleSite build`.
+1. Run `swift run --package-path ../swift-astro-server SampleSite build`.
 2. Paste the `<script type="application/ld+json">` block from `dist/index.html`, `dist/about/index.html` and `dist/posts/typed-routes/index.html` into https://validator.schema.org and https://search.google.com/test/rich-results (code snippet mode).
 3. Expect 0 errors. The Rich Results Test should show "Article" for posts and may warn about the missing `image`.
 

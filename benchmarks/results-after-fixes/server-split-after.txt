@@ -1,0 +1,55 @@
+# 2026-10-19, after the split: main (server target in swift-astro) vs split (server in swift-astro-server).
+# benchmarks/server-split-bench.sh (fixed edit restore), release builds, two interleaved rounds, AC power
+# throughout (pmset -g batt every 20 s), started at load average < 4. Apple M5.
+Now drawing from 'AC Power'
+main cold 25.09
+main noop 2.26
+main noop 1.83
+main noop 1.79
+main edit 3.08
+main edit 3.18
+main edit 3.06
+main nocache 6.16
+main nocache 5.62
+main nocache 5.87
+main graph 4.79
+main graph 4.20
+main graph 4.12
+split cold 17.19
+split noop 1.28
+split noop 0.95
+split noop 1.07
+split edit 2.21
+split edit 2.33
+split edit 2.15
+split nocache 1.86
+split nocache 1.80
+split nocache 1.60
+split graph 1.06
+split graph 1.04
+split graph 0.98
+main2 noop 2.36
+main2 noop 1.95
+main2 noop 1.86
+main2 edit 3.10
+main2 edit 3.29
+main2 edit 3.28
+main2 nocache 5.82
+main2 nocache 8.25
+main2 nocache 5.75
+main2 graph 4.36
+main2 graph 6.74
+main2 graph 4.37
+split2 noop 1.17
+split2 noop 1.10
+split2 noop 1.11
+split2 edit 2.28
+split2 edit 2.32
+split2 edit 2.31
+split2 nocache 1.84
+split2 nocache 2.04
+split2 nocache 1.73
+split2 graph 0.92
+split2 graph 0.98
+split2 graph 1.00
+Now drawing from 'AC Power'
