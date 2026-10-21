@@ -10,6 +10,7 @@ struct HomePage: PrerenderedPage {
             description: "Notes on building a zero-JavaScript Swift web framework.",
             schema: .collection(posts.map { CollectionItem(.post(slug: $0.slug), name: $0.title) })
         )
+        .breadcrumbTitle("Home")
     }
 
     var content: some HTML {
@@ -67,9 +68,12 @@ struct PostPage: PrerenderedPage {
             canonical: .post(slug: post.slug),
             schema: .article(headline: post.title, published: post.date, modified: post.updated)
         )
+        .breadcrumbs()
     }
 
     var content: some HTML {
+        // Home › this post, from the route hierarchy (/posts/ is not a route, so / is the parent).
+        Breadcrumbs()
         Article {
             Heading(post.title)
             p(.class("meta")) {

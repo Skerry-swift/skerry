@@ -158,6 +158,8 @@ struct JSONLDGraph<Route: Routable> {
     let meta: PageMeta<Route>
     /// Absolute URL of the page, or nil for status pages.
     let pageURL: String?
+    /// The page's breadcrumb trail; a `BreadcrumbList` needs at least two steps.
+    var breadcrumbs: [Breadcrumb] = []
 
     func build() -> JSON {
         let siteURL = site.baseURL + "/"
@@ -187,6 +189,10 @@ struct JSONLDGraph<Route: Routable> {
         page.set("inLanguage", site.language)
         if let image = meta.image {
             page.set("primaryImageOfPage", imageObject(image))
+        }
+        let breadcrumbID = pageURL + "#breadcrumb"
+        if breadcrumbs.count > 1 {
+            page.set("breadcrumb", ref(breadcrumbID))
         }
 
         switch meta.kind {
@@ -295,6 +301,20 @@ struct JSONLDGraph<Route: Routable> {
             }))
             nodes.append(page.json.withTypeFirst())
             nodes.append(howTo.json)
+        }
+        if breadcrumbs.count > 1 {
+            var list = JSONObject()
+            list.set("@type", "BreadcrumbList")
+            list.set("@id", breadcrumbID)
+            list.set("itemListElement", .array(breadcrumbs.enumerated().map { index, crumb in
+                var element = JSONObject()
+                element.set("@type", "ListItem")
+                element.set("position", .int(index + 1))
+                element.set("name", crumb.name)
+                element.set("item", site.baseURL + crumb.path)
+                return element.json
+            }))
+            nodes.append(list.json)
         }
         return graph(nodes)
     }

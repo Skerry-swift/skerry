@@ -23,6 +23,11 @@ public struct PageMeta<Route: Routable>: Sendable {
     public var lastModified: Date?
     /// `Cache-Control` for the page; see ``cache(_:)``.
     public var cachePolicy: CachePolicy = .default
+    /// The page shows a breadcrumb trail and lists it in JSON-LD; see ``breadcrumbs()``.
+    public var showsBreadcrumbs = false
+    /// The name this page has in breadcrumb trails, its own and its descendants'. Defaults
+    /// to `title`.
+    public var breadcrumbTitle: String?
 
     public init(
         title: String,
@@ -46,6 +51,22 @@ public struct PageMeta<Route: Routable>: Sendable {
     public func cache(_ policy: CachePolicy) -> Self {
         var copy = self
         copy.cachePolicy = policy
+        return copy
+    }
+
+    /// Gives the page a breadcrumb trail from the route hierarchy: `Breadcrumbs()` renders
+    /// it, and the JSON-LD gains a `BreadcrumbList`.
+    public func breadcrumbs() -> Self {
+        var copy = self
+        copy.showsBreadcrumbs = true
+        return copy
+    }
+
+    /// A shorter name for this page in breadcrumb trails, such as "Blog" for a page titled
+    /// "All posts on the blog".
+    public func breadcrumbTitle(_ title: String) -> Self {
+        var copy = self
+        copy.breadcrumbTitle = title
         return copy
     }
 

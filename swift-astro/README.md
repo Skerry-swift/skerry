@@ -271,6 +271,52 @@ Site(..., redirects: [
 - a collision with route history;
 - a previous-sitemap URL that a pattern covers.
 
+## Breadcrumbs
+
+Breadcrumbs come from the route hierarchy and the pages' own titles, never from title-casing URL slugs.
+
+```swift
+// A page opts in; the trail renders where Breadcrumbs() is placed and goes into JSON-LD.
+var meta: PageMeta {
+    PageMeta(title: guide.title, description: guide.summary).breadcrumbs()
+}
+var content: some HTML {
+    Breadcrumbs()                        // <nav aria-label="Breadcrumb"><ol class="breadcrumbs">…
+    Article { Heading(guide.title) … }
+}
+
+// An ancestor can give itself a shorter name in trails.
+PageMeta(title: "Everything about guides", description: "…").breadcrumbTitle("Guides")
+
+// The default parent is the nearest shorter path that is a route; override where the URL
+// does not show the hierarchy.
+extension Route {
+    var parent: Route? {
+        switch self {
+        case .post: .blog                // /posts/hello/ belongs under /blog/
+        default: pathParent
+        }
+    }
+}
+```
+
+- **Hierarchy.** `Routable.parent` defaults to `pathParent`. For `/docs/guides/install/` that tries `/docs/guides/`, then `/docs/`, then `/`, and takes the first that parses as a route. `ancestors` follows `parent` to the root, and stops at a cycle or after 32 levels.
+- **Names.** Each ancestor's name is its page's `breadcrumbTitle`, or else its `title`, so the renderer loads each ancestor's page to read its meta. In a static build each ancestor is loaded once and shared by every page below it, even while pages render in parallel. On the server, ancestors load on each request. An on-demand ancestor loads with an empty request.
+- **Missing ancestors.** An ancestor whose page throws `PageError.notFound` or redirects is left out of the trail. Other errors fail the render, as the page's own errors would.
+- **Markup.** The trail is a `Nav` landmark (`aria-label="Breadcrumb"`, configurable) holding an ordered list of links. The current page is the last link, with `aria-current="page"`. The ancestor links are recorded like `Link`s, so the link check covers them. The root page, and a page that has not opted in, render nothing, which lets a layout include `Breadcrumbs()` on every page.
+- **JSON-LD.** The page's `WebPage` gets `breadcrumb`, pointing at a `BreadcrumbList` whose `ListItem`s each have a `position`, `name` and absolute `item`. `SchemaOrgValidator` now knows `BreadcrumbList` and checks Google's rules: every item has a name and a position counting from 1, and every item but the last has an `item` URL.
+- **The sample.** Post pages show `Home › post title`. `/posts/` is not a route, so the parent is `/`, and the home page names itself "Home" with `breadcrumbTitle`.
+
+*Tests:*
+- `BreadcrumbTests` uses a docs-shaped route tree to cover:
+  - default and custom parents, and the cycle guard;
+  - the rendered trail, including escaping and short titles;
+  - a validated `BreadcrumbList`;
+  - a missing ancestor left out;
+  - nothing rendered without the opt-in or on the root;
+  - one load per ancestor in a static build.
+- The sample's post snapshots and its JSON-LD type list now include the trail.
+
 ## Decisions from phase 1 (2026-10-16)
 
 DESIGN.md records eight decisions on the questions this package raised. Here is what was built for each, and the test that holds it.
@@ -365,14 +411,13 @@ Result: every sample page passes with no errors. The only warning is "Google rec
    Escape hatch: Site code imports `SwiftAstro`, which re-exports only a curated set of Elementary elements, so `HTMLRaw` and Tier 3 tags (`b`, `i`, `u`, `s`, …) are not in scope. The plugin fails the build on `import Elementary` outside `EscapeHatches.txt`. The scan is line-based, so an import hidden inside a `/* */` block comment that spans lines would be flagged, not missed. Only targets that use the plugin are checked. If site targets enable `MemberImportVisibility`, modifiers such as `.attributes(...)` would need `import Elementary`, which would then have to be allowlisted; re-exporting those modifiers from SwiftAstro is the fix if that happens.
 7. **Attribute escaping.** Elementary escapes `&` and `"` in attribute values and leaves `<` as is. That is safe inside quoted attributes per the HTML spec, but it means a raw grep for `<script` also matches `og:title` content. The JSON-LD block escapes `<`, `>`, `&`, U+2028 and U+2029.
 8. **URL policy.** Paths end in `/` and canonical URLs are absolute. The `SwiftAstroTesting` sketch in DESIGN shows a relative `/posts/hello`. The server answers non-slash paths with a 308.
-9. **Not done in phase 1.** Built since the first version: `Env`, `500.html`, typed query parameters with defaults, minimal locale prefixes, per-page cache policy, the meta-CSP fallback, header assertions and content-model checks (see Phase 1 leftovers). Still open:
-   - breadcrumbs from the route hierarchy;
+9. **Not done in phase 1.** Built since the first version: `Env`, `500.html`, typed query parameters with defaults, minimal locale prefixes, per-page cache policy, the meta-CSP fallback, header assertions and content-model checks (see Phase 1 leftovers), then `Site(redirects:)` (Redirects), breadcrumbs from the route hierarchy (Breadcrumbs), and the rendering mode taken from the page type alone (deviation 4). Still open:
    - `hreflang`, String Catalogs and full i18n routing;
    - layout primitives;
    - typed cookies;
    - Linux beyond the Docker run (deviation 14).
 
-   The 5,000-page benchmark is running in a separate session.
+   The 5,000-page benchmark has run, together with its fixes (see Build performance and `../benchmarks/RESULTS-after-fixes.md`).
 10. **Security headers** follow the DESIGN defaults table, and the values were checked against FACT-CHECK.md:
     - every reporting policy names its endpoint on the server: CSP has `report-to default` plus `report-uri /_astro/reports` for browsers without `report-to`; Integrity-Policy has `endpoints=(default)`; COEP has `report-to="default"` (row 8);
     - Permissions-Policy has no field for an endpoint, so its reports go to `default` in the browsers that send them;
