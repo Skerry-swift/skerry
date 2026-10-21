@@ -6,9 +6,9 @@ import Foundation
 ///     swift run SampleSite serve [--port 8080] [--host 127.0.0.1]
 ///     SWIFT_ASTRO_STAGE=production swift run SampleSite serve [--dist dist]
 ///
-/// `serve` needs an HTTP server, which lives in the separate `SwiftAstroServer` product so
-/// static-only sites do not compile it: use `ServerCommand.run(site)` from there, or pass
-/// `serve:` yourself.
+/// `serve` needs an HTTP server, which lives in the `SwiftAstroServer` product of the separate
+/// swift-astro-server package so static-only sites do not resolve or compile it: use
+/// `ServerCommand.run(site)` from there, or pass `serve:` yourself.
 public enum SiteCommand {
     /// Starts an HTTP server for `SiteServer` on a host and port.
     public typealias Serve<Route: Routable> = @Sendable (SiteServer<Route>, String, Int) async throws -> Void
@@ -55,7 +55,7 @@ public enum SiteCommand {
                 return 0
             case "serve":
                 guard let serve else {
-                    FileHandle.standardError.write(Data("swift-astro: this site was built without a server. Add the SwiftAstroServer product and call ServerCommand.run(site), or deploy dist/ to a static host.\n".utf8))
+                    FileHandle.standardError.write(Data("swift-astro: this site was built without a server. Add the SwiftAstroServer product from the swift-astro-server package and call ServerCommand.run(site), or deploy dist/ to a static host.\n".utf8))
                     return 64
                 }
                 var site = site
