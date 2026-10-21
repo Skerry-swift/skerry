@@ -8,9 +8,11 @@ public struct Redirect: Sendable, Hashable {
     public let permanent: Bool
 }
 
-/// Collisions in a site's route history, and history targets that no page builds.
+/// Collisions in a site's route history and `Site(redirects:)`, and redirect targets that
+/// no page builds.
 public func validateRouteHistory<Route>(_ site: Site<Route>) async throws -> [String] {
-    HistoryCheck.problems(site: site, built: try await planRoutes(for: site).map(\.route))
+    let built = try await planRoutes(for: site).map(\.route)
+    return HistoryCheck.problems(site: site, built: built) + SiteRedirectCheck.problems(site: site, built: built)
 }
 
 /// Checks a route enum's history against the current routes.

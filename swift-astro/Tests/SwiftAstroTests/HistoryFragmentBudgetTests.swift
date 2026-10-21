@@ -152,7 +152,7 @@ struct RouteHistoryTests {
         let out = scratch()
         defer { try? FileManager.default.removeItem(at: out) }
         let report = try await StaticBuilder(site: historySite(MovedRoute.self), outputDirectory: out, previousSitemapDirectory: previous).build()
-        #expect(report.warnings == ["/vanished/ was in the previous sitemap but no page or route history entry covers it; add a RouteChange"])
+        #expect(report.warnings == ["/vanished/ was in the previous sitemap but no page, route history entry or redirect covers it; add a RouteChange"])
         // The old URL matched by a pattern gets its own redirect page for plain static hosts.
         let old = try String(contentsOf: out.appending(path: "old/42/index.html"), encoding: .utf8)
         #expect(old.contains("url=https://moved.example/items/42/"))

@@ -185,6 +185,7 @@ The build collects every problem and fails with the full list:
 - a page's `routes` lists a route that `Site.page` sends to a different page;
 - a page conforms to `Page` without choosing `PrerenderedPage` or `OnDemandPage`;
 - two pages produce the same path;
+- a redirect in `Site(redirects:)` shadows a current route, repeats a path already redirected, or goes to a prerendered route no page builds;
 - a prerendered route has query parameters;
 - a page throws while prerendering, including `PageError.notFound` and `.unauthorized`;
 - a `Link` points to a prerendered route that no page builds;
@@ -235,6 +236,40 @@ Site(..., budgets: Budgets(
 - **Fragments.** Heading ids are explicit, through `Heading(…, id:)`, from the page's `Anchors` enum or a site-wide `Fragment`. A `PageAnchor` can return `aliases`, and each alias is rendered as an empty `<span id>` inside the heading, so old deep links still land on it. `checkEveryRoute` runs the same fragment check, on-demand pages included.
 - **Budgets.** Each route's weight is its brotli-compressed document plus the site-wide stylesheets and favicon. Phase 1 has no per-page images or scripts yet. Every sample page is about 1 KB of HTML, 0.4 KB of CSS and 3 requests, with JS and Wasm at zero.
 - **Conditional requests.** Every page and hashed asset gets an `ETag`. Pages whose content has a date (an article's modified or published date, or `PageMeta(lastModified:)`) also get `Last-Modified`. The server answers `If-None-Match` (weak or strong match, `*`) and, when no `If-None-Match` is sent, `If-Modified-Since` with a 304. The production server takes both values from the build's page index, so it never renders a prerendered page. On static hosts, the host generates its own ETags and `_headers` supplies `Last-Modified`.
+
+## Redirects
+
+Route history covers routes that were renamed or removed. `Site(redirects:)` covers every other URL that should send visitors somewhere: a short link, an old URL that never was a route, a campaign path, a page on another site.
+
+```swift
+Site(..., redirects: [
+    .permanent("/feed.rss", to: .feed),                        // 308
+    .permanent("/docs/v1/:page", to: { .doc(slug: $0["page"]) }),
+    .temporary("/sale", to: .promo),                           // 307
+    .external("/chat", to: "https://chat.example.com/invite"), // 307 unless permanent: true
+])
+```
+
+- **Typed targets.** A target is a route case, or a closure from the pattern's `:name` captures to one. Only a redirect that leaves the site takes a URL string, and that string must be `https:` or `http:`.
+- **The same outputs as route history.**
+  - The server answers with 308 or 307, in development and production. Permanent redirects are cached for an hour; temporary ones send `Cache-Control: no-cache`.
+  - `_redirects` gets one line per redirect, and a pattern maps through `:name` placeholders as in history: `/docs/v1/:page /docs/:page/ 308`.
+  - Plain static hosts get a meta-refresh page for each literal path. A pattern gets one for each concrete old URL found in the previous sitemap.
+  - Chains through page redirects (`PageError.redirect`) are flattened to one hop.
+- **Build errors:**
+  - a redirect whose path is a current route, or whose pattern matches one;
+  - the same path declared twice, in `Site(redirects:)` or in route history;
+  - a prerendered target that no page builds;
+  - a loop. Typed targets and the shadowing check rule out loops through `Site(redirects:)` itself, and the flattening step still rejects loops through page redirects.
+- **Not supported:** query strings or fragments in the path (the initializer rejects them), host or domain redirects, and splats (`/docs/*`).
+
+*Tests:* `SiteRedirectTests` covers:
+- 308 and 307 on the server, including a pattern and an external target, and on the prebuilt server;
+- `_redirects` lines and meta-refresh pages;
+- flattening through a page redirect;
+- the four build errors, through both the build and `validateRouteHistory`;
+- a collision with route history;
+- a previous-sitemap URL that a pattern covers.
 
 ## Decisions from phase 1 (2026-10-16)
 
@@ -331,7 +366,6 @@ Result: every sample page passes with no errors. The only warning is "Google rec
 7. **Attribute escaping.** Elementary escapes `&` and `"` in attribute values and leaves `<` as is. That is safe inside quoted attributes per the HTML spec, but it means a raw grep for `<script` also matches `og:title` content. The JSON-LD block escapes `<`, `>`, `&`, U+2028 and U+2029.
 8. **URL policy.** Paths end in `/` and canonical URLs are absolute. The `SwiftAstroTesting` sketch in DESIGN shows a relative `/posts/hello`. The server answers non-slash paths with a 308.
 9. **Not done in phase 1.** Built since the first version: `Env`, `500.html`, typed query parameters with defaults, minimal locale prefixes, per-page cache policy, the meta-CSP fallback, header assertions and content-model checks (see Phase 1 leftovers). Still open:
-   - `Site(redirects:)`; route history covers renamed and removed routes;
    - breadcrumbs from the route hierarchy;
    - `hreflang`, String Catalogs and full i18n routing;
    - layout primitives;
