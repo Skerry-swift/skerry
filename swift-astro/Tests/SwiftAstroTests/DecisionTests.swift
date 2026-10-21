@@ -127,10 +127,14 @@ struct PageKindTests {
         #expect(html.contains("<p>probe</p>"))
     }
 
-    @Test func routeRenderedByTheWrongPageKindFails() async throws {
-        await #expect(throws: SiteBuildError.self) {
-            _ = try await render(TestRoute.live, in: decisionSite(liveIsPrerendered: true))
-        }
+    @Test func thePageKindDecidesTheRenderingMode() async throws {
+        // The same route becomes prerendered when the site routes it to a PrerenderedPage:
+        // there is no second declaration to disagree with.
+        let site = decisionSite(liveIsPrerendered: true)
+        #expect(site.rendering(of: .live) == .prerender)
+        let response = await SiteServer(site: site).respond(method: "GET", path: "/live/")
+        #expect(response.header("Cache-Control") == "public, max-age=0, must-revalidate")
+        #expect(await SiteServer(site: decisionSite()).respond(method: "GET", path: "/live/").header("Cache-Control") == "private, no-cache")
     }
 
     @Test func onDemandRoutesAreNotPrerendered() async throws {

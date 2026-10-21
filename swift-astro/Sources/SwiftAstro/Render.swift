@@ -3,9 +3,8 @@ import Foundation
 
 /// Checks shared by the static build and `SwiftAstroTesting`.
 public enum PageKindCheck {
-    static func mismatch<Route: Routable>(route: Route, pageType: any Page<Route>.Type) -> String {
-        let kind = pageType is any PrerenderedPage<Route>.Type ? "PrerenderedPage" : pageType is any OnDemandPage<Route>.Type ? "OnDemandPage" : "neither PrerenderedPage nor OnDemandPage"
-        return "\(route.path) is .\(route.rendering) but renders with \(pageType), which is \(kind)"
+    static func neitherKind<Route: Routable>(route: Route, pageType: any Page<Route>.Type) -> String {
+        "\(route.path) renders with \(pageType), which conforms to Page directly; conform to PrerenderedPage or OnDemandPage"
     }
 
     /// Fragment-link problems: a page-anchor link whose route renders with another page
@@ -73,14 +72,14 @@ public struct SiteRenderer<Route: Routable>: Sendable {
         let pageType = site.page(route)
         do {
             let page: any PageContent<Route>
-            switch (route.rendering, pageType) {
-            case (.prerender, let prerendered as any PrerenderedPage<Route>.Type):
+            switch pageType {
+            case let prerendered as any PrerenderedPage<Route>.Type:
                 page = try await prerendered.load(route, in: PrerenderContext(site: site, route: route))
-            case (.onDemand, let onDemand as any OnDemandPage<Route>.Type):
+            case let onDemand as any OnDemandPage<Route>.Type:
                 let request = request ?? RequestInfo(method: "GET", headers: [:])
                 page = try await onDemand.load(route, in: RequestContext(site: site, route: route, request: request))
             default:
-                throw SiteBuildError([PageKindCheck.mismatch(route: route, pageType: pageType)])
+                throw SiteBuildError([PageKindCheck.neitherKind(route: route, pageType: pageType)])
             }
             return .page(try await document(for: page, route: route, status: 200))
         } catch PageError.redirect(let target, let permanent) {
@@ -121,7 +120,7 @@ public struct SiteRenderer<Route: Routable>: Sendable {
         return RenderedPage(
             html: html, status: status, noindex: meta.noindex, links: context.linkedRoutes,
             fragmentLinks: context.linkedFragments, anchors: context.anchors, lastModified: meta.sitemapDate,
-            cacheControl: route.map { meta.cachePolicy.headerValue(for: $0.rendering) } ?? "no-cache",
+            cacheControl: route.map { meta.cachePolicy.headerValue(for: site.rendering(of: $0)) } ?? "no-cache",
             contentModelProblems: context.contentModelProblems + context.remoteImageOrigins.subtracting(site.security.imageOrigins).sorted().map {
                 "an image loads from \($0), which the CSP blocks; allow it with SecurityPolicy.allowImages(from:)"
             }

@@ -111,7 +111,7 @@ public struct SiteServer<Route: Routable>: Sendable {
         if route.path != path + (query.map { $0.isEmpty ? "" : "?" + $0 } ?? "") && route.location.segments == location.segments && !path.hasSuffix("/") {
             return ServedResponse(status: 308, headers: [("Location", route.path)], body: Data())
         }
-        if let prebuilt, route.rendering == .prerender {
+        if let prebuilt, site.rendering(of: route) == .prerender {
             return finish(servePrebuilt(route, from: prebuilt, request: request), head: isHead)
         }
         do {

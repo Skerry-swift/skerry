@@ -1,4 +1,5 @@
 /// How a route is produced: written to `dist/` at build time, or rendered per request.
+/// It is not declared on the route: the page type decides (`Site.rendering(of:)`).
 public enum Rendering: Sendable, Hashable {
     /// Rendered once by the static build. The default.
     case prerender
@@ -35,14 +36,11 @@ public protocol Routable: Hashable, Sendable {
     var location: RouteLocation { get }
     /// Parses a request location back into a route, or `nil` when no case matches.
     init?(location: RouteLocation)
-    /// `.prerender` unless the case says otherwise.
-    var rendering: Rendering { get }
     /// Old URLs and where they go now. Each entry becomes a 301 (see `RouteChange`).
     static var history: [RouteHistoryEntry<Self>] { get }
 }
 
 public extension Routable {
-    var rendering: Rendering { .prerender }
     static var history: [RouteHistoryEntry<Self>] { [] }
 
     /// The root-relative, percent-encoded URL path, for example `/posts/hello/`.

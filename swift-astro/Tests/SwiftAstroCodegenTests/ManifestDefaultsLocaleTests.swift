@@ -11,7 +11,7 @@ struct ManifestDefaultsLocaleTests {
     post      /:locale?/posts/:slug
     about     /:locale?/about
     feed      /feed
-    search    /search?q=:query&page=:page:Int=1&sort=:sort=new   on-demand
+    search    /search?q=:query&page=:page:Int=1&sort=:sort=new
     """
 
     @Test func parsesDefaultsAndLocales() throws {

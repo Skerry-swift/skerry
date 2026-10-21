@@ -1,9 +1,10 @@
 # The sample site's routes: one URL shape per case. The build plugin generates the
-# `Route` enum, its `location`, `init?(location:)` and `rendering` from this table.
+# `Route` enum, its `location` and `init?(location:)` from this table. Whether a route is
+# prerendered or on demand comes from the page type that renders it.
 enum Route
 
-# case    shape                   options
+# case    shape
 home      /
 about     /about
 post      /posts/:slug
-search    /search?q=:query&page=:page:Int=1   on-demand
+search    /search?q=:query&page=:page:Int=1

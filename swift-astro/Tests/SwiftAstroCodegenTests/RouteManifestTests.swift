@@ -6,14 +6,14 @@ import Testing
 struct RouteManifestTests {
     static let manifest = """
     enum Route
-    # case    shape                          options
+    # case    shape
     home      /
     post      /posts/:slug
     archive   /archive/:year:Int
-    search    /search?q=:query&page=:page:Int    on-demand
+    search    /search?q=:query&page=:page:Int
     """
 
-    @Test func parsesShapesAndOptions() throws {
+    @Test func parsesShapes() throws {
         let m = try RouteManifest.parse(Self.manifest)
         #expect(m.enumName == "Route")
         #expect(m.cases.map(\.name) == ["home", "post", "archive", "search"])
@@ -22,7 +22,6 @@ struct RouteManifestTests {
             .init(key: "q", name: "query", type: .string),
             .init(key: "page", name: "page", type: .int),
         ])
-        #expect(m.cases[3].onDemand && !m.cases[0].onDemand)
     }
 
     @Test func generatesBothDirectionsFromOneShape() throws {
@@ -30,7 +29,7 @@ struct RouteManifestTests {
         #expect(source.contains("case post(slug: String)"))
         #expect(source.contains("case archive(year: Int)"))
         #expect(source.contains("case search(query: String?, page: Int?)"))
-        #expect(source.contains("case .search: .onDemand\n        case .home, .post, .archive: .prerender"))
+        #expect(!source.contains("rendering"))
         #expect(source.contains(#"return RouteLocation(["archive", String(year)])"#))
         #expect(source.contains(#"if _segments.count == 2, _segments[0] == "archive", let year = Int(_segments[1]) {"#))
         #expect(source.contains(#"let page = _location.query["page"].flatMap { Int($0) }"#))
@@ -59,7 +58,8 @@ struct RouteManifestTests {
         ("post /posts/:slug\nnew /posts/new", "new can never match: post on line 1 matches the same URLs first"),
         ("post /posts/:slug:Double", "bad slot :slug:Double"),
         ("post /posts/:_slug", "bad slot :_slug"),
-        ("home / static", "unknown option static"),
+        ("home / static", "unexpected static after the shape"),
+        ("search /search?q=:q on-demand", "`on-demand` is no longer a manifest option: a route's rendering mode comes from its page type"),
         ("home about", "shape must start with /"),
         ("post /posts/:slug?slug=:slug", "slug is used twice"),
         ("# nothing", "the route table has no cases"),

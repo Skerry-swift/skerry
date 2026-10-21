@@ -55,7 +55,7 @@ struct SampleRouteTests {
 
     @Test func routeEnumIsGeneratedFromTheManifest() {
         // Route comes from Examples/SampleShared/routes.manifest.
-        #expect(Route.search(query: "x").rendering == .onDemand)
+        #expect(site.rendering(of: .search(query: "x")) == .onDemand)
         #expect(Route.post(slug: "a b").path == "/posts/a%20b/")
         #expect(Route(location: RouteLocation(["search"], query: ["q": "swift"])) == .search(query: "swift"))
         #expect(Route(location: ["posts"]) == nil)
