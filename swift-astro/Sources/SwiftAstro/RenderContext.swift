@@ -8,6 +8,8 @@ final class RenderContext: Sendable {
 
     let currentPath: String?
     let language: String
+    /// The page's breadcrumb trail, when its meta asked for one.
+    let breadcrumbs: [Breadcrumb]?
     private let linked = Mutex<[any Routable]>([])
     private let fragmentLinks = Mutex<[FragmentLink]>([])
     private let anchorIDs = Mutex<[String]>([])
@@ -43,9 +45,10 @@ final class RenderContext: Sendable {
         modelProblems.withLock { $0 }
     }
 
-    init(currentPath: String?, language: String) {
+    init(currentPath: String?, language: String, breadcrumbs: [Breadcrumb]? = nil) {
         self.currentPath = currentPath
         self.language = language
+        self.breadcrumbs = breadcrumbs
     }
 
     func record(_ route: any Routable) {

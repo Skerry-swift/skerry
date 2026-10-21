@@ -61,6 +61,8 @@ public struct SiteRenderer<Route: Routable>: Sendable {
     public let site: Site<Route>
     /// Put CSP and referrer policy in `<meta>` tags, for static hosts without a header file.
     var metaHeaders = false
+    /// Breadcrumb names shared across one static build; `nil` loads ancestors every time.
+    var breadcrumbNames: BreadcrumbNameCache?
 
     public init(site: Site<Route>) {
         self.site = site
@@ -105,13 +107,17 @@ public struct SiteRenderer<Route: Routable>: Sendable {
         _ page: P, layout: L, route: Route?, status: Int
     ) async throws -> RenderedPage {
         let meta = page.meta
-        let context = RenderContext(currentPath: route?.path, language: site.language)
+        var trail: [Breadcrumb]?
+        if let route, meta.showsBreadcrumbs {
+            trail = try await breadcrumbTrail(for: route, meta: meta)
+        }
+        let context = RenderContext(currentPath: route?.path, language: site.language, breadcrumbs: trail)
         let canonical: String? = switch meta.canonical {
         case .current: route.map(site.url(for:))
         case .route(let other): site.url(for: other)
         case .none: nil
         }
-        let jsonLD = JSONLDGraph(site: site, meta: meta, pageURL: route.map(site.url(for:))).build()
+        let jsonLD = JSONLDGraph(site: site, meta: meta, pageURL: route.map(site.url(for:)), breadcrumbs: trail ?? []).build()
         let metaCSP = metaHeaders ? site.security.metaContentSecurityPolicy(stage: site.stage) : nil
         let document = Document(site: site, pageMeta: meta, canonical: canonical, jsonLD: jsonLD, metaCSP: metaCSP, layout: layout, page: page)
         let html = try await RenderContext.$current.withValue(context) {

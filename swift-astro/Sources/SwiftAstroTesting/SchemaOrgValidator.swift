@@ -51,6 +51,7 @@ public enum SchemaOrgValidator {
         "VideoGame": ["SoftwareApplication", "Game"],
         "Intangible": ["Thing"],
         "ItemList": ["Intangible"],
+        "BreadcrumbList": ["ItemList"],
         "ListItem": ["Intangible"],
         "Rating": ["Intangible"],
         "AggregateRating": ["Rating"],
@@ -78,6 +79,7 @@ public enum SchemaOrgValidator {
         "VideoGame": ["gamePlatform", "playMode", "gameServer", "gameTip", "actor", "director", "musicBy", "trailer", "cheatCode"],
         "Intangible": [],
         "ItemList": ["itemListElement", "numberOfItems", "itemListOrder"],
+        "BreadcrumbList": [],
         "ListItem": ["position", "item", "nextItem", "previousItem"],
         "Rating": ["ratingValue", "bestRating", "worstRating", "ratingExplanation", "reviewAspect"],
         "AggregateRating": ["ratingCount", "reviewCount", "itemReviewed"],
@@ -263,6 +265,17 @@ public enum SchemaOrgValidator {
             if (node["step"] as? [Any])?.isEmpty ?? true { report.errors.append("\(where_): HowTo needs at least one step") }
         }
         if type == "HowToStep" { require("text") }
+        if type == "BreadcrumbList" {
+            // Google: each ListItem needs name and position, and item except the last.
+            let items = node["itemListElement"] as? [Any] ?? []
+            if items.isEmpty { report.errors.append("\(where_): BreadcrumbList needs itemListElement") }
+            for (index, raw) in items.enumerated() {
+                let item = resolve(raw, nodes: nodes) ?? [:]
+                if item["name"] == nil { report.errors.append("\(where_): breadcrumb \(index + 1) needs name") }
+                if item["position"] as? Int != index + 1 { report.errors.append("\(where_): breadcrumb positions must count from 1 in order") }
+                if item["item"] == nil && index < items.count - 1 { report.errors.append("\(where_): breadcrumb \(index + 1) needs item") }
+            }
+        }
         if type == "ProfilePage" {
             guard let entity = resolve(node["mainEntity"], nodes: nodes), let entityType = entity["@type"] as? String,
                   isA(entityType, "Person") || isA(entityType, "Organization"), entity["name"] is String else {

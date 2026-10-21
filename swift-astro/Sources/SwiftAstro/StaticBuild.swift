@@ -141,6 +141,7 @@ public struct StaticBuilder<Route: Routable>: Sendable {
     public func build() async throws -> BuildReport {
         var renderer = SiteRenderer(site: site)
         renderer.metaHeaders = site.staticHeaders == .metaFallback
+        renderer.breadcrumbNames = BreadcrumbNameCache()
         let planned = try await planRoutes(for: site)
         // Paths are percent-encoded on every call, so compute each once.
         let plannedPaths = planned.map(\.route.path)

@@ -108,7 +108,7 @@ struct SampleStructuredDataTests {
             SchemaOrgValidator.validate(html: try await render(route, in: site)).types
         }
         #expect(try await types(.home) == ["WebSite", "Person", "CollectionPage", "ItemList", "ListItem", "ListItem", "ListItem"])
-        #expect(try await types(.post(slug: "hello-world")) == ["WebSite", "Person", "WebPage", "BlogPosting"])
+        #expect(try await types(.post(slug: "hello-world")) == ["WebSite", "Person", "WebPage", "BlogPosting", "BreadcrumbList", "ListItem", "ListItem"])
         #expect(try await types(.about) == ["WebSite", "Person", "ProfilePage", "Person"])
     }
 }
