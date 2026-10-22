@@ -16,7 +16,7 @@ git clone https://github.com/Proxy-alt/swift-astro.git
 swift run --package-path swift-astro/swift-astro swift-astro new my-site --template landing
 ```
 
-This builds the `swift-astro` tool from the clone (about 20 s the first time) and writes `my-site/`: a Swift package with the site, its tests, a stylesheet, a `.gitignore` and a README that explains each file. The package depends on your clone by path:
+This builds the `swift-astro` tool from the clone (7 s the first time on an M-series Mac) and writes `my-site/`: a Swift package with the site, its tests, a stylesheet, a `.gitignore` and a README that explains each file. The package depends on your clone by path:
 
 ```swift
 // swift-tools-version: 6.2
@@ -76,7 +76,7 @@ cd my-site
 swift package --disable-sandbox astro dev
 ```
 
-Open http://127.0.0.1:4321/. The first run fetches and compiles swift-astro (about 10–40 s, longer on a first-ever SwiftPM fetch). When you save a Swift file, the stylesheet or `routes.manifest`, the command rebuilds (2–5 s) and restarts the server; reload the page to see the change. Stop it with Control-C.
+Open http://127.0.0.1:4321/. The first run fetches and compiles swift-astro (10 s on an M-series Mac; expect longer on older machines). When you save a Swift file, the stylesheet or `routes.manifest`, the command rebuilds (about 4 s) and restarts the server; reload the page to see the change. Stop it with Control-C.
 
 `--disable-sandbox` is needed on macOS because SwiftPM runs package commands in a sandbox that blocks listening on a port, even with `--allow-network-connections local`, and blocks writing `dist/`. If you'd rather not pass it, `swift run MySite dev`, `swift run -c release MySite build` and `swift run MySite preview` do the same work without the plugin, except that `dev` won't rebuild on its own.
 
@@ -733,7 +733,18 @@ The first-hour path in Getting started rests on four commands (DESIGN.md, Develo
 - **`preview`.** `StaticSitePreview` serves a folder the way Cloudflare Pages documents. The first matching `_redirects` rule applies, even over an existing file; `200` rules are rewrites, and the default status is 302. Trailing slashes are ignored when matching, as on Netlify. Next comes the file: `/about` and `/about/index.html` redirect to `/about/` with 308, and `/terms` serves `terms.html`. Then `404.html` with status 404. Every matching `_headers` rule applies to whatever was served, but not to redirects. Repeated headers are joined with `, `, `! Name` removes one, and the host's default `Cache-Control: public, max-age=0, must-revalidate` fills in when no rule sets it. `_headers`, `_redirects` and dot files are never served. Both rule files are re-read on every request, so a rebuild shows up without a restart. `swift run MySite preview`, `swift package astro preview` and `swift run --package-path … swift-astro preview --dist <dir>` all run it; the last two don't compile the site.
 - **Checked in a browser** (Chromium, in the desktop app's browser pane): on a production build's preview, an injected `<style>` is blocked by the CSP and reported in the console. `upgrade-insecure-requests` does not break `http://127.0.0.1` subresources, and HSTS is ignored over plain http. The docs template's sidebar stacks above the text at 375 px, with no horizontal scroll.
 
-*Tests:* `HostRulesTests` (pattern matching, placeholders and splats, header merging and detaching, redirect statuses, query strings, malformed lines), `StaticSitePreviewTests` (pages, assets, pretty URLs, redirects before files, rewrites, 404 with headers, files that must not be served, ETag and 304, methods, the startup summary), `LocalHTTPServerTests` (a raw-socket round trip, HEAD, a malformed request, a discarded POST body, the port-in-use message, request parsing), `PreviewTests.previewMatchesTheProductionServer` (a real build previewed: the same statuses, bodies, security and cache headers and redirects as `SiteServer(prebuilt:)`), and `ScaffoldTests` (every template's files, no unfilled placeholders, a static-only manifest, names, dependency paths, and every Swift snippet in Getting started is a generated file). `TemplateBuildTests` runs only with `SWIFT_ASTRO_TEMPLATE_BUILD=1` and in CI's `linux-templates` job. It runs `swift-astro new` for each template, then `swift build --build-tests`, `swift test`, and either `swift package --disable-sandbox astro build` (landing) or the site's `build` (the rest). It then previews the result. On an M-series Mac all four take 56 s together: about 8.5 s to compile each project, 0.7 s for its tests, 0.6 s for a debug site build and 15.6 s for the plugin's release build.
+*Tests:* `HostRulesTests` (pattern matching, placeholders and splats, header merging and detaching, redirect statuses, query strings, malformed lines), `StaticSitePreviewTests` (pages, assets, pretty URLs, redirects before files, rewrites, 404 with headers, files that must not be served, ETag and 304, methods, the startup summary), `LocalHTTPServerTests` (a raw-socket round trip, HEAD, a malformed request, a discarded POST body, the port-in-use message, request parsing), `PreviewTests.previewMatchesTheProductionServer` (a real build previewed: the same statuses, bodies, security and cache headers and redirects as `SiteServer(prebuilt:)`), and `ScaffoldTests` (every template's files, no unfilled placeholders, a static-only manifest, names, dependency paths, and every Swift snippet in Getting started is a generated file). `TemplateBuildTests` runs only with `SWIFT_ASTRO_TEMPLATE_BUILD=1` and in CI's `linux-templates` job. It runs `swift-astro new` for each template, then `swift build --build-tests`, `swift test`, and either `swift package --disable-sandbox astro build` (landing) or the site's `build` (the rest). It then previews the result. On an M-series Mac all four take 56 s together: about 8.5 s to compile each project, 0.7 s for its tests, 0.6 s for a debug site build and 15.6 s for the plugin's release build. In the `swift:6.4` image on the same Mac they take 40 s.
+
+**The first hour, timed** (Getting started from a fresh clone on an M-series Mac on AC power, 2026-10-22; Elementary was already in SwiftPM's cache, and fetching it fresh adds 1.2 s):
+
+| Step | Cold | Warm |
+| --- | --- | --- |
+| `swift run … swift-astro new my-site` | 6.9 s | 0.8 s |
+| `astro dev`, until the first page loads | 10.3 s | 1.3 s |
+| Save a Swift file, until the new page is served | – | about 4 s |
+| `swift test` | 3.4 s | – |
+| `astro build` (release) | 15.8 s | 3.0 s |
+| `astro preview`, until the first page loads | 1.1 s | 1.4 s |
 
 ## Deviations from DESIGN.md and open questions
 

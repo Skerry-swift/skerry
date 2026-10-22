@@ -85,7 +85,7 @@ struct AstroCommand: CommandPlugin {
     }
 
     private func dev(_ product: String, arguments: [String], in directory: URL) async throws {
-        print("swift-astro: building \(product)… (the first build fetches and compiles swift-astro, which takes a minute or two)")
+        print("swift-astro: building \(product)… (the first build fetches and compiles swift-astro, which takes 10–30 s)")
         var executable = try build(product, .debug)
         var server = try launch(executable, ["dev"] + arguments, in: directory, watched: true)
         var stamp = snapshot(directory)
