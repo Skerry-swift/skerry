@@ -15,11 +15,43 @@ swift-astro is a full-stack Swift web framework that keeps Astro's philosophy (H
 
 swift-astro is not trying to be an Astro clone, a SwiftUI port, or a general single-page-app framework.
 
-- **No Astro ecosystem compatibility.** React, Vue, Svelte, MDX and Vite plugins need Node and are out of scope; a Node or Bun subprocess is the escape hatch if ever needed.
+- **No Astro ecosystem compatibility by default.** React, Vue, Svelte, MDX and Vite plugins need a JavaScript runtime, so the core never depends on them; the opt-in JavaScript bridge (Integrations and extensibility) is the only way they are reachable.
 - **No SwiftUI semantics on the web.** SwiftUI's layout model does not map to HTML and CSS, so the API is HTML-first.
 - **No client-heavy app framework.** Highly interactive apps belong in a JS framework or in an opt-in island.
 - **No promise of a faster cold build or dev loop.** Astro builds a small or medium site from nothing faster, and Swift compile times will trail Vite HMR; content rebuilds are faster in swift-astro (see Performance).
 - **No hand-maintained vocabularies.** HTML elements and schema.org types are generated or limited to the subset that matters.
+
+## Will not build
+
+Features that sound reasonable but would break a promise the rest of the design depends on. Each is refused for the reason given, so it does not need re-proposing.
+
+| Request | Why not | Protects |
+| --- | --- | --- |
+| A global switch for `'unsafe-inline'` or `'unsafe-eval'` | It turns off the CSP site-wide to fix one page; exceptions stay per resource, by hash, with a reason | Security headers |
+| "Paste your Google Tag Manager container" as a built-in | A tag manager loads unreviewed scripts chosen outside the codebase, bypassing CSP, consent, budgets and the privacy report at once; only declared, versioned scripts load | Third-party resources |
+| Loading `latest` from a CDN | No integrity hash is possible for changing content | Security headers |
+| Raw HTML from a CMS or user input, unsanitized | A direct route to cross-site scripting; it goes through the sanitizer or `RawHTML(unsafe:)`, which the allowlist tracks | Escaping |
+| `--skip-checks` | It becomes a habit; overrides stay named, scoped and in the build report | Principle 8 |
+| Exposing the whole environment to client code | Secrets leak; only `PublicEnv` fields reach the client | Environment |
+| npm, or dependencies' install scripts | npm's defaults are the main supply-chain route | JavaScript bridge |
+| Fingerprinting for fraud detection or attribution | Covert tracking people cannot refuse, against consent and the trust score's no-profile rule | Privacy and consent |
+| A cookie wall, or rejecting made harder than accepting | A dark pattern, unlawful in the EU | Privacy and consent |
+| Hashed emails sent to ad platforms automatically | Personal data shared without advertising consent; only with consent, per destination | Analytics and ads |
+| Email open-tracking pixels or link rewriting on by default | Hidden tracking; opt-in only | Campaign links |
+| Telemetry from the framework, however anonymous | "Phones home to no one" is worth more than usage data | Adoption |
+| The Sentry browser SDK loaded directly, or session replay | Replay records what people do on a page; error reporting goes through the site's own endpoint | Error reporting |
+| An accessibility overlay widget | Overlays do not fix the markup and often obstruct screen readers; the framework fixes the markup | Accessibility |
+| Disabling zoom, or removing focus outlines globally | Both fail WCAG and lock people out | Accessibility |
+| Blocking right-click or copying as "protection" | Protects nothing, since the HTML is downloadable, and breaks assistive tools | Accessibility |
+| Visual or audio puzzle CAPTCHAs by default | They exclude disabled people; proof of work and private tokens exist so they are not needed | Spam and abuse |
+| A client-side router for every navigation | Breaks the no-JS baseline, the back/forward cache and plain links; prerendering and view transitions give the speed | Principle 1 |
+| Different content for crawlers or AI bots | Cloaking, against one page for everyone | People and programs |
+| Client-side A/B swapping or anti-flicker snippets | Flicker, hidden content and CSP exceptions; experiments are built and assigned on the server | Experiments |
+| Proof of work or bot walls on content pages | Locks out no-JS readers, crawlers and agents; write paths only | Spam and abuse |
+| Notification or "install the app" prompts on page load | Intrusive and trained-away; the Smart App Banner covers the app case | App promotion |
+| Autoplaying video with sound, or scroll-jacking | Hostile, and WCAG rules out unexpected audio | Accessibility |
+| Components or templates loaded at runtime from a database | Gives up compile-time checking; dynamic data yes, dynamic code no | Type-safety boundaries |
+| Catching every production error and returning 200 | Hides failures from monitoring, search engines and people; errors stay typed with the right status | Data loading and errors |
 
 ## Why not existing Swift tools
 
@@ -152,6 +184,11 @@ The stack is Elementary for HTML and Hummingbird 2 for the server, with prerende
 | Environment schema | `EnvField` property wrappers declare key, type, scope, default and description; compile-time scopes; generated `.env.example`, VS Code snippets, Xcode scheme variables and docs; `dev_` generated development values | A fresh clone runs, and production can never use development secrets | 2 | Proposed |
 | Dev toolbar | A development-only toolbar with route, audit, islands, privacy, experiments, search, campaign, simulation and source panels; integrations add panels | Every framework decision is visible on the page being edited | 3 | Proposed |
 | Layout primitives | `Stack`, `Spacer`, `Grid`, `Overlay`, `ScrollView` and frame and padding modifiers with SwiftUI names, generating flexbox, grid, logical properties and container queries into the stylesheet | Familiar to Swift developers while staying plain CSS; closes the phase 1 open item | 1 | Accepted |
+| DocC documentation | DocC is the documentation format for Swift packages, swift-astro's included; the docs theme reads `.docc` catalogs and plain Markdown with the same directives; a loader renders RenderNode JSON instead of hosting DocC's JavaScript app; samples are compiled `@Snippet`s; coverage, curation and link checks | One source for Xcode and the site, zero-JS pages with the site's checks, and samples that cannot drift | 2 | Accepted |
+| JavaScript bridge | An opt-in `swift-astro-js` package with a shared pool of Bun or Node workers, typed calls, packages declared in envelopes; Bun, pnpm or Yarn, never npm; install scripts off, frozen pinned installs, a minimum release age, offline workers without secrets | JavaScript-only tools without each integration running its own processes, and without npm's supply-chain defaults | After 5 | Proposed |
+| Error reporting | Client errors, browser reports and server errors collected first-party, cleaned on the server and forwarded in Sentry's protocol; errors only, no replay, no identifiers by default | Error tracking without a third-party SDK, CSP exceptions or tracking | 3 | Proposed |
+| Will not build | A list of refused features, each with its reason and the promise it protects | Keeps settled questions settled | All | Accepted |
+| Name | The project is renamed **Skerry** (a small rocky island, after the islands architecture), dropping "swift-astro" and `_astro/` so it does not borrow Astro's brand. Names: GitHub org `skerry-swift` (or `skerrydev`), package `skerry` with products `Skerry`, `SkerryServer`, `SkerryAssets`, `SkerryImages`, `SkerryJS` and `SkerryApple`, the `skerry` command and `swift package skerry` plugin verb, `/_skerry/` paths and a `.skerry-build` folder; npm, only for the bridge, under `@skerryjs` or `skerry-*` since `@skerry` is taken. Atoll (a 5,000-star Swift macOS app and a software trademark), Holm (a Python web framework of the same kind) and Cay (sounds like "key") were rejected | Clean search results and no Swift or framework clashes; trademarks were checked only through aggregators, so a direct USPTO and EUIPO search comes before launch | All | Accepted |
 
 ## Authoring model
 
@@ -2052,7 +2089,7 @@ The official set stays small, because each one is maintained on swift-astro's re
 | Deployment adapters: Cloudflare, Netlify, Vercel, GitHub Pages, Docker, Cloud Run | The guided deploys depend on them (Deployment targets) |
 | Email: SMTP and one or two API providers, such as Postmark, Resend or Amazon SES | Contact forms and email links, with credentials handled once and correctly |
 | Analytics: Plausible, Umami, and GA4 in both modes | Server-side by default is a design promise the adapters must keep |
-| DocC output and OpenAPI reference pages, from the spec `swift-openapi-generator` uses | Ties the docs product to Swift tools no other framework has |
+| A DocC loader that renders DocC's RenderNode JSON with the docs theme, and OpenAPI reference pages from the spec `swift-openapi-generator` uses | Ties the docs product to Swift tools no other framework has (Docs site) |
 | OpenTelemetry through `swift-otel`, and `swift-log` | Standard across Swift server projects |
 | Redis or Valkey caching; Postgres and SQLite drivers | Route caching and Databases assume them |
 
@@ -2074,7 +2111,33 @@ The official set stays small, because each one is maintained on swift-astro's re
 - Below a floor with MathML Core, the fallback is HTML and CSS rendering with the MathML hidden for screen readers, as KaTeX outputs.
 - **The converter is the math-core CLI, used as an external binary like lightningcss** ([math-core](https://github.com/tmke8/math-core), MIT). It targets MathML Core directly, releases about monthly (v0.9.0, October 2026), and ships prebuilt binaries for macOS arm64 and Linux x86_64 and arm64. It is still in development and does not cover every KaTeX command, so the version is pinned and a contract test checks TeX inputs against expected MathML. No Swift converter exists: SwiftMath and LaTeXSwiftUI render images on Apple platforms, and MathJaxSwift runs MathJax in JavaScriptCore. A Swift port of Temml (MIT, KaTeX-derived, roughly 10,000 to 13,000 lines, much of it symbol tables) stays a later option if the binary becomes a problem.
 
-**Mermaid is not official yet.** It needs a browser to render and the build has no Node, so the options are a client-side island, a headless-browser build step or a Swift diagram renderer, a decision of its own.
+**Mermaid goes through the JavaScript bridge.** It needs a browser-like environment to render, so it renders at build through the bridge with a headless renderer, cached by diagram; that makes it the heaviest bridge user and a good test of the worker pool. A Swift diagram renderer stays a later option.
+
+### JavaScript bridge
+
+An official, opt-in package, `swift-astro-js`, lets integrations use JavaScript-only tools (Mermaid, Shiki, Temml, KaTeX, Satori, PostCSS plugins, and bundling a site's own scripts that import npm packages) through one shared, locked-down child-process pool, instead of each integration starting its own.
+
+```swift
+// An integration declares what it needs from npm in its envelope
+static let envelope = Envelope(js: [.package("temml", "0.14.0", sha512: "…")])
+
+// and calls it with typed, Codable requests and responses
+let mathML: String = try await context.js.call("temml", "renderToString",
+                                               TeXInput(source: tex, displayMode: true))
+```
+
+- **A worker pool.** A few long-lived workers run for the whole build and take batched JSON requests over standard input and output, so integrations share them and no call pays a runtime's startup.
+- **Runtimes.** Bun by default, since it starts fast, runs TypeScript directly, bundles and installs quickly; Node is supported, and its permission model can confine the workers, which Bun cannot. The runtime is a typed setting.
+- **Package managers, never npm.** Bun installs for the Bun runtime; with Node, pnpm is preferred and Yarn supported. npm runs every dependency's install scripts by default, the main way npm supply-chain attacks spread, so if only npm is found the build stops and names Bun or pnpm. The runtime and the package manager are separate settings.
+- **Install scripts off.** Bun runs dependencies' scripts only when they are trusted and pnpm 10 blocks them by default; Yarn's are turned off explicitly. An integration that truly needs one, such as a native build step, declares it in its envelope, and the build report lists it.
+- **Frozen, pinned installs.** Packages install only in the fetch command, into `.swift-astro-build/js/`, never into the developer's project, pinned in a lockfile with integrity hashes. Outside the fetch command installs never change it (`--frozen-lockfile` for Bun and pnpm, `--immutable` for Yarn), so CI fails instead of resolving new versions. The package manager's version is pinned through the `packageManager` field and installed by the bridge, not left to Corepack, which Node is phasing out of its default install.
+- **A minimum release age.** Where the package manager supports it, versions published only days ago are refused by default, overridable per package, which avoids most compromised releases before they are caught; which versions of pnpm and Bun support it is to be checked.
+- **Offline and without secrets.** Builds give the workers no network and no environment variables, so no `Env` secret reaches npm code; on Node, permission flags also limit file access to the worker's own folder.
+- **Cached by input,** like images, so unchanged content never calls JavaScript again.
+- **No special treatment for output.** HTML, SVG, CSS or bundles from a worker go through the same escaping, CSP hashes, budgets and accessibility checks as Swift output, and an integration still cannot add scripts outside its envelope.
+- **Clear when missing.** Without the chosen runtime or package manager the build names what to install, and the guided deploys' CI templates install it only for sites that use the bridge.
+- **Vite as a library, not a dev server.** The bridge can run Vite for one job, bundling a site's own JavaScript or TypeScript, and later React or Svelte islands; Vite plugins are usable only in that step. swift-astro's own dev server stays in charge of pages, reloads and headers.
+- **Never in the core.** Official integrations prefer native tools (math-core, tree-sitter) and use the bridge only as an optional alternative, so a site with no JavaScript integrations never needs Bun or Node. The build report lists every npm package and the integration that pulled it in.
 
 ## Developer tooling
 
@@ -2114,6 +2177,27 @@ The development server adds a toolbar to every page, like Astro's dev toolbar. I
 | Source | Open the page's Swift or Markdown file in Xcode or VS Code |
 
 Integrations add panels through the integration API, declared like their other contributions, and the toolbar is keyboard accessible and passes the same accessibility checks as everything else.
+
+### Error reporting
+
+Errors reach a reporting service only through the site's own server, so no reporting SDK runs in the browser.
+
+```swift
+let site = Site(errors: .init(
+    forward: .sentry(dsn: Env.sentryDSN),     // or any Sentry-protocol endpoint, such as GlitchTip
+    collect: [.serverErrors, .clientErrors, .reports(.csp, .crash, .deprecation)],
+    sampleRate: 1.0
+))
+```
+
+- **First-party collection.** About 1 KB in the loader listens for `error` and `unhandledrejection` and posts a minimal event to `/_astro/reports`, the endpoint CSP reports already use, so there is no third-party script, no new CSP origin and almost no budget cost. The browser's Reporting API already sends CSP violations and, where supported, crash, deprecation and intervention reports to `Reporting-Endpoints`, which covers pages without JS too.
+- **Cleaned on the server, then forwarded.** The server strips query strings and fragments, drops the IP address, keeps only the message, stack, route, release and browser family, groups duplicates, rate-limits per visitor and overall, and forwards in Sentry's event format.
+- **Server errors.** Swift has no official Sentry SDK, so server errors and traces go through the OpenTelemetry integration (`swift-otel`) or straight to Sentry's API; which ingestion route Sentry supports best is to be checked.
+- **Island crashes.** The loader catches Wasm traps, and stacks are made readable from debug files uploaded at deploy (source maps for JS, debug info for Swift Wasm), uploaded to the service and never served publicly.
+- **Releases.** Every report carries the release from the build provenance record, so an error points to the exact deploy.
+- **Careful by default.** Errors only: browser performance tracing is off and session replay is never offered (Will not build). No breadcrumbs of input, form values or console. No identifiers by default; with analytics consent a report can carry the first-party session. Whether reports without identifiers need consent varies by jurisdiction, and the docs say so.
+- **Untrusted input.** The endpoint caps size and rate and never echoes reports into pages.
+- **Any Sentry-protocol service.** The adapter speaks Sentry's protocol, so self-hosted Sentry and GlitchTip work as well, and in development errors show in the dev toolbar instead of being forwarded.
 
 ### Component gallery
 
@@ -2292,8 +2376,8 @@ The design's weak spots for adoption are the first hour and the audience, not fe
    - `swift package astro new --template docs|blog|landing|app` starts a project with the first build cached, and CI templates restore the SwiftPM cache.
    - `swift package astro deploy setup` and `deploy check` cover Cloudflare, Netlify, Vercel and GitHub Pages for static sites, and a Docker image on Cloud Run for the server (Guided deploys).
 2. **Lead with Swift app developers.** They have a clear need and no current answer, and swift-astro can offer what no JavaScript framework can: the app's site, support pages and legal documents in the app's package, from the app's models (For Swift app developers).
-3. **The docs example becomes a product.** A Starlight-like docs theme that is also the real swift-astro documentation, optionally hosting DocC output beside it, so any Swift package can get a docs site (Example projects).
-4. **JavaScript libraries without Node.** Using a chart or map library in a plain script goes through the third-party resource system: an import map with packages fetched from a CDN in the `.download` mode, version-locked and checked by SRI hash, with no `node_modules`.
+3. **The docs example becomes a product.** A Starlight-like docs theme that is also the real swift-astro documentation, with API reference rendered from DocC, so any Swift package can get a docs site (Example projects).
+4. **JavaScript libraries.** Using a chart or map library in a plain script needs no runtime: an import map with packages fetched from a CDN in the `.download` mode, version-locked and checked by SRI hash. Scripts that import npm packages are bundled through the opt-in JavaScript bridge (Integrations and extensibility).
 5. **Editors and errors.** Xcode and the VS Code Swift extension should see generated route files before the first build; frontmatter and manifest errors give numbered fixes; dev shows an in-browser error overlay.
 6. **Migrating from Astro.** Content collections carry over as Markdown with frontmatter. A guide and a command convert Astro content config into Swift schema structs; the optional `.astro` syntax (phase 6) is the long-term path.
 7. **Windows.** Swift runs there, but the build plugin, lightningcss and libvips are untested; WSL is documented until they are.
@@ -2315,6 +2399,32 @@ A Starlight-like documentation site with no JavaScript beyond search, which beco
 | Translations | `hreflang` and String Catalogs |
 | Code samples, icons, fonts, dark mode, social cards | Phase 2 assets, the SVG pass and zero-JS budgets |
 | `TechArticle` and `BreadcrumbList` | The generated schema.org types |
+
+**Documentation with DocC.** DocC is the documentation format for Swift packages, swift-astro's own included: Swift developers already write `///` comments and `.docc` articles, double-backtick symbol links (` ``Site`` `) are resolved by the toolchain, and the same text feeds Xcode's Quick Help. Sites without a Swift package (marketing pages, blogs, help centers written by non-developers) keep plain Markdown, since DocC's directive set is narrower than a content site needs. The docs theme reads both: a `.docc` catalog is a first-class content source, and DocC-style directives (`@Metadata`, `@Row` and `@Column`, `@TabNavigator`, `> Note:` callouts) also work in plain Markdown collections, so authors learn one dialect.
+
+**Rendering it.** DocC's web output is not hosted: Swift-DocC-Render is a JavaScript single-page app that renders in the browser, against the zero-JS promise, and would look unlike the rest of the site. DocC already writes each page as RenderNode JSON (under `data/documentation/`, with a published schema), so a content loader renders that instead.
+- **Generate, then load.** The fetch or assets step runs `swift package generate-documentation` (or `docc convert`), and a `.docc(...)` loader reads the RenderNode JSON into typed content: symbol pages, articles, declarations with linked types, availability, topics and "See also".
+- **Like any page.** The result is plain HTML with zero JS, the docs theme's navigation and breadcrumbs, Pagefind search, JSON-LD, sitemap entries, budgets and accessibility checks, and versions through route history.
+- **Guides and reference together.** Guides can live in the catalog or in Markdown collections, and links between them and the reference are checked both ways.
+- **Pinned.** The RenderNode format can change between Swift releases, so the loader pins a DocC version with contract tests, as for math-core and oxvg.
+- **Fallbacks.** Interactive `@Tutorial` pages and rarer directives start as simpler renderings, and the build lists every page that fell back.
+- **Not rebuilt.** Symbol resolution, links and inheritance stay DocC's job; there is no separate symbol-graph-to-HTML pipeline.
+- **In apps too.** The same content tree feeds native app content (Differentiators), so a package's docs can ship inside an app.
+
+**Managing a catalog.** The usual DocC pain points, and what swift-astro adds:
+
+| Pain point | What swift-astro does |
+| --- | --- |
+| Code samples that silently drift from the API, as the landing page's README snippets did | Every sample is a DocC `@Snippet`, real Swift in a `Snippets/` folder that CI compiles, so a sample cannot drift; the README's own samples move to snippets too |
+| Hand-curated topic groups, where new symbols land in an automatic "Other" group | A report lists symbols missing from every `## Topics` group and suggests group skeletons to paste in |
+| Undocumented public API | DocC's documentation coverage becomes a budget-like check, a warning by default, with an optional minimum that fails the build |
+| Broken `<doc:Article>` and symbol links found late | Checked on every build with "did you mean" suggestions, together with the site's typed links |
+| Image naming rules such as `name@2x~dark.png` | One source image; the image pipeline makes the sizes and the dark variant as a `light-dark` `<picture>` |
+| Starting pages | `swift package astro docs new article <name>` and `docs new tutorial <name>` write correctly structured files |
+| Previewing | `astro dev` watches the catalog, re-runs DocC incrementally and shows it in the site's theme, unlike `preview-documentation`'s default look |
+| Versions and deprecations | Each release's docs stay at their own URL through route history, and availability data marks "introduced in" and "deprecated in" automatically |
+
+The documentation coverage option's exact name and status in current DocC, and how incremental `docc convert` can be, are to be checked.
 
 It starts alongside phase 2.
 
@@ -2420,6 +2530,12 @@ flowchart TB
 ```
 
 The gates are proposed acceptance checks, not commitments. Extension points ship with the phase that needs them, the integration hooks exist from phase 2 as `@_spi(Integration)` for first-party packages, and the public `Integration` protocol follows phase 5 (Integrations and extensibility). The docs site starts alongside phase 2 and the Example IdP after phase 3 (Example projects). The first benchmark (a 5,000-page site against Astro) ran at the end of phase 1 on 2026-10-16 and again after the fixes on 2026-10-19, so performance claims rest on measurement (Performance).
+
+**Status and next steps (2026-10-22).** For anyone continuing from here, such as a cloud session:
+- **Merged on `main`:** phase 1, the server package split (Proxy-alt/swift-astro#1), the friction fixes with layout primitives and `extraSchema` (#3), and phase 2 assets with `SwiftAstroAssets` and the `swift-astro-images` package (#2). The landing-page experiment and its `FRICTION.md` are in `landing-page/`, and `REVIEW-2026-10-21.md` holds the last consistency review.
+- **Open:** #4 (getting started: `swift-astro new` with four templates, `dev`/`build`/`preview` with `_headers` and `_redirects`, a Getting started README) needs a rebase after #2; its trade-offs were accepted (`new` as an executable, a path dependency, `--disable-sandbox`).
+- **Next:** the Skerry rename across code, CI, docs and this file, after the GitHub org and a domain are registered and a direct trademark search is done; a clean phase 2 compile timing on AC power on a healthy machine (the Mac froze repeatedly during the last runs); phase 3 scope (forms and actions, with databases, route caching, verification and trust, legal documents, campaign links and actions as APIs); the i18n design; the docs site with the DocC loader; the Video section, still undrafted.
+- **Working rules:** implementation sessions record deviations in the package README and do not edit this file; benchmarks run only on AC power; the user approves merges.
 
 **Phase 1 status (2026-10-21).** Phase 1's gate is met: the sample site builds to `dist/`, and its JSON-LD passes an offline schema.org check against a hand-written subset of types. The suite passes on Swift 6.4 and in the swift:6.4 Linux image, and Linux CI runs on GitHub ([Proxy-alt/swift-astro](https://github.com/Proxy-alt/swift-astro)): 3 min 15 s cold and 33 s with the cache. Route history, typed fragments, budgets, conditional requests, the eight decisions from phase 1 and the leftovers all work. The leftovers are `Env`, `500.html`, typed query parameters with defaults, minimal locale prefixes, per-page cache policy, the meta-CSP fallback, header assertions and content-model checks. The six benchmark fixes are in, and the re-run is in Performance. Built since 2026-10-19: `Site(redirects:)`, breadcrumbs from the route hierarchy, and each route's rendering mode taken from its page type alone. Still open:
 - `hreflang`, String Catalogs and full i18n routing;
