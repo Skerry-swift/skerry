@@ -60,7 +60,7 @@ case "new":
               swift package --disable-sandbox astro build     # write the finished site to dist/
               swift package --disable-sandbox astro preview   # serve dist/ the way Cloudflare or Netlify will
 
-            The first build fetches and compiles swift-astro, which takes a minute or two.
+            The first build fetches and compiles swift-astro, which takes 10–30 s.
             """)
     } catch {
         fail("\(error)")

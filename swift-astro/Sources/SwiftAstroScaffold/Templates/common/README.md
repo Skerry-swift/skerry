@@ -8,7 +8,7 @@
 swift package --disable-sandbox astro dev
 ```
 
-Open http://127.0.0.1:4321/. When you save a Swift file, the stylesheet or `routes.manifest`, the command rebuilds and restarts the server; reload the page to see the change. The first build takes a minute or two while SwiftPM fetches and compiles swift-astro; later ones take a few seconds.
+Open http://127.0.0.1:4321/. When you save a Swift file, the stylesheet or `routes.manifest`, the command rebuilds and restarts the server; reload the page to see the change. The first build takes 10–30 s while SwiftPM fetches and compiles swift-astro; later ones take a few seconds.
 
 `--disable-sandbox` is needed because SwiftPM runs package commands in a macOS sandbox that blocks listening on a port and writing `dist/`. Without the plugin, the same commands are `swift run {{Target}} dev`, `swift run -c release {{Target}} build` and `swift run {{Target}} preview`, though `dev` then does not rebuild on its own.
 
