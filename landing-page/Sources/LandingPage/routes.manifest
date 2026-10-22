@@ -1,0 +1,8 @@
+# Every URL on swift-astro.dev. The build plugin generates `enum Route` from this.
+enum Route
+
+# case    shape
+home      /
+docs      /docs
+about     /about
+privacy   /privacy
