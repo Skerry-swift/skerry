@@ -1,0 +1,7 @@
+config,kind,run,phase,seconds,max_rss_bytes,load1,power
+noimages-base,cold,1,compile,25.00,564658176,82.92,ac
+noimages-current,cold,1,compile,35.34,1614675968,61.37,ac
+noimages-base,cold,2,compile,18.49,571047936,41.41,ac
+noimages-current,cold,2,compile,34.57,1769553920,31.05,ac
+noimages-base,cold,3,compile,18.26,569049088,19.93,ac
+noimages-current,cold,3,compile,26.75,1812316160,18.14,ac

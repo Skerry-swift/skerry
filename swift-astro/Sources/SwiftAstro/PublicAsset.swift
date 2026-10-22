@@ -11,12 +11,25 @@ public struct PublicAsset: Sendable, Hashable {
     public let integrity: String
     /// The file inside the target's resource bundle.
     public let url: URL?
+    /// Contents generated at build time, such as the font stylesheet, instead of a file.
+    let contents: Data?
 
     public init(source: String, contentHash: String, integrity: String, url: URL?) {
         self.source = source
         self.contentHash = contentHash
         self.integrity = integrity
         self.url = url
+        self.contents = nil
+    }
+
+    /// An asset generated in memory, hashed like a `Public/` file.
+    public init(source: String, contents: Data) {
+        let bytes = [UInt8](contents)
+        self.source = source
+        self.contentHash = String(SHA256.hex(bytes).prefix(10))
+        self.integrity = "sha256-" + SHA256.base64(bytes)
+        self.url = nil
+        self.contents = contents
     }
 
     /// The hashed, cache-forever URL: `/_astro/styles.1a2b3c4d5e.css`.
@@ -44,6 +57,7 @@ public struct PublicAsset: Sendable, Hashable {
     }
 
     public func data() throws -> Data {
+        if let contents { return contents }
         guard let url else { throw SiteBuildError(["Public/\(source) is missing from the resource bundle"]) }
         return try Data(contentsOf: url)
     }

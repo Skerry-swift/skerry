@@ -8,12 +8,17 @@ let package = Package(
         .library(name: "SwiftAstroShared", targets: ["SwiftAstroShared"]),
         .library(name: "SwiftAstro", targets: ["SwiftAstro"]),
         .library(name: "SwiftAstroTesting", targets: ["SwiftAstroTesting"]),
+        // Image and Font, for sites with an Assets/ folder. Sites without assets don't import
+        // it, so they don't compile it; encoding with libvips is in ../swift-astro-images.
+        .library(name: "SwiftAstroAssets", targets: ["SwiftAstroAssets"]),
         .plugin(name: "SwiftAstroPlugin", targets: ["SwiftAstroPlugin"]),
-        // The sample site's pages, for the SampleSite executable in ../swift-astro-server.
-        .library(name: "SampleSiteKit", targets: ["SampleSiteKit"]),
+        // The sample site's pages, for the SampleSite executable in ../swift-astro-server
+        // and the libvips tests in ../swift-astro-images.
+        .library(name: "SampleSiteKit", targets: ["SampleSiteKit", "SampleShared"]),
     ],
     // The Hummingbird server is a separate package, ../swift-astro-server, so static-only
-    // sites never resolve Hummingbird's dependency graph.
+    // sites never resolve Hummingbird's dependency graph. The libvips encoder is another,
+    // ../swift-astro-images, so sites without images never evaluate libvips' pkg-config.
     dependencies: [
         .package(url: "https://github.com/elementary-swift/elementary.git", from: "0.8.2"),
     ],
@@ -37,6 +42,14 @@ let package = Package(
         ),
         .target(name: "SwiftAstroTesting", dependencies: ["SwiftAstro"]),
 
+        // Image, Font, the encoded-variant cache and their build and server steps, plugged
+        // into the core as a SiteExtension.
+        .target(
+            name: "SwiftAstroAssets",
+            dependencies: ["SwiftAstro", .product(name: "Elementary", package: "elementary")]
+        ),
+
+
         // Build plugin: route tables, Public/ asset symbols, site typealiases, import check.
         .target(name: "SwiftAstroCodegenCore", dependencies: ["SwiftAstroShared"]),
         .executableTarget(name: "SwiftAstroCodegen", dependencies: ["SwiftAstroCodegenCore"]),
@@ -52,13 +65,13 @@ let package = Package(
         ),
         .target(
             name: "SampleSiteKit",
-            dependencies: ["SampleShared", "SwiftAstro"],
+            dependencies: ["SampleShared", "SwiftAstro", "SwiftAstroAssets"],
             path: "Examples/SampleSiteKit",
-            resources: [.copy("Public")],
+            resources: [.copy("Public"), .copy("Assets")],
             plugins: ["SwiftAstroPlugin"]
         ),
 
-        .testTarget(name: "SwiftAstroTests", dependencies: ["SwiftAstro", "SwiftAstroTesting"]),
+        .testTarget(name: "SwiftAstroTests", dependencies: ["SwiftAstro", "SwiftAstroTesting", "SwiftAstroAssets"]),
         .testTarget(
             name: "SwiftAstroCodegenTests",
             // SwiftAstro and the codegen tool are built first so the compile-check and
@@ -68,7 +81,7 @@ let package = Package(
         ),
         .testTarget(
             name: "SampleSiteTests",
-            dependencies: ["SampleSiteKit", "SampleShared", "SwiftAstro", "SwiftAstroTesting"],
+            dependencies: ["SampleSiteKit", "SampleShared", "SwiftAstro", "SwiftAstroTesting", "SwiftAstroAssets"],
             exclude: ["__Snapshots__"]
         ),
     ]

@@ -2,10 +2,17 @@ import Foundation
 import SampleShared
 @testable import SampleSiteKit
 import SwiftAstro
+import SwiftAstroAssets
 import SwiftAstroTesting
 import Testing
 
-let site = makeSampleSite(stage: .production)
+/// The sample with a placeholder image encoder, so these tests run without libvips;
+/// SwiftAstroImagesTests builds it with libvips.
+let site: Site<Route> = {
+    var site = makeSampleSite(stage: .production)
+    site.imageEncoder = PlaceholderImageEncoder()
+    return site
+}()
 
 @Suite("Sample site: rendered HTML snapshots")
 struct SnapshotTests {

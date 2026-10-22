@@ -1,12 +1,20 @@
 # Linux CI for the swift-astro packages (DESIGN.md: "add a Linux CI job before phase 2").
-# The core package lives in swift-astro/ and the Hummingbird server, with the sample site's
-# executable, in swift-astro-server/; benchmarks/ and the spikes are not built here.
+# The core package lives in swift-astro/, the libvips image encoder in swift-astro-images/,
+# and the Hummingbird server, with the sample site's executable, in swift-astro-server/;
+# benchmarks/ and the spikes are not built here.
 name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
+
+# apt in the swift:6.4 container: no prompts, retries and a timeout per request, and the index
+# update retried as a whole, so a slow or mid-sync Ubuntu mirror fails or recovers instead of
+# stalling a job (one install took 33 minutes; another update failed on "Mirror sync in progress").
+env:
+  DEBIAN_FRONTEND: noninteractive
+  APT: -o Acquire::Retries=3 -o Acquire::http::Timeout=30
 
 defaults:
   run:
@@ -15,6 +23,7 @@ defaults:
 jobs:
   linux:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     container: swift:6.4
     steps:
       - uses: actions/checkout@v4
@@ -28,8 +37,35 @@ jobs:
           restore-keys: |
             swift-6.4-${{ runner.os }}-
 
-      # zlib headers for the CZlib module; brotli for the exact budget measurement.
-      - run: apt-get update -qq && apt-get install -y -qq zlib1g-dev brotli
+      # zlib headers for the CZlib module; brotli for the exact budget measurement. No
+      # libvips: the core package and its sample kit must build and test without it.
+      - run: for i in 1 2 3 4 5; do apt-get update -qq $APT && break; [ $i = 5 ] && exit 1; sleep 20; done && apt-get install -y -qq --no-install-recommends $APT zlib1g-dev brotli
+
+      - run: swift build --build-tests
+      - run: swift test --skip-build
+
+  # The libvips encoder and its tests, which build the sample site with real encoding.
+  linux-images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container: swift:6.4
+    defaults:
+      run:
+        working-directory: swift-astro-images
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: swift-astro-images/.build
+          key: swift-6.4-images-${{ runner.os }}-${{ hashFiles('swift-astro-images/Package.resolved', 'swift-astro/Package.resolved') }}
+          restore-keys: |
+            swift-6.4-images-${{ runner.os }}-
+
+      # libvips with the AV1 encoder plugin, which AVIF output needs.
+      # Without recommends, libvips-dev skips ImageMagick, OpenSlide and other loaders the
+      # encoder never uses: 237 packages instead of 350.
+      - run: for i in 1 2 3 4 5; do apt-get update -qq $APT && break; [ $i = 5 ] && exit 1; sleep 20; done && apt-get install -y -qq --no-install-recommends $APT zlib1g-dev libvips-dev libheif-plugin-aomenc
 
       - run: swift build --build-tests
       - run: swift test --skip-build
@@ -37,6 +73,7 @@ jobs:
   # The server package depends on ../swift-astro by path, so it builds that package too.
   linux-server:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     container: swift:6.4
     defaults:
       run:
@@ -47,11 +84,11 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: swift-astro-server/.build
-          key: swift-6.4-server-${{ runner.os }}-${{ hashFiles('swift-astro-server/Package.resolved', 'swift-astro/Package.resolved') }}
+          key: swift-6.4-server-${{ runner.os }}-${{ hashFiles('swift-astro-server/Package.resolved', 'swift-astro/Package.resolved', 'swift-astro-images/Package.resolved') }}
           restore-keys: |
             swift-6.4-server-${{ runner.os }}-
 
-      - run: apt-get update -qq && apt-get install -y -qq zlib1g-dev brotli
+      - run: for i in 1 2 3 4 5; do apt-get update -qq $APT && break; [ $i = 5 ] && exit 1; sleep 20; done && apt-get install -y -qq --no-install-recommends $APT zlib1g-dev brotli libvips-dev libheif-plugin-aomenc
 
       - run: swift build
 

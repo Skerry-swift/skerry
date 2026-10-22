@@ -1,0 +1,10 @@
+config,kind,run,phase,seconds,max_rss_bytes,load1,power
+images,warm,1,compile,4.31,151044096,3.22,ac
+images,warm,1,site,2.28,171556864,3.04,ac
+images,warm,2,compile,2.76,150700032,3.04,ac
+images,warm,2,site,2.22,172507136,2.88,ac
+images,warm,3,compile,2.83,150618112,2.88,ac
+images,warm,3,site,2.17,172244992,2.73,ac
+images,restore,1,site,21.05,204259328,2.91,ac
+images,restore,2,site,21.15,204292096,3.64,ac
+images,restore,3,site,21.21,204832768,5.07,ac

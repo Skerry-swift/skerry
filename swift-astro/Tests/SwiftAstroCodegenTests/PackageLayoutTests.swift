@@ -30,6 +30,16 @@ struct PackageLayoutTests {
         #expect(!targets.contains("SwiftAstroServer") && !targets.contains("SampleSite"))
         let products = (json["products"] as? [[String: Any]])?.compactMap { $0["name"] as? String } ?? []
         #expect(products.contains("SwiftAstro") && !products.contains("SwiftAstroServer"))
+        // libvips is in ../swift-astro-images: a system library's pkg-config tree is evaluated
+        // on every build of a graph that declares it, used or not.
+        #expect(!products.contains("SwiftAstroImages"))
+        #expect(!targets.contains { $0.contains("Vips") || $0 == "SwiftAstroImages" }, "\(targets)")
+        // Image and Font are in SwiftAstroAssets, which the core does not depend on, so sites
+        // without assets never compile them.
+        #expect(products.contains("SwiftAstroAssets"))
+        let core = (json["targets"] as? [[String: Any]])?.first { ($0["name"] as? String) == "SwiftAstro" }
+        let coreDependencies = String(describing: core?["dependencies"] ?? "")
+        #expect(core != nil && !coreDependencies.contains("SwiftAstroAssets"), "\(coreDependencies)")
     }
 
     /// Builds the SwiftAstro product's target and the static sample kit in their own scratch
@@ -52,5 +62,8 @@ struct PackageLayoutTests {
         #expect(modules.contains("SwiftAstro") && modules.contains("Elementary"), "\(Set(modules).sorted())")
         let compiled = Set(modules).intersection(Self.serverStack)
         #expect(compiled.isEmpty, "server modules were compiled: \(compiled.sorted())")
+        // The sample kit renders Image but leaves encoding to its executable, so libvips'
+        // binding stays out of its build too.
+        #expect(!modules.contains("SwiftAstroImages"), "SwiftAstroImages was compiled")
     }
 }

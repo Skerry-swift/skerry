@@ -2,3 +2,4 @@
 .build-*/
 dist/
 .swiftpm/
+.swift-astro-build/

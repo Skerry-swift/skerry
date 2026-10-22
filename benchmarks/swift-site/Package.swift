@@ -8,11 +8,17 @@ import PackageDescription
 // ~4,090 pages (see ../RESULTS.md, "swift-astro gaps").
 let swiftAstroPath = Context.environment["SWIFT_ASTRO_PATH"] ?? "../../swift-astro"
 
+// BLOG_IMAGES=1 gives every post a hero Image from Sources/BlogSite/Assets/posts/<slug>.jpg
+// (written by ../generate_images.sh) and links SwiftAstroImages (libvips) to encode them.
+// Without it the site is the phase 1 benchmark, so the two can be compared.
+let images = Context.environment["BLOG_IMAGES"] == "1"
+
 let package = Package(
     name: "swift-site",
     platforms: [.macOS(.v15)],
     dependencies: [
         .package(path: swiftAstroPath),
+    ] + (images ? [.package(path: swiftAstroPath + "/../swift-astro-images")] : []) + [
         // Markdown: cmark-gfm, the C CommonMark + GFM reference implementation (phase 1
         // has no Markdown collection loader, so the benchmark brings its own).
         .package(url: "https://github.com/swiftlang/swift-cmark.git", exact: "0.8.0"),
@@ -31,8 +37,13 @@ let package = Package(
                 .product(name: "SwiftAstro", package: "swift-astro"),
                 .product(name: "cmark-gfm", package: "swift-cmark"),
                 .product(name: "cmark-gfm-extensions", package: "swift-cmark"),
-            ],
-            resources: [.copy("Public")],
+            ] + (images ? [
+                .product(name: "SwiftAstroAssets", package: "swift-astro"),
+                .product(name: "SwiftAstroImages", package: "swift-astro-images"),
+            ] : []),
+            exclude: images ? [] : ["Assets"],
+            resources: [.copy("Public")] + (images ? [.copy("Assets")] : []),
+            swiftSettings: images ? [.define("BLOG_IMAGES")] : [],
             plugins: [.plugin(name: "SwiftAstroPlugin", package: "swift-astro")]
         ),
     ]
