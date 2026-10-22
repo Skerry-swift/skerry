@@ -125,6 +125,8 @@ public struct StaticBuilder<Route: Routable>: Sendable {
         var cacheControl: String
         var noindex: Bool
         var problems: [String] = []
+        var warnings: [String] = []
+        var layoutStylesheet: GeneratedStylesheet?
         var security: PageSecurity
     }
 
@@ -205,6 +207,7 @@ public struct StaticBuilder<Route: Routable>: Sendable {
         for summary in summaries {
             report.pages.append(summary.path)
             problems += summary.problems
+            report.warnings += summary.warnings
             anchorsByPath[summary.path] = summary.anchors
             fragmentLinks += summary.fragmentLinks.map { (summary.path, $0) }
             for target in summary.linkedPrerenderPaths where !builtPaths.contains(target) {
@@ -238,6 +241,12 @@ public struct StaticBuilder<Route: Routable>: Sendable {
             }
         }
         let shared = try sharedAssetSizes(method: report.compression, previous: writer.previous)
+        // Layout stylesheets are shared by the pages that use the same primitives, so each is
+        // measured once.
+        var layoutSizes: [String: Int] = [:]
+        for sheet in Set(summaries.compactMap(\.layoutStylesheet)) {
+            layoutSizes[sheet.href] = ByteMeasure.compressedSizes([Data(sheet.css.utf8)], method: report.compression).sizes[0]
+        }
         let routeByPath = Dictionary(planned.map { ($0.route.path, $0.route) }, uniquingKeysWith: { first, _ in first })
         for summary in summaries {
             guard let size = summary.compressedSize, let route = routeByPath[summary.path] else {
@@ -247,6 +256,9 @@ public struct StaticBuilder<Route: Routable>: Sendable {
             if summary.measured { report.measuredPages += 1 } else { report.reusedMeasurements += 1 }
             var contributors = [RouteWeight.Contributor(kind: .html, name: summary.path, size: ByteSize(bytes: size), uncompressed: summary.uncompressed)]
             contributors += shared.contributors
+            if let sheet = summary.layoutStylesheet, let size = layoutSizes[sheet.href] {
+                contributors.append(RouteWeight.Contributor(kind: .css, name: String(sheet.href.dropFirst("/_astro/".count)), size: ByteSize(bytes: size), uncompressed: sheet.css.utf8.count))
+            }
             let weight = RouteWeight(path: summary.path, contributors: contributors)
             report.weights.append(weight)
             let budget = site.budgets.budget(for: route)
@@ -301,6 +313,10 @@ public struct StaticBuilder<Route: Routable>: Sendable {
             if SecretRegistry.leaks(in: page.html) > 0 { throw SiteBuildError(["\(name) contains the value of a Secret from Env"]) }
             if !page.contentModelProblems.isEmpty { throw SiteBuildError(page.contentModelProblems.map { "\(name): \($0)" }) }
             try writer.write(Data(page.html.utf8), to: name)
+        }
+        let layoutSheets = Set(summaries.compactMap(\.layoutStylesheet) + [notFound.layoutStylesheet, errorPage.layoutStylesheet].compactMap { $0 })
+        for sheet in layoutSheets.sorted(by: { $0.href < $1.href }) {
+            try writer.write(Data(sheet.css.utf8), to: String(sheet.href.dropFirst()))
         }
 
         for asset in site.assets {
@@ -378,6 +394,8 @@ public struct StaticBuilder<Route: Routable>: Sendable {
             summary.problems.append("\(path) is cross-origin isolated, which needs COOP same-origin, but the site's policy allows popups")
         }
         summary.problems += page.contentModelProblems.map { "\(path): \($0)" }
+        summary.warnings = page.warnings.map { "\(path): \($0)" }
+        summary.layoutStylesheet = page.layoutStylesheet
         if SecretRegistry.leaks(in: page.html) > 0 {
             summary.problems.append("\(path) contains the value of a Secret from Env; secrets must stay server-side")
         }

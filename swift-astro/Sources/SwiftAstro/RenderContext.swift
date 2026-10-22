@@ -16,6 +16,7 @@ final class RenderContext: Sendable {
     private let modelProblems = Mutex<[String]>([])
     private let usedIDs = Mutex<[String: Int]>([:])
     private let imageOrigins = Mutex<Set<String>>([])
+    private let layout = Mutex<(rules: Set<LayoutRule>, warnings: [String])>(([], []))
 
     /// `base` the first time, then `base-2`, `base-3`… within one page.
     func uniqueID(_ base: String) -> String {
@@ -32,6 +33,23 @@ final class RenderContext: Sendable {
 
     var remoteImageOrigins: Set<String> {
         imageOrigins.withLock { $0 }
+    }
+
+    /// Rules behind the layout classes the page uses, and layout warnings such as a fixed
+    /// width too wide to reflow at 320 px.
+    func recordLayout(_ rules: [LayoutRule], warnings: [String] = []) {
+        layout.withLock {
+            $0.rules.formUnion(rules)
+            $0.warnings += warnings
+        }
+    }
+
+    var layoutRules: Set<LayoutRule> {
+        layout.withLock { $0.rules }
+    }
+
+    var layoutWarnings: [String] {
+        layout.withLock { $0.warnings }
     }
 
     /// True while rendering the content of a `Link` or `ExternalLink`.

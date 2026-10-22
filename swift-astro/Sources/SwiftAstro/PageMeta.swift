@@ -16,6 +16,9 @@ public struct PageMeta<Route: Routable>: Sendable {
     public var description: String
     public var canonical: Canonical
     public var kind: PageKind<Route>
+    /// Nodes added to the page's one JSON-LD `@graph` beside the ones `kind` writes, such as
+    /// `SoftwareSourceCode` or `FAQPage`. Never add a second `application/ld+json` block.
+    public var extraSchema: [any SchemaNode]
     public var image: SocialImage?
     /// Adds `<meta name="robots" content="noindex">` and leaves the page out of the sitemap.
     public var noindex: Bool
@@ -28,12 +31,17 @@ public struct PageMeta<Route: Routable>: Sendable {
     /// The name this page has in breadcrumb trails, its own and its descendants'. Defaults
     /// to `title`.
     public var breadcrumbTitle: String?
+    /// `<title>` goes through the site's title template (`%s · Site name`). See ``exactTitle()``.
+    public var usesTitleTemplate = true
+    /// Extra `<meta>` tags; they replace site-wide tags with the same name.
+    public var headMeta: [HeadMeta] = []
 
     public init(
         title: String,
         description: String,
         canonical: Route? = nil,
         schema kind: PageKind<Route> = .website,
+        extraSchema: [any SchemaNode] = [],
         image: SocialImage? = nil,
         noindex: Bool = false,
         lastModified: Date? = nil
@@ -42,6 +50,7 @@ public struct PageMeta<Route: Routable>: Sendable {
         self.description = description
         self.canonical = canonical.map(Canonical.route) ?? .current
         self.kind = kind
+        self.extraSchema = extraSchema
         self.image = image
         self.noindex = noindex
         self.lastModified = lastModified
@@ -67,6 +76,21 @@ public struct PageMeta<Route: Routable>: Sendable {
     public func breadcrumbTitle(_ title: String) -> Self {
         var copy = self
         copy.breadcrumbTitle = title
+        return copy
+    }
+
+    /// Uses `title` as the whole `<title>`, without the site's title template: a home page
+    /// titled just "swift-astro", for example.
+    public func exactTitle() -> Self {
+        var copy = self
+        copy.usesTitleTemplate = false
+        return copy
+    }
+
+    /// Adds `<meta>` tags to this page, such as `.meta(.themeColor("#111"))`.
+    public func meta(_ tags: HeadMeta...) -> Self {
+        var copy = self
+        copy.headMeta += tags
         return copy
     }
 
