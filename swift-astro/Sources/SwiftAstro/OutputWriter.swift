@@ -1,9 +1,16 @@
 import Foundation
 import Synchronization
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#endif
 
 /// Writes the static build's files as they are produced, skipping files whose contents
 /// have not changed, and removes files the previous build wrote that this one did not.
-final class OutputWriter: Sendable {
+final class OutputWriter: BuildOutput {
     let directory: URL
     let previous: DistIndex
     private let createdDirectories = Mutex<Set<String>>([])
@@ -43,13 +50,17 @@ final class OutputWriter: Sendable {
     var unchangedCount: Int { counts.withLock { $0.unchanged } }
     var files: [String] { written.withLock { $0.sorted() } }
 
+    func write(_ data: Data, to path: String) throws {
+        try write(data, to: path, etag: nil)
+    }
+
     /// Writes `data` at `path` unless the file already holds exactly these bytes. For pages,
     /// `etag` lets an unchanged file be skipped without reading it.
-    func write(_ data: Data, to path: String, etag: String? = nil) throws {
+    func write(_ data: Data, to path: String, etag: String?) throws {
         let url = directory.appending(path: path)
         written.withLock { _ = $0.insert(path) }
         let fm = FileManager.default
-        if let size = (try? fm.attributesOfItem(atPath: url.path))?[.size] as? Int, size == data.count {
+        if Self.fileSize(url.path) == data.count {
             let sameETag = etag != nil && pageETag(for: path) == etag
             if sameETag || (try? Data(contentsOf: url)) == data {
                 counts.withLock { $0.unchanged += 1 }
@@ -61,6 +72,50 @@ final class OutputWriter: Sendable {
         if needsDirectory { try fm.createDirectory(atPath: parent, withIntermediateDirectories: true) }
         try data.write(to: url)
         counts.withLock { $0.written += 1 }
+    }
+
+    /// Puts a file from a cache at `path`: a clone or hard link where possible, else a copy. Files
+    /// are named by content, so an existing file of the same size is left alone. Returns
+    /// the file's size.
+    func link(_ source: URL, to path: String) throws -> Int {
+        let url = directory.appending(path: path)
+        written.withLock { _ = $0.insert(path) }
+        let fm = FileManager.default
+        guard let size = Self.fileSize(source.path) else { throw SiteBuildError(["\(source.path) is missing from the image cache"]) }
+        let existing = Self.fileSize(url.path)
+        if existing == size {
+            counts.withLock { $0.unchanged += 1 }
+            return size
+        }
+        let parent = url.deletingLastPathComponent().path
+        let needsDirectory = createdDirectories.withLock { $0.insert(parent).inserted }
+        if needsDirectory { try fm.createDirectory(atPath: parent, withIntermediateDirectories: true) }
+        if existing != nil { try? fm.removeItem(at: url) }
+        if !Self.share(source.path, at: url.path) {
+            try fm.copyItem(at: source, to: url)
+        }
+        counts.withLock { $0.written += 1 }
+        return size
+    }
+
+    /// Shares a cached file's bytes instead of copying them: a copy-on-write clone on APFS,
+    /// which took 0.14 ms a file against 0.31 ms for a hard link, else a hard link.
+    static func share(_ source: String, at destination: String) -> Bool {
+        #if canImport(Darwin)
+        if clonefile(source, destination, 0) == 0 { return true }
+        return Darwin.link(source, destination) == 0
+        #elseif canImport(Glibc)
+        return Glibc.link(source, destination) == 0
+        #else
+        return Musl.link(source, destination) == 0
+        #endif
+    }
+
+    /// A file's size from `stat(2)`. `FileManager.attributesOfItem` also reads extended
+    /// attributes, which made a warm build of 45,000 image variants spend seconds in the kernel.
+    static func fileSize(_ path: String) -> Int? {
+        var info = stat()
+        return stat(path, &info) == 0 ? Int(info.st_size) : nil
     }
 
     private func pageETag(for path: String) -> String? {

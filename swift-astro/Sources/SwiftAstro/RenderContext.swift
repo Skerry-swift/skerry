@@ -17,6 +17,10 @@ final class RenderContext: Sendable {
     private let usedIDs = Mutex<[String: Int]>([:])
     private let imageOrigins = Mutex<Set<String>>([])
     private let layout = Mutex<(rules: Set<LayoutRule>, warnings: [String])>(([], []))
+    private let records = Mutex<[any Sendable]>([])
+    /// The site's extensions, for `PageRendering.siteExtension(_:)`.
+    let extensions: [any SiteExtension]
+    let stage: Stage?
 
     /// `base` the first time, then `base-2`, `base-3`… within one page.
     func uniqueID(_ base: String) -> String {
@@ -63,10 +67,20 @@ final class RenderContext: Sendable {
         modelProblems.withLock { $0 }
     }
 
-    init(currentPath: String?, language: String, breadcrumbs: [Breadcrumb]? = nil) {
+    init(currentPath: String?, language: String, breadcrumbs: [Breadcrumb]? = nil, extensions: [any SiteExtension] = [], stage: Stage? = nil) {
         self.currentPath = currentPath
         self.language = language
         self.breadcrumbs = breadcrumbs
+        self.extensions = extensions
+        self.stage = stage
+    }
+
+    func record(_ value: any Sendable) {
+        records.withLock { $0.append(value) }
+    }
+
+    var recorded: [any Sendable] {
+        records.withLock { $0 }
     }
 
     func record(_ route: any Routable) {

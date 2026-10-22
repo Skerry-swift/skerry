@@ -1,6 +1,7 @@
 # Linux CI for the swift-astro packages (DESIGN.md: "add a Linux CI job before phase 2").
-# The core package lives in swift-astro/ and the Hummingbird server, with the sample site's
-# executable, in swift-astro-server/; benchmarks/ and the spikes are not built here.
+# The core package lives in swift-astro/, the libvips image encoder in swift-astro-images/,
+# and the Hummingbird server, with the sample site's executable, in swift-astro-server/;
+# benchmarks/ and the spikes are not built here.
 name: CI
 
 on:
@@ -28,8 +29,32 @@ jobs:
           restore-keys: |
             swift-6.4-${{ runner.os }}-
 
-      # zlib headers for the CZlib module; brotli for the exact budget measurement.
+      # zlib headers for the CZlib module; brotli for the exact budget measurement. No
+      # libvips: the core package and its sample kit must build and test without it.
       - run: apt-get update -qq && apt-get install -y -qq zlib1g-dev brotli
+
+      - run: swift build --build-tests
+      - run: swift test --skip-build
+
+  # The libvips encoder and its tests, which build the sample site with real encoding.
+  linux-images:
+    runs-on: ubuntu-latest
+    container: swift:6.4
+    defaults:
+      run:
+        working-directory: swift-astro-images
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: swift-astro-images/.build
+          key: swift-6.4-images-${{ runner.os }}-${{ hashFiles('swift-astro-images/Package.resolved', 'swift-astro/Package.resolved') }}
+          restore-keys: |
+            swift-6.4-images-${{ runner.os }}-
+
+      # libvips with the AV1 encoder plugin, which AVIF output needs.
+      - run: apt-get update -qq && apt-get install -y -qq zlib1g-dev libvips-dev libheif-plugin-aomenc
 
       - run: swift build --build-tests
       - run: swift test --skip-build
@@ -47,11 +72,11 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: swift-astro-server/.build
-          key: swift-6.4-server-${{ runner.os }}-${{ hashFiles('swift-astro-server/Package.resolved', 'swift-astro/Package.resolved') }}
+          key: swift-6.4-server-${{ runner.os }}-${{ hashFiles('swift-astro-server/Package.resolved', 'swift-astro/Package.resolved', 'swift-astro-images/Package.resolved') }}
           restore-keys: |
             swift-6.4-server-${{ runner.os }}-
 
-      - run: apt-get update -qq && apt-get install -y -qq zlib1g-dev brotli
+      - run: apt-get update -qq && apt-get install -y -qq zlib1g-dev brotli libvips-dev libheif-plugin-aomenc
 
       - run: swift build
 

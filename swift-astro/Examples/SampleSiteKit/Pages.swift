@@ -1,8 +1,11 @@
 import SampleShared
 import SwiftAstro
+import SwiftAstroAssets
 
-struct HomePage: PrerenderedPage {
+struct HomePage: PrerenderedPage, UsesFonts {
     let posts: [Post]
+
+    static let fonts: [FontUse] = [.sourceSerif.preload(weights: [400])]
 
     var meta: PageMeta {
         PageMeta(
@@ -15,11 +18,25 @@ struct HomePage: PrerenderedPage {
 
     var content: some HTML {
         Heading("Field Notes")
+        // The largest image above the fold: eager, with fetchpriority="high".
+        Image(.harbour, alt: "Blue and amber light over a harbour at dawn", priority: true)
         p { "Notes on building a web framework where the Swift compiler checks the whole stack." }
         Section(.class("posts")) {
             Heading("Latest posts")
             for post in posts {
                 PostSummary(post: post)
+            }
+        }
+        Section(.class("notebook")) {
+            Heading("From the notebook")
+            // Below the fold: lazy, sizes="auto".
+            figure {
+                Image(.field, alt: "A green field under scattered cloud", sizes: "(min-width: 42rem) 40rem, 100vw")
+                figcaption { "Where the first sketches were written." }
+            }
+            figure {
+                Image(.diagram, alt: "Soft blocks of colour standing in for a build diagram")
+                figcaption { "A placeholder for the build pipeline diagram." }
             }
         }
         Aside {
@@ -53,8 +70,10 @@ struct PostSummary: HTML {
     }
 }
 
-struct PostPage: PrerenderedPage {
+struct PostPage: PrerenderedPage, UsesFonts {
     let post: Post
+
+    static let fonts: [FontUse] = [.sourceSerif.preload(weights: [400])]
 
     /// Headings other pages can link to on every post.
     enum Anchors: String, PageAnchor {

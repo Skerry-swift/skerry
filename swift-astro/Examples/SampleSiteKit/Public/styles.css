@@ -4,7 +4,7 @@
   --muted: light-dark(#5e5e63, #a1a1a6);
   --bg: light-dark(#ffffff, #121214);
   --accent: light-dark(#0b57d0, #8ab4f8);
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-source-serif-4);
   line-height: 1.6;
 }
 body { margin: 0 auto; max-width: 42rem; padding: 0 1rem; color: var(--text); background: var(--bg); }
@@ -17,4 +17,6 @@ a[aria-current="page"] { font-weight: 700; text-decoration: none; }
 .site-title { font-weight: 700; font-size: 1.25rem; }
 .meta, .site-footer { color: var(--muted); font-size: .9rem; }
 .post-summary { margin-block: 1.5rem; }
+picture img { display: block; max-width: 100%; height: auto; }
+figure { margin: 1.5rem 0; }
 @media (forced-colors: active) { a[aria-current="page"] { text-decoration: underline; } }

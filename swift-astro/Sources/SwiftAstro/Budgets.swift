@@ -113,6 +113,13 @@ public struct RouteWeight: Sendable {
         public let name: String
         public let size: ByteSize
         public let uncompressed: Int
+
+        public init(kind: Kind, name: String, size: ByteSize, uncompressed: Int) {
+            self.kind = kind
+            self.name = name
+            self.size = size
+            self.uncompressed = uncompressed
+        }
     }
 
     public enum Kind: String, Sendable {

@@ -13,6 +13,7 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../swift-astro"),
+        .package(path: "../swift-astro-images"),
         .package(url: "https://github.com/hummingbird-project/hummingbird.git", from: "2.27.0"),
         .package(url: "https://github.com/apple/swift-http-types.git", from: "1.4.0"),
     ],
@@ -36,6 +37,8 @@ let package = Package(
                 "SwiftAstroServer",
                 .product(name: "SampleSiteKit", package: "swift-astro"),
                 .product(name: "SwiftAstro", package: "swift-astro"),
+                // The sample renders Image, so it encodes with libvips.
+                .product(name: "SwiftAstroImages", package: "swift-astro-images"),
             ],
             path: "Examples/SampleSite"
         ),

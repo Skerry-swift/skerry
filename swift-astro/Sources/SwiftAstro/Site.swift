@@ -49,6 +49,8 @@ public struct Site<Route: Routable>: Sendable {
     public var favicon: PublicAsset?
     /// Every file from `Public/`, served and copied to `dist/_astro/`.
     public var assets: [PublicAsset]
+    /// Feature modules plugged into the site, such as `SwiftAstroAssets`; see ``SiteExtension``.
+    public var extensions: [any SiteExtension] = []
     public var robots: Robots<Route>
     /// Hand-written redirects from paths no route owns; see ``SiteRedirect``. Renamed and
     /// removed routes belong in the route enum's `history` instead.
