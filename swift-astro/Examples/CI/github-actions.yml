@@ -39,7 +39,7 @@ jobs:
       # Optional: lets the static build report budget sizes with brotli instead of zlib.
       # Sites that render Image (and so depend on swift-astro-images) also need libvips,
       # with the AV1 encoder plugin for AVIF:
-      #   apt-get install -y -qq brotli libvips-dev libheif-plugin-aomenc
+      #   apt-get install -y -qq --no-install-recommends brotli libvips-dev libheif-plugin-aomenc
       - run: apt-get update -qq && apt-get install -y -qq brotli
 
       # Encoded images are cached by content hash; restoring the cache skips re-encoding.

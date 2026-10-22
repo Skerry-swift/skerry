@@ -19,7 +19,7 @@ brew install vips
 On Debian or Ubuntu, with the AV1 encoder plugin that AVIF output needs:
 
 ```bash
-apt-get install -y libvips-dev libheif-plugin-aomenc
+apt-get install -y --no-install-recommends libvips-dev libheif-plugin-aomenc
 ```
 
 To run the suite in Docker without touching the macOS `.build`:
