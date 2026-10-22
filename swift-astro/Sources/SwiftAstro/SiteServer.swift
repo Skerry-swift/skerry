@@ -84,6 +84,14 @@ public struct SiteServer<Route: Routable>: Sendable {
             }
             return finish(ServedResponse(status: 200, headers: headers, body: data), head: isHead)
         }
+        if let sheet = GeneratedStylesheet.registered(path) {
+            let etag = "\"" + sheet.contentHash + "\""
+            let headers = [("Content-Type", "text/css; charset=utf-8"), ("ETag", etag)] + site.security.assetHeaders(stage: site.stage)
+            if request.header("if-none-match") == etag {
+                return ServedResponse(status: 304, headers: headers.filter { $0.0 != "Content-Type" }, body: Data())
+            }
+            return finish(ServedResponse(status: 200, headers: headers, body: Data(sheet.css.utf8)), head: isHead)
+        }
         if prebuilt != nil, path == "/robots.txt" || path == "/sitemap.xml" || path.hasPrefix("/sitemap-"),
            let data = prebuiltFile(String(path.dropFirst())) {
             let type = path.hasSuffix(".xml") ? "application/xml; charset=utf-8" : "text/plain; charset=utf-8"

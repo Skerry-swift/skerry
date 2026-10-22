@@ -178,7 +178,7 @@ struct JSONLDGraph<Route: Routable> {
         nodes.append(website.json)
         nodes.append(publisherNode(id: publisherID))
 
-        guard let pageURL else { return graph(nodes) }
+        guard let pageURL else { return graph(nodes + extraNodes(pageURL: siteURL)) }
         let pageID = pageURL + "#webpage"
         var page = JSONObject()
         page.set("@id", pageID)
@@ -316,7 +316,42 @@ struct JSONLDGraph<Route: Routable> {
             }))
             nodes.append(list.json)
         }
-        return graph(nodes)
+        return graph(nodes + extraNodes(pageURL: pageURL))
+    }
+
+    /// The page's `extraSchema` nodes.
+    private func extraNodes(pageURL: String) -> [JSON] {
+        let context = SchemaContext(baseURL: site.baseURL, pageURL: pageURL)
+        return meta.extraSchema.map { $0.jsonLD(in: context).withTypeFirst() }
+    }
+
+    /// Problems a graph would carry: two top-level nodes with one `@id`, or a reference to
+    /// an `@id` no node has. The build fails on them, as `SchemaOrgValidator` would.
+    static func problems(in graph: JSON) -> [String] {
+        guard case .object(let root) = graph, case .array(let nodes)? = root.first(where: { $0.0 == "@graph" })?.1 else { return [] }
+        var ids: [String: Int] = [:]
+        var references: [String] = []
+        func collectReferences(_ value: JSON) {
+            switch value {
+            case .object(let pairs):
+                if pairs.count == 1, pairs[0].0 == "@id", case .string(let id) = pairs[0].1 { references.append(id); return }
+                for (_, child) in pairs { collectReferences(child) }
+            case .array(let items): items.forEach(collectReferences)
+            default: break
+            }
+        }
+        for node in nodes {
+            guard case .object(let pairs) = node else { continue }
+            if case .string(let id)? = pairs.first(where: { $0.0 == "@id" })?.1 { ids[id, default: 0] += 1 }
+            for (key, value) in pairs where key != "@id" { collectReferences(value) }
+        }
+        var problems = ids.filter { $0.value > 1 }.keys.sorted().map {
+            "two JSON-LD nodes have the @id \($0); give the PageMeta(extraSchema:) node another id"
+        }
+        problems += Set(references).subtracting(ids.keys).sorted().map {
+            "a JSON-LD reference to \($0) does not resolve; no node on the page has that @id"
+        }
+        return problems
     }
 
     private func graph(_ nodes: [JSON]) -> JSON {
