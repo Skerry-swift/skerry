@@ -1,0 +1,7 @@
+# Every URL of the site. The build plugin generates `enum Route` from this table, so
+# `Link(to: .topic(slug: "install"))` is checked by the compiler. Add a line here to add a page.
+enum Route
+
+# case    shape
+home      /
+topic     /docs/:slug

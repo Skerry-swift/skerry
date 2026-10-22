@@ -1,0 +1,8 @@
+# Every URL of the site. The build plugin generates `enum Route` from this table, so
+# `Link(to: .support)` is checked by the compiler. Add a line here to add a page.
+enum Route
+
+# case    shape
+home      /
+support   /support
+privacy   /privacy
