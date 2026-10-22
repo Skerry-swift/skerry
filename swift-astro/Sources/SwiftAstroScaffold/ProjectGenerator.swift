@@ -1,0 +1,175 @@
+import Foundation
+
+/// The project templates `swift-astro new` can write. Every one is static-only: it depends
+/// on swift-astro alone, never on swift-astro-server.
+public enum ProjectTemplate: String, CaseIterable, Sendable {
+    case landing, blog, docs, app
+
+    public var summary: String {
+        switch self {
+        case .landing: "A one-page product site with a feature grid, questions and a privacy page."
+        case .blog: "A blog with a post list, one page per post and an about page."
+        case .docs: "A documentation site with a sidebar and one page per topic."
+        case .app: "A website for an iPhone or Mac app: home, support and privacy. A placeholder until `AppSite` ships in swift-astro-apple."
+        }
+    }
+
+    /// Template-specific rows for the project README's file table.
+    var files: [(String, String)] {
+        switch self {
+        case .landing: [
+            ("HomePage.swift", "The home page and the not-found page. The feature cards come from the `features` list."),
+            ("PrivacyPage.swift", "The privacy policy, with the date it was last updated."),
+        ]
+        case .blog: [
+            ("Posts.swift", "The posts, as Swift values. Add one to the list to publish it."),
+            ("Pages.swift", "The home page (the post list), the post page, the about page and the not-found page."),
+        ]
+        case .docs: [
+            ("Topics.swift", "The documentation, one `Topic` per page, in sidebar order."),
+            ("Pages.swift", "The home page, the topic page with its sidebar, and the not-found page."),
+        ]
+        case .app: [
+            ("AppInfo.swift", "The app's name, tagline and App Store link, used by every page."),
+            ("Pages.swift", "Home, support, privacy and the not-found page."),
+        ]
+        }
+    }
+}
+
+public struct ScaffoldError: Error, CustomStringConvertible {
+    public let description: String
+    public init(_ description: String) { self.description = description }
+}
+
+/// Writes a new swift-astro project from a template.
+public struct ProjectGenerator: Sendable {
+    /// The package name and folder, such as `my-site`.
+    public let name: String
+    public let template: ProjectTemplate
+    /// The `.package(…)` line for swift-astro in the new `Package.swift`.
+    public let dependency: String
+    /// What the new `Package.swift` calls swift-astro in `.product(name:package:)`. SwiftPM
+    /// names a path dependency after its folder, so a clone checked out as `/src` is `src`.
+    public let packageIdentity: String
+
+    /// - Parameters:
+    ///   - swiftAstroPath: the swift-astro package folder (the one holding its
+    ///     `Package.swift`); written relative to the new project when it is nearby, such as
+    ///     `../swift-astro/swift-astro`, and as an absolute path otherwise.
+    ///   - destination: the folder the project will be created in.
+    public init(name: String, template: ProjectTemplate, swiftAstroPath: URL, destination: URL) throws {
+        try Self.validate(name: name)
+        self.name = name
+        self.template = template
+        let relative = Self.relativePath(from: destination.appending(path: name), to: swiftAstroPath)
+        dependency = ".package(path: \"\(relative)\")"
+        packageIdentity = swiftAstroPath.standardizedFileURL.lastPathComponent.lowercased()
+    }
+
+    /// The executable target and module name: `my-site` becomes `MySite`.
+    public var targetName: String { Self.targetName(for: name) }
+
+    static func targetName(for name: String) -> String {
+        name.split(whereSeparator: { $0 == "-" || $0 == "_" || $0 == " " })
+            .map { $0.prefix(1).uppercased() + $0.dropFirst() }
+            .joined()
+    }
+
+    /// The site's display name: `my-site` becomes `My Site`.
+    var siteName: String {
+        name.split(whereSeparator: { $0 == "-" || $0 == "_" })
+            .map { $0.prefix(1).uppercased() + $0.dropFirst() }
+            .joined(separator: " ")
+    }
+
+    /// Module names the new target cannot take, because the package imports them.
+    static let reservedNames: Set<String> = [
+        "SwiftAstro", "SwiftAstroShared", "SwiftAstroTesting", "SwiftAstroHTTP", "Elementary",
+        "Foundation", "Testing", "XCTest", "Route", "Site", "Swift",
+    ]
+
+    static func validate(name: String) throws {
+        guard let first = name.first, first.isASCII, first.isLetter else {
+            throw ScaffoldError("the project name must start with a letter, like my-site")
+        }
+        guard name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }) else {
+            throw ScaffoldError("the project name can only use letters, digits, - and _, like my-site")
+        }
+        let target = targetName(for: name)
+        guard !reservedNames.contains(target) else {
+            throw ScaffoldError("\(name) would make a module named \(target), which clashes with a module the site imports; pick another name")
+        }
+    }
+
+    /// Every file of the project, as paths relative to its folder and their contents.
+    public func files() throws -> [(path: String, contents: String)] {
+        guard let root = Bundle.module.resourceURL?.appending(path: "Templates") else {
+            throw ScaffoldError("the templates are missing from the swift-astro tool's bundle")
+        }
+        var byPath: [String: URL] = [:]
+        for layer in ["common", template.rawValue] {
+            let base = root.appending(path: layer)
+            guard let enumerator = FileManager.default.enumerator(at: base, includingPropertiesForKeys: [.isRegularFileKey]) else { continue }
+            for case let url as URL in enumerator where (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
+                let relative = String(url.standardizedFileURL.path.dropFirst(base.standardizedFileURL.path.count + 1))
+                byPath[relative] = url
+            }
+        }
+        return try byPath.keys.sorted().map { key in
+            let text = try String(contentsOf: byPath[key]!, encoding: .utf8)
+            return (outputPath(key), substitute(text))
+        }
+    }
+
+    /// Writes the project into `destination/name` and returns the paths it wrote.
+    @discardableResult
+    public func write(into destination: URL) throws -> [String] {
+        let folder = destination.appending(path: name)
+        let fm = FileManager.default
+        if fm.fileExists(atPath: folder.path), let contents = try? fm.contentsOfDirectory(atPath: folder.path), !contents.isEmpty {
+            throw ScaffoldError("\(folder.path) already exists and is not empty")
+        }
+        let files = try files()
+        for file in files {
+            let url = folder.appending(path: file.path)
+            try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(file.contents.utf8).write(to: url)
+        }
+        return files.map(\.path)
+    }
+
+    private func outputPath(_ templatePath: String) -> String {
+        var path = templatePath.replacingOccurrences(of: "__Target__", with: targetName)
+        if path.hasSuffix(".template") { path = String(path.dropLast(".template".count)) }
+        // SwiftPM drops dot files from resource bundles, so they are stored without the dot.
+        if path == "gitignore" { path = ".gitignore" }
+        return path
+    }
+
+    private func substitute(_ text: String) -> String {
+        let rows = template.files.map { "| `Sources/\(targetName)/\($0.0)` | \($0.1) |\n" }.joined()
+        return text
+            .replacingOccurrences(of: "{{PackageName}}", with: name)
+            .replacingOccurrences(of: "{{Target}}", with: targetName)
+            .replacingOccurrences(of: "{{SiteName}}", with: siteName)
+            .replacingOccurrences(of: "{{SwiftAstroDependency}}", with: dependency)
+            .replacingOccurrences(of: "{{SwiftAstroPackage}}", with: packageIdentity)
+            .replacingOccurrences(of: "{{TemplateSummary}}", with: template.summary)
+            .replacingOccurrences(of: "{{TemplateFiles}}", with: rows)
+    }
+
+    /// A relative path from one folder to another, such as `../swift-astro/swift-astro`.
+    static func relativePath(from: URL, to: URL) -> String {
+        // The new folder does not exist yet, so resolve symlinks (macOS's /tmp, say) on its parent.
+        let start = from.deletingLastPathComponent().standardizedFileURL.resolvingSymlinksInPath().pathComponents + [from.lastPathComponent]
+        let target = to.standardizedFileURL.resolvingSymlinksInPath().pathComponents
+        var common = 0
+        while common < start.count, common < target.count, start[common] == target[common] { common += 1 }
+        let ups = start.count - common
+        // Far apart (only / in common, say), a relative path is harder to read than the real one.
+        if ups > 3 { return "/" + target.dropFirst().joined(separator: "/") }
+        let parts = Array(repeating: "..", count: ups) + target[common...]
+        return parts.isEmpty ? "." : parts.joined(separator: "/")
+    }
+}

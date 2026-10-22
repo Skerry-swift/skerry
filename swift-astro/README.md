@@ -1,5 +1,114 @@
 # swift-astro: phases 1 and 2 (page core, assets)
 
+## Getting started
+
+From an empty folder to a site running in your browser. No web experience is assumed; every command below is meant to be copied as it is.
+
+**1. Install.** You need Swift 6.4 or later: Xcode on macOS 15 or later, or the swift.org toolchain on Linux. Check with `swift --version`. swift-astro is not published as a package yet (it lives in a folder of this repository), so clone it next to where your sites will live:
+
+```bash
+git clone https://github.com/Proxy-alt/swift-astro.git
+```
+
+**2. Create a site.** From the same folder, pick a template: `landing` (a one-page product site), `blog`, `docs` (a sidebar and topic pages) or `app` (home, support and privacy pages for an iPhone or Mac app):
+
+```bash
+swift run --package-path swift-astro/swift-astro swift-astro new my-site --template landing
+```
+
+This builds the `swift-astro` tool from the clone (about 20 s the first time) and writes `my-site/`: a Swift package with the site, its tests, a stylesheet, a `.gitignore` and a README that explains each file. The package depends on your clone by path:
+
+```swift
+// swift-tools-version: 6.2
+import PackageDescription
+
+let package = Package(
+    name: "my-site",
+    platforms: [.macOS(.v15)],
+    dependencies: [
+        .package(path: "../swift-astro/swift-astro"),
+    ],
+    targets: [
+        // The site: routes, pages, layout and the files in Public/.
+        .executableTarget(
+            name: "MySite",
+            dependencies: [
+                .product(name: "SwiftAstro", package: "swift-astro"),
+            ],
+            // The build plugin reads routes.manifest and generates `enum Route`, and turns
+            // each file in Public/ into a typed asset such as `.stylesCss`.
+            exclude: ["routes.manifest"],
+            resources: [.copy("Public")],
+            plugins: [
+                .plugin(name: "SwiftAstroPlugin", package: "swift-astro"),
+            ]
+        ),
+        .testTarget(
+            name: "MySiteTests",
+            dependencies: [
+                "MySite",
+                .product(name: "SwiftAstroTesting", package: "swift-astro"),
+            ]
+        ),
+    ]
+)
+```
+
+and the whole program is:
+
+```swift
+import Foundation
+import SwiftAstro
+
+// swift run MySite dev                  serve at http://127.0.0.1:4321/ while you edit
+// swift run -c release MySite build     write the finished site to dist/
+// swift run MySite preview              serve dist/ the way Cloudflare or Netlify will
+let site = makeSite(url: ProcessInfo.processInfo.environment["SITE_URL"] ?? "https://example.com")
+exit(await SiteCommand.run(site))
+```
+
+Every template is static: it depends on swift-astro alone, not on the server package, so it compiles quickly and deploys to any static host.
+
+**3. Run it while you edit.**
+
+```bash
+cd my-site
+swift package --disable-sandbox astro dev
+```
+
+Open http://127.0.0.1:4321/. The first run fetches and compiles swift-astro (about 10–40 s, longer on a first-ever SwiftPM fetch). When you save a Swift file, the stylesheet or `routes.manifest`, the command rebuilds (2–5 s) and restarts the server; reload the page to see the change. Stop it with Control-C.
+
+`--disable-sandbox` is needed on macOS because SwiftPM runs package commands in a sandbox that blocks listening on a port, even with `--allow-network-connections local`, and blocks writing `dist/`. If you'd rather not pass it, `swift run MySite dev`, `swift run -c release MySite build` and `swift run MySite preview` do the same work without the plugin, except that `dev` won't rebuild on its own.
+
+**4. Test it.**
+
+```bash
+swift test
+```
+
+The template's tests render every page, validate its structured data and check its security headers.
+
+**5. Build the finished site.**
+
+```bash
+SITE_URL=https://www.example.com swift package --disable-sandbox astro build
+```
+
+This compiles in release mode and writes `dist/`: one `index.html` per page, hashed CSS and images, `sitemap.xml`, `robots.txt`, and `_headers` and `_redirects` files carrying the security headers, cache rules and redirects. `SITE_URL` is the address the site will live at; canonical links and the sitemap use it.
+
+**6. Preview it.**
+
+```bash
+swift package --disable-sandbox astro preview
+```
+
+This serves `dist/` at http://127.0.0.1:4321/ and applies `_headers` and `_redirects` the way Cloudflare Pages and Netlify do, so the Content Security Policy, cache headers and redirects behave as they will once deployed. Unlike `python3 -m http.server`, a blocked inline style or a broken redirect shows up here.
+
+**7. Deploy.** Upload `dist/` to Cloudflare Pages or Netlify, which both read `_headers` and `_redirects`. Their build machines have no Swift, so build on your Mac or in GitHub Actions and upload the folder; [`Examples/CI/github-actions.yml`](Examples/CI/github-actions.yml) builds with a cached `.build`. Guided `deploy setup` and `deploy check` commands are planned (DESIGN.md, Guided deploys).
+
+The rest of this README is the framework's design record: what each phase built, how it was measured and where it departs from DESIGN.md.
+
+
 > **Compatibility note (phase 1 leftovers).** `ul`, `ol` and `li` are now typed: `li` is not `HTML`, so it compiles only directly inside `ul { }` or `ol { }`, and those take only `li`. Build items with `for` loops; `ForEach { li … }` and `li` outside a list no longer compile. `Site(...)` gained `error:` and `staticHeaders:`, both with defaults. The `_headers` file now sets `Cache-Control` per page instead of on `/*`. `routes.manifest`, `PrerenderedPage` and the rest of `Site` are unchanged.
 
 This package is phases 1 and 2 of the framework described in [`../DESIGN.md`](../DESIGN.md). Phase 2 (assets) adds responsive images encoded with libvips and self-hosted fonts with metric-matched fallbacks; see [Images and fonts](#images-and-fonts-phase-2). Phase 1 covers pages, typed routes, head and SEO metadata, and one JSON-LD `@graph` per page. It also has a static build, `sitemap.xml`, `robots.txt`, security headers and a Hummingbird 2 server (in the sibling package [`../swift-astro-server`](../swift-astro-server)), plus the later phase 1 additions: route history, typed fragments, budgets and conditional requests. The client and Wasm targets come in phase 5, and the `wasm-split-spike/` folder is a separate spike.
@@ -124,7 +233,7 @@ A content-only change, once phase 4's collections load Markdown at build time, n
 
 ## Layout
 
-Three packages. A static-only site depends on this one, `swift-astro`, uses the `SwiftAstro` product and calls `SiteCommand.run(site)`, which can `build`. A site that also serves depends on the sibling package `swift-astro-server` as well, uses its `SwiftAstroServer` product and calls `ServerCommand.run(site)` instead; the sample's executable does this. Keeping the server in its own package keeps Hummingbird, SwiftNIO (with SSL and HTTP/2), swift-crypto and swift-certificates out of static-only builds, and also keeps SwiftPM from resolving and loading the manifests of their 24 packages on every build (see "Where the rest of an incremental build goes"). Sites that render `Image` also depend on `swift-astro-images`, for the libvips encoder. It is a package of its own because SwiftPM evaluates a system library's pkg-config tree on every build of any package graph that declares it, used or not: with the encoder in this package, every site's no-op build took about 2 s longer, images or not. `PackageLayoutTests` checks that this package's manifest has no Hummingbird, swift-http-types or libvips target, and builds the static sample kit in its own scratch directory, failing if any server-stack module is compiled.
+Three packages. A static-only site depends on this one, `swift-astro`, uses the `SwiftAstro` product and calls `SiteCommand.run(site)`, which can `build`, `dev` and `preview` (the last two through a small built-in localhost server, so a static site can serve itself while you edit). A site that also serves depends on the sibling package `swift-astro-server` as well, uses its `SwiftAstroServer` product and calls `ServerCommand.run(site)` instead; the sample's executable does this. Keeping the server in its own package keeps Hummingbird, SwiftNIO (with SSL and HTTP/2), swift-crypto and swift-certificates out of static-only builds, and also keeps SwiftPM from resolving and loading the manifests of their 24 packages on every build (see "Where the rest of an incremental build goes"). Sites that render `Image` also depend on `swift-astro-images`, for the libvips encoder. It is a package of its own because SwiftPM evaluates a system library's pkg-config tree on every build of any package graph that declares it, used or not: with the encoder in this package, every site's no-op build took about 2 s longer, images or not. `PackageLayoutTests` checks that this package's manifest has no Hummingbird, swift-http-types or libvips target, and builds the static sample kit in its own scratch directory, failing if any server-stack module is compiled.
 
 | Target | Role |
 | --- | --- |
@@ -135,6 +244,9 @@ Three packages. A static-only site depends on this one, `swift-astro`, uses the 
 | `SwiftAstroAssets` | `Image`, `ImageAsset`, `FontFamily`, `FontFile`, the encoded-variant cache and the asset build and server steps, plugged into the core as a `SiteExtension`. Only sites with an `Assets/` folder depend on it. Also `PlaceholderImageEncoder`, for building sites with images in tests without libvips |
 | `SwiftAstroImages` + `CVips` (package `../swift-astro-images`) | The libvips encoder (`site.imageEncoder = .libvips`), in its own package so only sites with images link libvips or evaluate its pkg-config. `CVips` is the system library through pkg-config, with a header of small inline C functions, because libvips takes its options as variadic arguments that Swift cannot pass |
 | `SwiftAstroTesting` | `render(_:at:in:)`, `checkEveryRoute(_:)`, `SchemaOrgValidator`, `snapshotMismatch(_:named:)` |
+| `SwiftAstroHTTP` | A dependency-free HTTP/1.1 server on POSIX sockets for localhost (`dev` without the server package), and `StaticSitePreview`, which serves a built `dist/` with its `_headers` and `_redirects` applied as Cloudflare Pages does |
+| `SwiftAstroScaffold` + `SwiftAstroCLI` (product `swift-astro`) | The project templates and the `swift-astro` tool: `new <name> --template landing\|blog\|docs\|app`, `preview`, `templates`. It does not depend on `SwiftAstro`, so it builds in seconds |
+| `AstroCommand` (verb `astro`) | The command plugin: `swift package --disable-sandbox astro dev\|build\|preview\|new` for packages that depend on swift-astro |
 | `SwiftAstroPlugin` + `SwiftAstroCodegen` + `SwiftAstroCodegenCore` | Build-tool plugin, no macros and no swift-syntax. Per target it generates the route enum from `routes.manifest`, `PublicAsset` symbols (content hash, SRI `integrity`, hashed `/_astro/` URL) from `Public/`, `ImageAsset` and `FontFile` symbols from `Assets/` (dimensions and font metrics read in Swift), and the `Link`/`PageMeta` typealiases; it fails the build on a disallowed `import Elementary` |
 | `Examples/SampleShared` | The sample's `routes.manifest` (the generated `Route` enum), route history and posts, which a future client target can share |
 | `Examples/SampleSiteKit`, `../swift-astro-server/Examples/SampleSite` | The sample site: home (collection), three posts (articles), about (profile), search (on-demand), not-found. The kit is a library product here so the executable in the server package can use it |
@@ -611,6 +723,18 @@ Result: every sample page passes with no errors. The only warning is "Google rec
 2. Paste the `<script type="application/ld+json">` block from `dist/index.html`, `dist/about/index.html` and `dist/posts/typed-routes/index.html` into https://validator.schema.org and https://search.google.com/test/rich-results (code snippet mode).
 3. Expect 0 errors. The Rich Results Test should show "Article" for posts and may warn about the missing `image`.
 
+## Developer commands: new, dev, build, preview
+
+The first-hour path in Getting started rests on four commands (DESIGN.md, Developer tooling; Adoption, item 1).
+
+- **`new`.** The `swift-astro` tool writes a project from one of four templates: `landing`, `blog`, `docs` and `app`. Each has `Package.swift` with the build plugin applied, `routes.manifest`, `main.swift`, a layout built with the layout primitives, two to four pages, a stylesheet for colors and type, a test target using `SwiftAstroTesting`, `.gitignore` and a README that explains each file. All four are static-only. The templates are resource files in `Sources/SwiftAstroScaffold/Templates/`: `common/` plus one folder per template, with `__Target__` in paths and `{{Target}}`-style placeholders in text.
+- **`dev`.** `SiteCommand` gained `dev`, which renders every route per request like `serve`, on port 4321. Without a `serve:` closure it uses `SwiftAstroHTTP`'s server, so static-only sites no longer print "built without a server". Development `serve` uses that server too. Production `serve` still needs swift-astro-server. `swift package astro dev` builds in debug, starts `dev`, polls `Sources/` and `Package.swift` every 0.7 s, and rebuilds and restarts on a change. A failed rebuild leaves the previous server running.
+- **`build`.** `swift package astro build` builds the site's executable in release and runs `build --out dist`, passing the environment (`SITE_URL`, `SWIFT_ASTRO_STAGE`) through.
+- **`preview`.** `StaticSitePreview` serves a folder the way Cloudflare Pages documents. The first matching `_redirects` rule applies, even over an existing file; `200` rules are rewrites, and the default status is 302. Trailing slashes are ignored when matching, as on Netlify. Next comes the file: `/about` and `/about/index.html` redirect to `/about/` with 308, and `/terms` serves `terms.html`. Then `404.html` with status 404. Every matching `_headers` rule applies to whatever was served, but not to redirects. Repeated headers are joined with `, `, `! Name` removes one, and the host's default `Cache-Control: public, max-age=0, must-revalidate` fills in when no rule sets it. `_headers`, `_redirects` and dot files are never served. Both rule files are re-read on every request, so a rebuild shows up without a restart. `swift run MySite preview`, `swift package astro preview` and `swift run --package-path … swift-astro preview --dist <dir>` all run it; the last two don't compile the site.
+- **Checked in a browser** (Chromium, in the desktop app's browser pane): on a production build's preview, an injected `<style>` is blocked by the CSP and reported in the console. `upgrade-insecure-requests` does not break `http://127.0.0.1` subresources, and HSTS is ignored over plain http. The docs template's sidebar stacks above the text at 375 px, with no horizontal scroll.
+
+*Tests:* `HostRulesTests` (pattern matching, placeholders and splats, header merging and detaching, redirect statuses, query strings, malformed lines), `StaticSitePreviewTests` (pages, assets, pretty URLs, redirects before files, rewrites, 404 with headers, files that must not be served, ETag and 304, methods, the startup summary), `LocalHTTPServerTests` (a raw-socket round trip, HEAD, a malformed request, a discarded POST body, the port-in-use message, request parsing), `PreviewTests.previewMatchesTheProductionServer` (a real build previewed: the same statuses, bodies, security and cache headers and redirects as `SiteServer(prebuilt:)`), and `ScaffoldTests` (every template's files, no unfilled placeholders, a static-only manifest, names, dependency paths, and every Swift snippet in Getting started is a generated file). `TemplateBuildTests` runs only with `SWIFT_ASTRO_TEMPLATE_BUILD=1` and in CI's `linux-templates` job. It runs `swift-astro new` for each template, then `swift build --build-tests`, `swift test`, and either `swift package --disable-sandbox astro build` (landing) or the site's `build` (the rest). It then previews the result. On an M-series Mac all four take 56 s together: about 8.5 s to compile each project, 0.7 s for its tests, 0.6 s for a debug site build and 15.6 s for the plugin's release build.
+
 ## Deviations from DESIGN.md and open questions
 
 1. **Typealiases are generated only for a manifest route enum named `Route`** (decision 2). The plugin cannot see Swift declarations, so a hand-written `enum Route` still needs the two typealias lines; the manifest is the signal. Generated files land in the plugin's work directory, so editors show them only after a build.
@@ -698,3 +822,12 @@ Result: every sample page passes with no errors. The only warning is "Google rec
     - **Re-reading on every edit.** `Assets/` now has a build command of its own. When one command did everything, it depended on every Swift file (for the import check), so editing any Swift file re-read and re-hashed all the images.
     - **A large generated file.** Image symbols are computed properties that index into one raw string, the `ImageAssetTable`, which is parsed at first use, rather than one `ImageAsset(...)` initializer call per image. With 5,000 images the old form cost about 20 s and 2.2 GB of compiling on every edit; the table form compiles in under a second.
 35. **AVIF effort depends on the build:** 0 in debug builds and on the development stage, 4 in release builds for staging and production, overridable per site or with `SWIFT_ASTRO_AVIF_EFFORT` (see Images and fonts). A debug build's HTML names different AVIF variants than a release build's, so macOS-against-Linux parity is checked between builds of the same configuration.
+36. **`new` is a tool, not only a plugin command.** DESIGN.md lists `swift package astro new <name>`. A command plugin runs inside an existing package, and an empty folder has none, so the documented path is the `swift-astro` executable, run from the clone with `swift run --package-path swift-astro/swift-astro swift-astro new my-site`. The plugin's `new` works too, as `swift package --package-path swift-astro/swift-astro --disable-sandbox astro new my-site`, since a plugin runs in the folder you typed it in. It is longer, though, and needs the sandbox flag. Other options considered: `swift package experimental-install` puts the tool on `PATH` but is still experimental; Homebrew or Mint need a published release; `swift package init` followed by a plugin step is two commands and leaves `init`'s files to delete. Once swift-astro is a package at a repository root, `swift run --package-url` (or an install command) can replace the clone.
+37. **New projects depend on the clone by path.** swift-astro is a subfolder of a private repository, and SwiftPM can only depend by URL on a package at a repository's root, so `new` writes `.package(path: "../swift-astro/swift-astro")`. The path is relative when the clone is within three folders of the project, and absolute otherwise; `--swift-astro <path>` overrides it. SwiftPM names a path dependency after its folder, so `.product(name:package:)` uses the clone folder's name: `swift-astro` normally, and `src` for a clone mounted at `/src` in Docker, which the Linux template test caught. Such a project builds only where the clone sits beside it, which includes CI. Publishing swift-astro at a repository root, or adding a root `Package.swift`, is an open question for the coordinating session.
+38. **The plugin commands need `--disable-sandbox` on macOS.** SwiftPM's sandbox blocks `bind()` even when the plugin declares `.allowNetworkConnections(scope: .local(ports: []))` and the user passes `--allow-network-connections local`. This was tested with a toy plugin running `python3 -m http.server`, which got "Operation not permitted". The sandbox also blocks writing `dist/`. So `AstroCommand` declares no permissions, checks that it can write before `build` and `dev`, and names the flag when it can't. The local server's own bind error names it too. Linux has no plugin sandbox. `swift run MySite dev|build|preview` needs no flag. While a plugin command runs, SwiftPM holds the package's build lock, so `swift build` in another terminal waits until `astro dev` stops. The generated README says so.
+39. **What `dev` does not do yet.** DESIGN.md's dev server reloads the browser over SSE and skips the compiler for CSS and content edits. Phase 1 pages ship `script-src 'none'` and no scripts, so there's no reload script; the reader reloads by hand. A CSS edit still recompiles, because the plugin hashes `Public/` into the asset symbols (friction report item 5). `new` writes one site target and a test target, not DESIGN's "shared, server and client targets, a sample page, a content folder", because there are no client targets or content collections yet.
+40. **Templates.** `app` is a placeholder for the planned `AppSite`, since swift-astro-apple doesn't exist yet: ordinary pages filled from an `AppInfo` enum, with a comment pointing at `AppSite`. No template uses images, because phase 2's `SwiftAstroAssets` hasn't merged, and none needs swift-astro-server. Blog posts and docs topics are Swift values until content collections exist. The templates' styles are plain CSS with `light-dark()`. There is no contrast check in the build yet, so the palette was checked by hand against WCAG AA. Text and links on both backgrounds score 5.25:1 or more in light mode and 7.19:1 or more in dark mode, and white on the buttons scores 5.18:1 or more.
+41. **Follow-ups found here.**
+    - `Render.swift` and `Elements.swift` call Elementary's deprecated `.environment(_:_:)`, so every new user's first build prints a page of deprecation warnings. The plugin hides warnings, but `swift build` shows them. The fix is the rename the warning names, which was left out because PR #2 also edits `Render.swift`.
+    - Browsers request `/favicon.ico` even when a page declares an SVG icon, and get a 404. The build could write one.
+    - The CI example (`Examples/CI/github-actions.yml`) assumes the site can resolve swift-astro, which a path dependency can't do in a site's own repository (deviation 37).
