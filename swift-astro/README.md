@@ -109,7 +109,7 @@ Two packages. A static-only site depends on this one, `swift-astro`, uses the `S
 | Target | Role |
 | --- | --- |
 | `SwiftAstroShared` | Shared module, no Foundation: `Routable`, `Rendering` (`.prerender` / `.onDemand`), `RouteLocation`, route history, `Fragment`/`PageAnchor`, percent-encoding, SHA-256 |
-| `SwiftAstro` | Core and static build, with no networking dependencies: `PrerenderedPage`, `OnDemandPage`, `PageMeta`, `PageKind` JSON-LD, `Site`, typed elements, `RawHTML(unsafe:)`, the static builder, sitemap, robots, security headers, budgets, the socket-free `SiteServer` (development and prebuilt), and `SiteCommand` (`build`). Static-only sites depend on this alone. |
+| `SwiftAstro` | Core and static build, with no networking dependencies: `PrerenderedPage`, `OnDemandPage`, `PageMeta`, `PageKind` JSON-LD and `extraSchema:` nodes, `Site`, typed elements, layout primitives, `RawHTML(unsafe:)`, the static builder, sitemap, robots, security headers, budgets, the socket-free `SiteServer` (development and prebuilt), and `SiteCommand` (`build`). Static-only sites depend on this alone. |
 | `SwiftAstroServer` (package `../swift-astro-server`) | The Hummingbird 2 HTTP server: `serve(_:host:port:)` and `ServerCommand.run(site)`, which is `SiteCommand` with `serve` wired up. Add the package only for `serve` or on-demand routes in production. It depends on this package by path and brings Hummingbird, SwiftNIO and swift-http-types. |
 | `CZlib` | System zlib, for budget measurement where brotli is unavailable |
 | `SwiftAstroTesting` | `render(_:at:in:)`, `checkEveryRoute(_:)`, `SchemaOrgValidator`, `snapshotMismatch(_:named:)` |
@@ -192,6 +192,9 @@ The build collects every problem and fails with the full list:
 - a `noindex` page is also disallowed by `robots.txt`, so crawlers would never see the `noindex`;
 - a page's HTML contains the value of an `Env` `Secret`;
 - a link is nested inside another link, or an `Img` loads from an origin the CSP does not allow;
+- a page has a second `application/ld+json` block (add nodes with `PageMeta(extraSchema:)` instead), two JSON-LD nodes share an `@id`, or a reference points at an `@id` the page does not have;
+- an element has an inline `style` attribute, or the page has a `<style>` element, which the CSP's `style-src 'self'` would block in the browser (see Layout primitives);
+- a `HeadMeta` tag sets something the framework owns, such as `description`, `viewport` or `og:title`;
 - a route-history pattern collides with a current route, a history entry is listed twice, or a literal entry redirects to a route no page builds;
 - a redirect chain loops (chains that do not loop are flattened to one hop);
 - a `Link(to:fragment:)` names a page's `Anchors` but its route renders with a different page type, points to a heading id the target page does not render, or a page uses the same heading id twice;
@@ -199,7 +202,9 @@ The build collects every problem and fails with the full list:
 
 The build plugin adds two checks before Swift compiles: errors in `routes.manifest`, and a site file that imports Elementary without an `EscapeHatches.txt` entry.
 
-The build also warns when a URL from the previous deploy's sitemap no longer resolves to a page and no history entry covers it.
+The build also warns when a URL from the previous deploy's sitemap no longer resolves to a page and no history entry covers it, and when a layout primitive declares a fixed width over 320 px (see Layout primitives).
+
+`checkEveryRoute` in `SwiftAstroTesting` now fails on the same render-time problems as the build (nested links, blocked image origins, JSON-LD, inline styles, reserved meta tags), so a site's tests and its build agree.
 
 Redirects use 308 for permanent and 307 for temporary moves everywhere: route history, `PageError.redirect`, the trailing-slash redirect, and the `_redirects` file. Static hosts without a redirect file get meta-refresh pages.
 
@@ -317,6 +322,70 @@ extension Route {
   - one load per ancestor in a static build.
 - The sample's post snapshots and its JSON-LD type list now include the trail.
 
+## Structured data, titles and meta tags
+
+`PageKind` stays the main JSON-LD API. `PageMeta(extraSchema:)` adds nodes to the page's one `@graph`, for what `PageKind` does not cover:
+
+```swift
+PageMeta(
+    title: "swift-astro: HTML-first websites in Swift",
+    description: "…",
+    extraSchema: [
+        SoftwareSourceCode(name: "swift-astro", codeRepository: "https://github.com/…",
+                           programmingLanguage: "Swift", runtimePlatform: "Swift 6.4",
+                           targetProduct: .node("app")),       // links to the node below by @id
+        SoftwareApplication(id: "app", name: "swift-astro", applicationCategory: "DeveloperApplication",
+                            operatingSystem: "macOS, Linux", offer: .free),
+        FAQPage(faqs.map { Question($0.question, answer: $0.answer) }),
+    ]
+)
+.exactTitle()                     // <title> without the site's template
+.meta(.themeColor("#0f0e13", media: "(prefers-color-scheme: dark)"))
+```
+
+- **Nodes.** `SoftwareSourceCode`, `SoftwareApplication` (with `Offer` and the existing `AggregateRating`) and `FAQPage` with `Question` and `Answer`. Each node has an `id` fragment (`software`, `app`, `faq` by default), so its `@id` is `<page URL>#software`. Nodes refer to each other and to the framework's nodes with `SchemaReference` (`.publisher`, `.website`, `.webPage`, `.node("app")`), never by spelling an `@id`. `SchemaNode` is a public protocol, so the generated `Schema.*` types can conform when they land.
+- **One graph.** The build fails on a second `application/ld+json` block, such as one added with `RawHTML(unsafe:)`, with a message pointing to `extraSchema:`. It also fails on two nodes with one `@id`, and on a reference that does not resolve. These are the same rules `SchemaOrgValidator` applies, so a page that builds also validates.
+- **Validator.** `SchemaOrgValidator` knows the new types. It checks that every `FAQPage` `mainEntity` is a `Question` with a `name` and an `acceptedAnswer`, that every `Answer` has `text`, and that every `Offer` has a `price` and a `priceCurrency`. It warns when a `SoftwareApplication` lacks the offer and rating that Google's software-app rich result needs. `codeRepository` and `downloadUrl` must be absolute URLs. Google shows FAQ rich results only for well-known government and health sites, but the markup is valid everywhere.
+- **Title templates.** `Site(titleTemplate: "%s | Example")` sets how a page title becomes `<title>`. It defaults to `%s · <site name>`, as before. A page whose title is the site's name, or that calls `.exactTitle()`, is used as it is. `og:title` always carries the bare title.
+- **Custom meta tags.** `Site(meta:)` adds `<meta>` tags to every page and `PageMeta.meta(_:)` to one page, replacing a site tag with the same name and `media`: `.themeColor(_:media:)`, `.name(_:content:media:)` and `.property(_:content:)`. Tags the framework writes (`description`, `viewport`, `robots`, `referrer`, `twitter:card`, the Open Graph basics and `article:*` times) fail the build with the API to use instead, and `http-equiv` is not offered, since the security headers own it.
+
+*Tests:* `ExtraSchemaTests` (the nodes validate in one graph, with escaping; status pages; clashing and dangling `@id`s; a second block fails `StaticBuilder` and `checkEveryRoute` with the same message, while the validator still reports it; validator rules for FAQ, offers and repositories; title templates; meta tags, including replacement and refusal).
+
+## Layout primitives
+
+`Stack`, `Spacer`, `Grid`, `Overlay`, `ScrollView` and the `.frame`, `.padding`, `.safeAreaPadding` and `.collapse(below:)` modifiers, as DESIGN.md's Layout primitives section lists them. They render plain flexbox and grid:
+
+```swift
+Stack(.horizontal, alignment: .center, spacing: 16) {   // display:flex; gap:16px; align-items:center
+    Link(to: .home) { "swift-astro" }
+    Spacer()                                            // flex-grow:1
+    Nav(label: "Main") { … }
+}
+.collapse(below: .rem(30))       // a column when its container is under 30rem (a container query)
+.frame(maxWidth: .rem(72))       // a centered column at most 72rem wide
+.safeAreaPadding(.horizontal, 20)
+
+Grid(columns: .adaptive(minimum: .rem(18)), spacing: 24) { for card in cards { Article { … } } }
+Grid(columns: [.fixed(120), .flexible()]) { … }
+Overlay(alignment: .bottomLeading) { Img(…); p { caption } }
+ScrollView(.horizontal, spacing: 16, snap: .start, label: "Screenshots") { … }
+p { … }.padding(.leading, 8)     // padding-inline-start, so right-to-left pages flip
+```
+
+- **Classes, never `style`.** Each primitive puts classes on its element (`sa-hstack sa-gap-16px`) and records the rules behind them while the page renders. The page then links one generated stylesheet holding exactly those rules, at `/_astro/layout.<hash>.css` with an SRI `integrity`, and the rules sit in `@layer swift-astro.layout` so the site's own CSS always wins. The file is named by its content, so every page that uses the same primitives shares one cached file. The static build writes each file once and counts it in the route's CSS weight, and `SiteServer` serves the files for pages it renders. A page without primitives links nothing.
+- **Inline styles fail the build.** The CSP is `style-src 'self'` with no `'unsafe-inline'` and no style hashes, so browsers drop every `style` attribute and `<style>` element. The build scans each rendered page and fails on either, from `.attributes(.style(…))` or from `RawHTML(unsafe:)`, naming the element and pointing to a `Public/` stylesheet or a primitive. Text that merely contains `style="` is escaped, so it is never flagged.
+- **Modifiers** work on any element that takes attributes, including `Section`, `Article`, `Aside`, `Nav`, `Link` and `ExternalLink`, and chain with `.attributes(…)`.
+- **Sizes.** Integer literals are CSS pixels, like SwiftUI's points. `.rem`, `.em`, `.ch` and `.percent` are there for sizes that should follow the reader's font size. `.padding()` defaults to `1rem`.
+- **Reflow at 320 px.** A full check needs a browser, because text wrapping, images and hand-written CSS decide the width (see deviation 20). The build gives a partial check without one: it warns when a primitive declares a fixed width over 320 px, from `.frame(width:)`, `.frame(minWidth:)`, or `Grid` columns whose fixed tracks and gaps add up to more. `.adaptive` columns use `minmax(min(<minimum>, 100%), 1fr)`, so they always fit.
+
+*Tests:* `LayoutTests` (the classes and exact rules of every primitive, rule order, the hashed and linked stylesheet with its integrity checked against CryptoKit, no link without primitives, one shared file, the build writing and counting it, the server serving it, reflow warnings, and inline styles from attributes, `RawHTML` and `<style>` failing the build while escaped text passes); `ElementNestingTests` (below). The landing page from the friction report was ported to the primitives in a local copy. Its stylesheet lost the hand-written container, grid, flex and breakpoint rules (207 lines to 199; the rest is visual styling), and in a browser it has no horizontal scroll at 320 px.
+
+## Element nesting
+
+`li` requires `Sendable` content, and `ExternalLink` was not `Sendable`, so `li { ExternalLink(url) { "GitHub" } }` did not compile. `ExternalLink`, `Heading`, `Section`, `Article`, `Aside`, `Nav`, `GetForm` and every layout primitive are now `Sendable` when their content is, as `Link` already was. `Section`, `Article`, `Aside` and `Nav` also expose their tag type, so `.attributes(…)` and the layout modifiers work on them.
+
+*Tests:* `ElementNestingTests` puts every exported element and component inside `li`, `p`, `Section`, `Article`, `Aside` and `Nav` and renders the result. The file only compiles while all of them stay `Sendable`. A second test names each wrapper type in a `Sendable` requirement.
+
 ## Decisions from phase 1 (2026-10-16)
 
 DESIGN.md records eight decisions on the questions this package raised. Here is what was built for each, and the test that holds it.
@@ -364,7 +433,7 @@ DESIGN.md records eight decisions on the questions this package raised. Here is 
 | Meta-CSP fallback | `Site(staticHeaders: .metaFallback)` writes the CSP (without `frame-ancestors` and reporting, which `<meta>` cannot carry) and the referrer policy as the first tags in `<head>`, skips `_headers`, and puts every header it could not apply in `BuildReport.unappliedHeaders`; `build` prints them. | `MetaCSPTests` |
 | Header assertions | `SwiftAstroTesting.expectHeaders(_:in:server:request:status:headers:)` records a Swift Testing issue per mismatch. `headerProblems` returns them instead, `HeaderExpectation` is `.equals`, `.contains`, `.present` or `.absent`, and `strictSecurityHeaders` holds the default security set. Pass a `SiteServer(site:prebuilt:)` to check production. | `HeaderAssertionTests`, `SampleLeftoverTests.headerAssertionsOnTheSample` |
 | Content-model checks | Type errors: `li` outside `ul`/`ol` and non-`li` content in a list; content in void elements (`br`, `hr`); raw `a`, `img` and `input`, which are not exported; `Img` without `alt` (use `Img(decorative:)` for `alt=""`); `Field` without a label (the label is tied to the input by a generated, page-unique id); `Link` always has an `href`. Build errors: a link inside a link, and a remote `Img` origin the CSP blocks. `GetForm(to:)` and `SubmitButton` let the sample's search page work without JavaScript. | `ContentModelCompileTests` (9 rejected snippets, plus a positive control), `ContentModelBuildTests` |
-| Linux | Built and tested in the official `swift:6.4` image (Swift 6.4.1, aarch64 Ubuntu): all tests pass (173 as of 2026-10-21, after redirects and breadcrumbs), both without `brotli` (budgets measured with zlib) and with the `brotli` package installed (budgets measured with `brotli -q 11`). The sample builds to `dist/`, and the production server answers 200, 308 and 404 as on macOS. Two test-only fixes were needed. The compile-check harness now finds the scratch directory by its `checkouts` folder, so any `--scratch-path` works. The brotli test accepts zlib as the measurement where no brotli is installed. No framework code changed. | the full suite, run in Docker |
+| Linux | Built and tested in the official `swift:6.4` image (Swift 6.4.1, aarch64 Ubuntu): all tests pass (192 as of 2026-10-21, after the landing-page friction fixes: `extraSchema:`, element nesting and layout primitives), both without `brotli` (budgets measured with zlib) and with the `brotli` package installed (budgets measured with `brotli -q 11`). The sample builds to `dist/`, and the production server answers 200, 308 and 404 as on macOS. Two test-only fixes were needed. The compile-check harness now finds the scratch directory by its `checkouts` folder, so any `--scratch-path` works. The brotli test accepts zlib as the measurement where no brotli is installed. No framework code changed. | the full suite, run in Docker |
 
 ## Build performance
 
@@ -389,6 +458,8 @@ The JSON-LD was checked offline with `SwiftAstroTesting.SchemaOrgValidator`. `sw
 - dates are ISO 8601, and `url`/`sameAs` values are absolute;
 - the properties Google requires are present (Article/BlogPosting: headline, a named author, datePublished; DiscussionForumPosting: author, datePublished, text; ListItem: position and url; HowTo: name and steps; ProfilePage: a named mainEntity; AggregateRating: value and count). Recommended properties are reported as warnings.
 
+The table also covers the `extraSchema:` types: `SoftwareSourceCode`, `SoftwareApplication`, `Offer`, `FAQPage`, `Question` and `Answer` (see Structured data, titles and meta tags).
+
 Result: every sample page passes with no errors. The only warning is "Google recommends image" on the three posts, because social images come in phase 2. A test also confirms that the validator catches a bad `@context`, an unknown type, an unknown property, a malformed date and a dangling `@id`.
 
 **Limits of this check.** The type and property table is a hand-written subset of schema.org, covering only the types swift-astro emits. Google's rules come from memory of Search Central and were not re-checked against the current docs. **No online validator was run**, since that means submitting the pages to a third-party service. To get a second opinion:
@@ -407,13 +478,12 @@ Result: every sample page passes with no errors. The only warning is "Google rec
    - *What it costs:* a route's mode needs the `Site`, not just the route value. Everything that asks (the static build, the server, cache headers, the history check, `checkEveryRoute`) already has the site. A Wasm client that needs the mode without the site would need it generated again (phase 5).
    - *Tests:* `CoreTests.renderingComesFromThePageType`, `PageKindTests.thePageKindDecidesTheRenderingMode` (the same route switches mode, and its `Cache-Control` follows), `RouteManifestTests` (no `rendering` in the generated code; `on-demand` rejected), and the sample's `search` route.
 5. **Headings.** `h1`–`h6` are not exported. `Heading` takes its level from nesting: a sectioning element (`Section`, `Article`, `Aside`, `Nav`) goes one level deeper only after a heading has appeared around it. That makes a post's `Article` title an `h1`, while cards in a section on the home page become `h3`. The DESIGN example uses lowercase `article`/`h1`.
-6. **Escape hatch and content model** (decision 5, leftovers item 7). Lists, images and inputs are typed (see Phase 1 leftovers). The checks that cannot be types run at build time on rendered pages: nested links, and remote image origins against the CSP. The server only logs them, so a page that breaks one on demand is still served. Other tier-1 rules are not checked yet: table `scope`, `dl` structure, and labels for future form controls.
+6. **Escape hatch and content model** (decision 5, leftovers item 7). Lists, images and inputs are typed (see Phase 1 leftovers). The checks that cannot be types run at build time on rendered pages: nested links, remote image origins against the CSP, inline styles, and the one-JSON-LD-graph rule. The server only logs them, so a page that breaks one on demand is still served. Other tier-1 rules are not checked yet: table `scope`, `dl` structure, and labels for future form controls.
    Escape hatch: Site code imports `SwiftAstro`, which re-exports only a curated set of Elementary elements, so `HTMLRaw` and Tier 3 tags (`b`, `i`, `u`, `s`, …) are not in scope. The plugin fails the build on `import Elementary` outside `EscapeHatches.txt`. The scan is line-based, so an import hidden inside a `/* */` block comment that spans lines would be flagged, not missed. Only targets that use the plugin are checked. If site targets enable `MemberImportVisibility`, modifiers such as `.attributes(...)` would need `import Elementary`, which would then have to be allowlisted; re-exporting those modifiers from SwiftAstro is the fix if that happens.
 7. **Attribute escaping.** Elementary escapes `&` and `"` in attribute values and leaves `<` as is. That is safe inside quoted attributes per the HTML spec, but it means a raw grep for `<script` also matches `og:title` content. The JSON-LD block escapes `<`, `>`, `&`, U+2028 and U+2029.
 8. **URL policy.** Paths end in `/` and canonical URLs are absolute. The `SwiftAstroTesting` sketch in DESIGN shows a relative `/posts/hello`. The server answers non-slash paths with a 308.
 9. **Not done in phase 1.** Built since the first version: `Env`, `500.html`, typed query parameters with defaults, minimal locale prefixes, per-page cache policy, the meta-CSP fallback, header assertions and content-model checks (see Phase 1 leftovers), then `Site(redirects:)` (Redirects), breadcrumbs from the route hierarchy (Breadcrumbs), and the rendering mode taken from the page type alone (deviation 4). Still open:
    - `hreflang`, String Catalogs and full i18n routing;
-   - layout primitives;
    - typed cookies;
    - Linux beyond the Docker run (deviation 14).
 
@@ -442,3 +512,18 @@ Result: every sample page passes with no errors. The only warning is "Google rec
 15. **Anchors are declared per page type** (decision 3), not generated by the plugin, so a page's `Anchors` enum and its `Heading(…, id:)` calls can drift. The build catches a declared anchor that a link uses but the page does not render, though not an unused case. The owner check runs at build time rather than compile time, because `Link(to:)` resolves the page type from a runtime route value. Headings without an `id:` get no automatic id.
 16. **Budgets measure brotli** (decision 7) through the `brotli` binary when present, else Apple's level-2 brotli, else zlib. The method is reported, so numbers from different machines are not silently compared. Phase 1 has no images, scripts or islands to measure, so only HTML, CSS and the favicon count. The favicon counts as a request but not against the image budget. Lazy images, third-party resources, and comparing against the previous build in CI are not implemented. `Severity` is meant to be shared with the accessibility checks when they land.
 17. **Route history limits.** Collision checks for patterns with captures cover two cases: the placeholder form parses as a current route, or a built route matches the pattern. A pattern that only overlaps an on-demand route with different literals is not caught. For a pattern entry, the target cannot be checked until a concrete old URL is known (from the previous sitemap). The sitemap-diff warning needs the previous deploy's output on disk; fetching the live sitemap is not implemented. All redirects now use 308 or 307 (decision 8). Hosts that read `_redirects` honour those codes, and meta-refresh pages have no status code at all.
+18. **`extraSchema:` takes hand-written node types.** DESIGN shows `extraSchema:` taking the generated `Schema.*` types. Those are still a spike, so the parameter takes `[any SchemaNode]`, and the framework provides `SoftwareSourceCode`, `SoftwareApplication`, `Offer`, `FAQPage`, `Question` and `Answer`. The generated types can conform to `SchemaNode` later without changing the parameter. `FAQPage`, title templates (`Site(titleTemplate:)`, `PageMeta.exactTitle()`) and custom meta tags (`HeadMeta`) are not in DESIGN.md. `FAQPage` is its own node with `isPartOf` the site, rather than replacing the page's `WebPage` node.
+19. **Layout primitives, where they differ from DESIGN's sketch.**
+    - *One stylesheet per set of rules, not one per site.* A page links only the rules it used, in a file named by their hash. That keeps rendering one page at a time, keeps the server able to render on demand, and lets pages with the same primitives share a file. It costs one extra request per page, and a site with many different layouts ships several small files. Merging them into one site stylesheet needs a pass after every page has rendered, which is better done with the lightningcss pipeline (CSS strategy).
+    - *The server serves layout stylesheets from memory*, keyed by hash, once it has rendered a page that links one. Behind a load balancer, an instance that has not rendered that page answers 404 for the stylesheet. Prerendered pages are not affected, since their stylesheets are in `dist/`.
+    - *Stacks stretch their children by default*, as CSS does, where SwiftUI centers them. Pass `alignment:` to change it.
+    - *Spacing takes lengths, not tokens.* The Ergonomic APIs table writes `Stack(.vertical, gap: .md)`; the Layout primitives section writes `spacing: 12`. This follows the Layout primitives section. Spacing tokens wait for design tokens (CSS strategy).
+    - *`.adaptive` columns* use `minmax(min(<minimum>, 100%), 1fr)` rather than `minmax(<minimum>, 1fr)`, so one column can shrink below its minimum on a narrow screen instead of scrolling sideways.
+    - *A horizontal `ScrollView` lays its children out in a row*, so snapping applies to each child without an inner stack. With a `label:` it becomes a named, focusable region, so keyboard users can scroll it.
+    - *`.collapse(below:)` wraps the stack in a `div`* that is the query container, since an element cannot query its own size. The wrapper fills the width its parent offers, because a query container cannot take its width from its content. Modifiers after `.collapse` apply to the wrapper.
+    - *`.frame(maxWidth: <length>)` centers the element* (`margin-inline: auto`), as SwiftUI's frame does, and uses `box-sizing: border-box` so padding stays inside the width.
+    - *`.safeAreaPadding` replaces `.padding` on the edges it names*, since CSS cannot add two paddings on one edge; pass the extra length to `.safeAreaPadding` instead. Using it switches the page's viewport to `viewport-fit=cover`, without which the insets are zero. Leading and trailing take the larger of the left and right insets.
+    - *Not done:* lightningcss processing (the rules are written already minimal and unprefixed), the "Layout for SwiftUI developers" guide, and the dev toolbar's flex and grid overlays.
+20. **The 320 px reflow check is partial.** DESIGN asks for each page to be checked at 320 px wide, with horizontal scrolling as a WCAG 1.4.10 warning. That needs a layout engine: text wrapping, images, tables and hand-written CSS all decide the width, and the build has no browser. The build warns only on fixed widths that the primitives declare (deviation 19 and Layout primitives). The full check belongs in the Playwright job DESIGN plans, which CI does not have yet. The landing page's port was checked by hand in a browser at 320 px.
+21. **What the inline-style check covers.** It reads the finished HTML, so it catches `style` attributes and `<style>` elements however they got there. Both are always errors today, because `SecurityPolicy` has no way to allow inline styles. If a style hash or `'unsafe-hashes'` option is added, the check should accept what the policy allows. Inline `<script>` elements are not checked yet, though `script-src 'none'` blocks them too, and the JSON-LD block is the only one the framework writes.
+22. **Follow-ups, out of scope here.** Typed class names (checked against the site's stylesheets) and a contrast check (DESIGN, Accessibility, Severity policy) were left out of this change. So were spacing tokens, merging layout rules into one site stylesheet, the Playwright reflow job and the inline-script check.

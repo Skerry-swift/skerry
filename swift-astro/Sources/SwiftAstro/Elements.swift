@@ -75,6 +75,8 @@ public struct ExternalLink<Content: HTML>: HTML {
     }
 }
 
+extension ExternalLink: Sendable where Content: Sendable {}
+
 /// A link's content, rendered with the link marked as open so a nested link is caught.
 struct LinkContent<Content: HTML>: HTML {
     let href: String
@@ -122,6 +124,8 @@ public struct Heading<Content: HTML>: HTML {
         return HeadingTag(level: outline.level, anchor: anchor, content: content)
     }
 }
+
+extension Heading: Sendable where Content: Sendable {}
 
 public extension Heading where Content == HTMLText {
     init(_ text: String) {
@@ -183,11 +187,13 @@ public struct Section<Content: HTML>: HTML {
         self.content = content()
     }
 
-    public var body: some HTML {
+    public var body: some HTML<HTMLTag.section> {
         section(attributes: attributes) { content }
             .environment(Outline.$current, Outline.current.child())
     }
 }
+
+extension Section: Sendable where Content: Sendable {}
 
 /// `<article>`: a self-contained composition such as a post or a card.
 public struct Article<Content: HTML>: HTML {
@@ -199,11 +205,13 @@ public struct Article<Content: HTML>: HTML {
         self.content = content()
     }
 
-    public var body: some HTML {
+    public var body: some HTML<HTMLTag.article> {
         article(attributes: attributes) { content }
             .environment(Outline.$current, Outline.current.child())
     }
 }
+
+extension Article: Sendable where Content: Sendable {}
 
 /// `<aside>`: content tangential to its surroundings.
 public struct Aside<Content: HTML>: HTML {
@@ -215,11 +223,13 @@ public struct Aside<Content: HTML>: HTML {
         self.content = content()
     }
 
-    public var body: some HTML {
+    public var body: some HTML<HTMLTag.aside> {
         aside(attributes: attributes) { content }
             .environment(Outline.$current, Outline.current.child())
     }
 }
+
+extension Aside: Sendable where Content: Sendable {}
 
 /// `<nav>` with a required accessible name, so screen-reader users can tell several
 /// navigation landmarks apart.
@@ -232,11 +242,13 @@ public struct Nav<Content: HTML>: HTML {
         self.content = content()
     }
 
-    public var body: some HTML {
+    public var body: some HTML<HTMLTag.nav> {
         nav(.custom(name: "aria-label", value: label)) { content }
             .environment(Outline.$current, Outline.current.child())
     }
 }
+
+extension Nav: Sendable where Content: Sendable {}
 
 // MARK: - Time
 

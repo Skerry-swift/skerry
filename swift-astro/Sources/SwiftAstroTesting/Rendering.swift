@@ -49,6 +49,8 @@ public func checkEveryRoute<Route: Routable>(_ site: Site<Route>) async throws -
             switch try await renderer.render(route, request: site.rendering(of: route) == .onDemand ? emptyRequest : nil) {
             case .page(let page):
                 check.html[route.path] = page.html
+                // The same render-time checks the static build fails on.
+                problems += page.contentModelProblems.map { "\(route.path): \($0)" }
                 anchors[route.path] = page.anchors
                 fragmentLinks += page.fragmentLinks.map { (route.path, $0) }
                 if site.rendering(of: route) == .prerender { check.prerendered.append(route.path) } else { check.onDemand.append(route.path) }
@@ -64,7 +66,9 @@ public func checkEveryRoute<Route: Routable>(_ site: Site<Route>) async throws -
     }
     problems += PageKindCheck.problems(site: site, links: fragmentLinks, anchors: anchors)
     do {
-        check.html["404"] = try await renderer.renderStatusPage(site.notFound, status: 404).html
+        let notFound = try await renderer.renderStatusPage(site.notFound, status: 404)
+        check.html["404"] = notFound.html
+        problems += notFound.contentModelProblems.map { "404: \($0)" }
     } catch {
         problems.append("the not-found page failed to render: \(error)")
     }

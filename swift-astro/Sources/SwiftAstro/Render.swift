@@ -46,6 +46,10 @@ public struct RenderedPage: Sendable {
     public let cacheControl: String
     /// Content-model rules the page broke at render time (for example a link inside a link).
     public let contentModelProblems: [String]
+    /// The generated stylesheet for the layout primitives the page uses, if any.
+    public let layoutStylesheet: GeneratedStylesheet?
+    /// Problems that do not fail the build, such as a layout too wide to reflow at 320 px.
+    public let warnings: [String]
 
     var sitemapDate: Date? { lastModified }
 }
@@ -120,16 +124,23 @@ public struct SiteRenderer<Route: Routable>: Sendable {
         let jsonLD = JSONLDGraph(site: site, meta: meta, pageURL: route.map(site.url(for:)), breadcrumbs: trail ?? []).build()
         let metaCSP = metaHeaders ? site.security.metaContentSecurityPolicy(stage: site.stage) : nil
         let document = Document(site: site, pageMeta: meta, canonical: canonical, jsonLD: jsonLD, metaCSP: metaCSP, layout: layout, page: page)
-        let html = try await RenderContext.$current.withValue(context) {
+        let rendered = try await RenderContext.$current.withValue(context) {
             try await "<!DOCTYPE html>" + document.renderAsync()
         }
+        let (html, layoutStylesheet) = context.finishLayout(rendered)
+        let headMetaProblems = HeadMeta.merged(site: site.meta, page: meta.headMeta).compactMap { tag in
+            tag.reservedReason.map { "\(tag.description) cannot be set with HeadMeta; \($0)" }
+        }
+        var warnings: [String] = []
+        for warning in context.layoutWarnings where !warnings.contains(warning) { warnings.append(warning) }
         return RenderedPage(
             html: html, status: status, noindex: meta.noindex, links: context.linkedRoutes,
             fragmentLinks: context.linkedFragments, anchors: context.anchors, lastModified: meta.sitemapDate,
             cacheControl: route.map { meta.cachePolicy.headerValue(for: site.rendering(of: $0)) } ?? "no-cache",
             contentModelProblems: context.contentModelProblems + context.remoteImageOrigins.subtracting(site.security.imageOrigins).sorted().map {
                 "an image loads from \($0), which the CSP blocks; allow it with SecurityPolicy.allowImages(from:)"
-            }
+            } + JSONLDGraph<Route>.problems(in: jsonLD) + headMetaProblems + MarkupCheck.problems(in: html),
+            layoutStylesheet: layoutStylesheet, warnings: warnings
         )
     }
 }
@@ -143,10 +154,6 @@ struct Document<Route: Routable, L: SiteLayout, P: PageContent<Route>>: HTML {
     let metaCSP: String?
     let layout: L
     let page: P
-
-    var fullTitle: String {
-        pageMeta.title == site.name ? pageMeta.title : "\(pageMeta.title) · \(site.name)"
-    }
 
     func absolute(_ url: String) -> String {
         url.hasPrefix("/") ? site.baseURL + url : url
@@ -166,7 +173,7 @@ struct Document<Route: Routable, L: SiteLayout, P: PageContent<Route>>: HTML {
                     }
                 }
                 meta(.name("viewport"), .content("width=device-width, initial-scale=1"))
-                title { fullTitle }
+                title { site.documentTitle(pageMeta) }
                 meta(.name(.description), .content(pageMeta.description))
                 if let canonical {
                     link(.rel(.canonical), .href(canonical))
@@ -195,9 +202,23 @@ struct Document<Route: Routable, L: SiteLayout, P: PageContent<Route>>: HTML {
                     if let height = image.height { meta(.property("og:image:height"), .content(String(height))) }
                 }
                 meta(.name("twitter:card"), .content(pageMeta.image == nil ? "summary" : "summary_large_image"))
+                for tag in HeadMeta.merged(site: site.meta, page: pageMeta.headMeta) where tag.reservedReason == nil {
+                    switch tag.key {
+                    case .name(let name):
+                        if let media = tag.media {
+                            meta(.custom(name: "name", value: name), .content(tag.content), .custom(name: "media", value: media))
+                        } else {
+                            meta(.custom(name: "name", value: name), .content(tag.content))
+                        }
+                    case .property(let property):
+                        meta(.custom(name: "property", value: property), .content(tag.content))
+                    }
+                }
                 if let favicon = site.favicon {
                     link(.rel(.icon), .href(favicon.href), .custom(name: "type", value: favicon.contentType))
                 }
+                // The layout primitives' stylesheet, once the body has rendered and its rules are known.
+                HTMLRaw(RenderContext.layoutStylesheetPlaceholder)
                 for stylesheet in site.stylesheets {
                     link(
                         .rel(.stylesheet), .href(stylesheet.href),

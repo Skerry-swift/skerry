@@ -175,6 +175,8 @@ public struct GetForm<Route: Routable, Content: HTML>: HTML {
     }
 }
 
+extension GetForm: Sendable where Content: Sendable {}
+
 /// `<button type="submit">`.
 public struct SubmitButton: HTML, Sendable {
     let label: String

@@ -22,7 +22,8 @@ public struct StructuredDataReport: Sendable, CustomStringConvertible {
 ///   type or one of its ancestors (the property table below, taken from schema.org);
 /// - `@id`s are unique absolute URLs and every `{"@id": …}` reference resolves in the graph;
 /// - dates are ISO 8601, URLs are absolute;
-/// - Google's required properties per type, and recommended ones as warnings.
+/// - Google's required properties per type, and recommended ones as warnings;
+/// - for `FAQPage`, that every `mainEntity` is a `Question` with an `acceptedAnswer`.
 ///
 /// The type table is a hand-maintained subset of schema.org, limited to what swift-astro
 /// emits; an unknown type fails rather than passes. For a second opinion, paste the output
@@ -37,6 +38,11 @@ public enum SchemaOrgValidator {
         "WebPage": ["CreativeWork"],
         "CollectionPage": ["WebPage"],
         "ProfilePage": ["WebPage"],
+        "FAQPage": ["WebPage"],
+        "Comment": ["CreativeWork"],
+        "Question": ["Comment"],
+        "Answer": ["Comment"],
+        "SoftwareSourceCode": ["CreativeWork"],
         "Article": ["CreativeWork"],
         "BlogPosting": ["SocialMediaPosting"],
         "SocialMediaPosting": ["Article"],
@@ -54,6 +60,7 @@ public enum SchemaOrgValidator {
         "BreadcrumbList": ["ItemList"],
         "ListItem": ["Intangible"],
         "Rating": ["Intangible"],
+        "Offer": ["Intangible"],
         "AggregateRating": ["Rating"],
         "Organization": ["Thing"],
         "Person": ["Thing"],
@@ -74,7 +81,15 @@ public enum SchemaOrgValidator {
         "MediaObject": ["contentUrl", "embedUrl", "width", "height", "encodingFormat", "uploadDate", "duration", "contentSize"],
         "ImageObject": ["caption", "exifData", "representativeOfPage"],
         "HowTo": ["step", "totalTime", "estimatedCost", "supply", "tool", "yield", "prepTime", "performTime"],
-        "SoftwareApplication": ["applicationCategory", "operatingSystem", "softwareVersion", "downloadUrl"],
+        "SoftwareApplication": ["applicationCategory", "applicationSubCategory", "operatingSystem", "softwareVersion",
+                                "downloadUrl", "installUrl", "featureList", "releaseNotes", "screenshot",
+                                "softwareRequirements", "softwareHelp", "fileSize", "memoryRequirements", "storageRequirements"],
+        "SoftwareSourceCode": ["codeRepository", "codeSampleType", "programmingLanguage", "runtimePlatform", "targetProduct"],
+        "Comment": ["downvoteCount", "upvoteCount", "parentItem", "sharedContent"],
+        "Question": ["acceptedAnswer", "answerCount", "suggestedAnswer", "eduQuestionType"],
+        "Answer": ["answerExplanation"],
+        "Offer": ["price", "priceCurrency", "availability", "priceValidUntil", "category", "seller", "itemOffered",
+                  "eligibleRegion", "validFrom"],
         "Game": ["numberOfPlayers", "gameItem", "characterAttribute", "quest", "gameLocation"],
         "VideoGame": ["gamePlatform", "playMode", "gameServer", "gameTip", "actor", "director", "musicBy", "trailer", "cheatCode"],
         "Intangible": [],
@@ -101,7 +116,7 @@ public enum SchemaOrgValidator {
     }
 
     static let dateProperties: Set<String> = ["datePublished", "dateModified", "dateCreated", "uploadDate", "lastReviewed"]
-    static let urlProperties: Set<String> = ["url", "contentUrl", "embedUrl", "thumbnailUrl"]
+    static let urlProperties: Set<String> = ["url", "contentUrl", "embedUrl", "thumbnailUrl", "codeRepository", "downloadUrl", "installUrl"]
 
     // MARK: Entry points
 
@@ -255,6 +270,36 @@ public enum SchemaOrgValidator {
                     report.errors.append("\(where_): aggregateRating needs ratingCount or reviewCount")
                 }
             }
+        }
+        if type == "SoftwareApplication" {
+            // Google's software-app rich result needs both; the markup is valid without them.
+            if (resolve(node["offers"], nodes: nodes))?["price"] == nil {
+                report.warnings.append("\(where_): Google needs offers with a price for a software app rich result")
+            }
+            if node["aggregateRating"] == nil && node["review"] == nil {
+                report.warnings.append("\(where_): Google needs aggregateRating or review for a software app rich result")
+            }
+        }
+        if type == "Offer" {
+            require("price")
+            if node["price"] != nil { require("priceCurrency") }
+        }
+        if type == "FAQPage" {
+            let questions = (node["mainEntity"] as? [Any]) ?? (node["mainEntity"].map { [$0] } ?? [])
+            if questions.isEmpty { report.errors.append("\(where_): FAQPage needs mainEntity with at least one Question") }
+            for question in questions where (resolve(question, nodes: nodes)?["@type"] as? String) != "Question" {
+                report.errors.append("\(where_): every FAQPage mainEntity must be a Question")
+                break
+            }
+        }
+        if type == "Question" {
+            require("name")
+            require("acceptedAnswer")
+        }
+        if type == "Answer" { require("text") }
+        if type == "SoftwareSourceCode" {
+            require("name")
+            recommend("codeRepository")
         }
         if type == "ListItem" {
             require("position")

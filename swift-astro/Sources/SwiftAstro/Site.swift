@@ -59,6 +59,12 @@ public struct Site<Route: Routable>: Sendable {
     public var stage: Stage
     /// Text of the skip link `Page` puts first in `<body>`.
     public var skipLinkText: String
+    /// How page titles become `<title>`: `%s` is the page's title. Defaults to
+    /// `%s · <site name>`; a page titled with the site's name, or marked
+    /// ``PageMeta/exactTitle()``, is used as it is.
+    public var titleTemplate: String
+    /// `<meta>` tags on every page, such as `.themeColor("#f05138")`.
+    public var meta: [HeadMeta]
 
     public init(
         name: String,
@@ -80,7 +86,9 @@ public struct Site<Route: Routable>: Sendable {
         budgets: Budgets<Route> = .standard,
         staticHeaders: StaticHeaders = .headersFile,
         stage: Stage = .production,
-        skipLinkText: String = "Skip to content"
+        skipLinkText: String = "Skip to content",
+        titleTemplate: String? = nil,
+        meta: [HeadMeta] = []
     ) {
         precondition(url.hasPrefix("https://") || url.hasPrefix("http://"), "Site url must be absolute, got \(url)")
         self.name = name
@@ -103,6 +111,16 @@ public struct Site<Route: Routable>: Sendable {
         self.staticHeaders = staticHeaders
         self.stage = stage
         self.skipLinkText = skipLinkText
+        let template = titleTemplate ?? "%s · " + name
+        precondition(template.components(separatedBy: "%s").count == 2, "Site titleTemplate must contain %s exactly once, got \(template)")
+        self.titleTemplate = template
+        self.meta = meta
+    }
+
+    /// The `<title>` for a page.
+    func documentTitle(_ meta: PageMeta<Route>) -> String {
+        guard meta.usesTitleTemplate, meta.title != name else { return meta.title }
+        return titleTemplate.replacingOccurrences(of: "%s", with: meta.title)
     }
 
     /// How a route is produced. The page type that renders it is the only declaration:
