@@ -1,5 +1,6 @@
 import SampleShared
 import SwiftAstro
+import SwiftAstroAssets
 
 let author = Person(
     name: "Ada Example",
@@ -8,6 +9,15 @@ let author = Person(
     description: "Writes Field Notes.",
     sameAs: ["https://github.com/example"]
 )
+
+extension FontFamily {
+    /// Source Serif 4 (SIL Open Font License; see Assets/Fonts/SourceSerif4-LICENSE.md),
+    /// served from the site's own files with a metric-matched Times New Roman fallback.
+    static let sourceSerif = FontFamily(
+        provider: .local([.file(.fontsSourceSerif4Regular), .file(.fontsSourceSerif4Bold)]),
+        name: "Source Serif 4", fallbacks: [.serif]
+    )
+}
 
 /// What the sample reads from the environment at startup.
 public struct SampleEnv: EnvConfig {
@@ -30,7 +40,7 @@ public func makeSampleSite(env: SampleEnv) -> Site<Route> {
 
 /// The sample site's configuration.
 public func makeSampleSite(stage: Stage = .fromEnvironment(), url: String = "https://fieldnotes.example") -> Site<Route> {
-    Site(
+    var site = Site(
         name: "Field Notes",
         url: url,
         description: "Notes on building a zero-JavaScript Swift web framework.",
@@ -56,4 +66,6 @@ public func makeSampleSite(stage: Stage = .fromEnvironment(), url: String = "htt
             .blockAICrawlers(),  // training crawlers; AI search stays allowed
         stage: stage
     )
+    site.fonts = [.sourceSerif]
+    return site
 }

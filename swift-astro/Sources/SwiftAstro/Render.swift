@@ -50,6 +50,10 @@ public struct RenderedPage: Sendable {
     public let layoutStylesheet: GeneratedStylesheet?
     /// Problems that do not fail the build, such as a layout too wide to reflow at 320 px.
     public let warnings: [String]
+    /// What extensions recorded while the page rendered, such as the images it shows.
+    public let records: [any Sendable]
+    /// Files the page preloads, from extensions.
+    public let preloads: [Preload]
 
     var sitemapDate: Date? { lastModified }
 }
@@ -115,7 +119,7 @@ public struct SiteRenderer<Route: Routable>: Sendable {
         if let route, meta.showsBreadcrumbs {
             trail = try await breadcrumbTrail(for: route, meta: meta)
         }
-        let context = RenderContext(currentPath: route?.path, language: site.language, breadcrumbs: trail)
+        let context = RenderContext(currentPath: route?.path, language: site.language, breadcrumbs: trail, extensions: site.extensions, stage: site.stage)
         let canonical: String? = switch meta.canonical {
         case .current: route.map(site.url(for:))
         case .route(let other): site.url(for: other)
@@ -123,7 +127,13 @@ public struct SiteRenderer<Route: Routable>: Sendable {
         }
         let jsonLD = JSONLDGraph(site: site, meta: meta, pageURL: route.map(site.url(for:)), breadcrumbs: trail ?? []).build()
         let metaCSP = metaHeaders ? site.security.metaContentSecurityPolicy(stage: site.stage) : nil
-        let document = Document(site: site, pageMeta: meta, canonical: canonical, jsonLD: jsonLD, metaCSP: metaCSP, layout: layout, page: page)
+        var head = PageHead()
+        for siteExtension in site.extensions {
+            let more = siteExtension.head(for: P.self)
+            head.preloads += more.preloads.filter { !head.preloads.contains($0) }
+            head.problems += more.problems
+        }
+        let document = Document(site: site, pageMeta: meta, canonical: canonical, jsonLD: jsonLD, metaCSP: metaCSP, preloads: head.preloads, layout: layout, page: page)
         let rendered = try await RenderContext.$current.withValue(context) {
             try await "<!DOCTYPE html>" + document.renderAsync()
         }
@@ -139,8 +149,8 @@ public struct SiteRenderer<Route: Routable>: Sendable {
             cacheControl: route.map { meta.cachePolicy.headerValue(for: site.rendering(of: $0)) } ?? "no-cache",
             contentModelProblems: context.contentModelProblems + context.remoteImageOrigins.subtracting(site.security.imageOrigins).sorted().map {
                 "an image loads from \($0), which the CSP blocks; allow it with SecurityPolicy.allowImages(from:)"
-            } + JSONLDGraph<Route>.problems(in: jsonLD) + headMetaProblems + MarkupCheck.problems(in: html),
-            layoutStylesheet: layoutStylesheet, warnings: warnings
+            } + JSONLDGraph<Route>.problems(in: jsonLD) + headMetaProblems + MarkupCheck.problems(in: html) + head.problems.map { "\(P.self) \($0)" },
+            layoutStylesheet: layoutStylesheet, warnings: warnings, records: context.recorded, preloads: head.preloads
         )
     }
 }
@@ -152,6 +162,7 @@ struct Document<Route: Routable, L: SiteLayout, P: PageContent<Route>>: HTML {
     let canonical: String?
     let jsonLD: JSON
     let metaCSP: String?
+    let preloads: [Preload]
     let layout: L
     let page: P
 
@@ -214,12 +225,24 @@ struct Document<Route: Routable, L: SiteLayout, P: PageContent<Route>>: HTML {
                         meta(.custom(name: "property", value: property), .content(tag.content))
                     }
                 }
+                // Preloads before the stylesheets, so the fetches start before CSS is parsed.
+                for preload in preloads {
+                    if preload.crossOrigin {
+                        link(
+                            .rel(.preload), .href(preload.asset.href), .custom(name: "as", value: preload.kind),
+                            .custom(name: "type", value: preload.asset.contentType), .custom(name: "crossorigin", value: "anonymous")
+                        )
+                    } else {
+                        link(.rel(.preload), .href(preload.asset.href), .custom(name: "as", value: preload.kind), .custom(name: "type", value: preload.asset.contentType))
+                    }
+                }
                 if let favicon = site.favicon {
                     link(.rel(.icon), .href(favicon.href), .custom(name: "type", value: favicon.contentType))
                 }
                 // The layout primitives' stylesheet, once the body has rendered and its rules are known.
                 HTMLRaw(RenderContext.layoutStylesheetPlaceholder)
-                for stylesheet in site.stylesheets {
+                // Extension stylesheets (such as fonts) go first, so site styles can use them.
+                for stylesheet in site.allStylesheets {
                     link(
                         .rel(.stylesheet), .href(stylesheet.href),
                         .custom(name: "integrity", value: stylesheet.integrity),

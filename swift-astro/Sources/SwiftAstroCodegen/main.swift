@@ -1,10 +1,10 @@
 // The build plugin's tool. One invocation per target:
 //
 //   SwiftAstroCodegen --target-dir D --output-dir O --module M
-//                     [--routes FILE] [--public DIR] [--typealiases ROUTE_MODULE|-] [--check-imports]
-//                     -- source.swift ...
+//                     [--routes FILE] [--public DIR] [--assets DIR] [--typealiases ROUTE_MODULE|-]
+//                     [--check-imports] -- source.swift ...
 //
-// Writes Routes.swift, PublicAssets.swift and SiteTypes.swift into O as requested, and
+// Writes Routes.swift, PublicAssets.swift, Assets.swift and SiteTypes.swift into O as requested, and
 // fails the build (exit 1) on manifest errors or a disallowed `import Elementary`.
 import Foundation
 import SwiftAstroCodegenCore
@@ -27,7 +27,7 @@ func fail(_ messages: [String]) -> Never {
 }
 
 guard let targetDir = options["--target-dir"], let outputDir = options["--output-dir"] else {
-    fail(["usage: SwiftAstroCodegen --target-dir D --output-dir O [--routes F] [--public D] [--typealiases M|-] [--check-imports] -- sources"])
+    fail(["usage: SwiftAstroCodegen --target-dir D --output-dir O [--routes F] [--public D] [--assets D] [--typealiases M|-] [--check-imports] -- sources"])
 }
 let output = URL(fileURLWithPath: outputDir, isDirectory: true)
 try? FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
@@ -40,9 +40,9 @@ func write(_ source: String, _ name: String) throws {
 }
 
 do {
-    // Always written, so the build system has an output to track for the import check.
-    try write("// swift-astro build checks passed for this target.\n", "SwiftAstroBuildCheck.swift")
     if flags.contains("--check-imports") {
+        // Written on every check, so the build system has an output to track for it.
+        try write("// swift-astro build checks passed for this target.\n", "SwiftAstroBuildCheck.swift")
         let base = URL(fileURLWithPath: targetDir).standardizedFileURL.path + "/"
         let files = try sources.map { path -> (path: String, text: String) in
             let standardized = URL(fileURLWithPath: path).standardizedFileURL.path
@@ -65,10 +65,15 @@ do {
     if let publicDir = options["--public"] {
         try write(try PublicAssetsGenerator.source(publicDir: URL(fileURLWithPath: publicDir, isDirectory: true)), "PublicAssets.swift")
     }
+    if let assetsDir = options["--assets"] {
+        try write(try AssetsGenerator.source(assetsDir: URL(fileURLWithPath: assetsDir, isDirectory: true)), "Assets.swift")
+    }
     if let module = options["--typealiases"] {
         try write(TypealiasGenerator.source(routeModule: module == "-" ? nil : module), "SiteTypes.swift")
     }
 } catch let error as RouteManifest.ParseError {
+    fail(error.messages)
+} catch let error as AssetsGenerator.Problem {
     fail(error.messages)
 } catch {
     fail(["error: \(error)"])
