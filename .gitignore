@@ -7,6 +7,8 @@
 .swiftpm/
 *.noindex/
 dist/
+# Encoded image cache (swift-astro build)
+.swift-astro-build*/
 
 # Node / Astro
 node_modules/
@@ -14,7 +16,8 @@ node_modules/
 
 # Generated benchmark inputs (regenerate with benchmarks/generate_posts.py) and raw logs
 benchmarks/content/
-benchmarks/results*/logs/
+benchmarks/swift-site/Sources/BlogSite/Assets/
+benchmarks/results*/logs*/
 
 # Kept out of this repository
 wasm-split-spike/

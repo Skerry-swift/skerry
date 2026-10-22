@@ -3,6 +3,7 @@ import Foundation
 /// Command-line entry point for a site executable:
 ///
 ///     swift run SampleSite build [--out dist] [--previous <dir with last deploy's sitemap.xml>]
+///                                [extension options, such as --image-cache <dir>]
 ///     swift run SampleSite serve [--port 8080] [--host 127.0.0.1]
 ///     SWIFT_ASTRO_STAGE=production swift run SampleSite serve [--dist dist]
 ///
@@ -34,12 +35,15 @@ public enum SiteCommand {
                 let out = URL(fileURLWithPath: option("--out") ?? "dist", relativeTo: URL(fileURLWithPath: FileManager.default.currentDirectoryPath))
                 let started = Date()
                 let previous = option("--previous").map { URL(fileURLWithPath: $0, isDirectory: true) }
-                let report = try await StaticBuilder(site: site, outputDirectory: out.standardizedFileURL, previousSitemapDirectory: previous).build()
+                var builder = StaticBuilder(site: site, outputDirectory: out.standardizedFileURL, previousSitemapDirectory: previous)
+                builder.arguments = arguments
+                let report = try await builder.build()
                 print("swift-astro: built \(report.pages.count) pages (\(report.unchangedFiles) files unchanged, \(report.removedFiles.count) stale files removed; budgets: \(report.measuredPages) measured, \(report.reusedMeasurements) reused, \(report.unmeasuredPages) off), \(report.redirects.count) redirects, \(report.files.count) files into \(out.standardizedFileURL.path) in \(String(format: "%.2f", Date().timeIntervalSince(started)))s")
+                for note in report.notes { print(note) }
                 print("Route weights (\(report.compression.rawValue)):")
                 for weight in report.weights {
                     let top = weight.largest.prefix(3).map { "\($0.name) \($0.size)" }.joined(separator: ", ")
-                    print("  \(weight.path)  html \(weight.html)  css \(weight.css)  js \(weight.js)  wasm \(weight.wasm)  img \(weight.images)  requests \(weight.requests)  [largest: \(top)]")
+                    print("  \(weight.path)  html \(weight.html)  css \(weight.css)  js \(weight.js)  wasm \(weight.wasm)  img \(weight.images)\(weight.lazyImages.bytes > 0 ? "  lazy img \(weight.lazyImages)" : "")  requests \(weight.requests)  [largest: \(top)]")
                 }
                 if !report.redirects.isEmpty {
                     print("Redirects (written to _redirects):")
@@ -70,7 +74,7 @@ public enum SiteCommand {
                 }
                 return 0
             default:
-                FileHandle.standardError.write(Data("usage: build [--out dir] [--previous dir] | serve [--host h] [--port n] [--dist dir]\n".utf8))
+                FileHandle.standardError.write(Data("usage: build [--out dir] [--previous dir] [extension options] | serve [--host h] [--port n] [--dist dir]\n".utf8))
                 return 64
             }
         } catch {

@@ -1,5 +1,8 @@
 import BlogShared
 import SwiftAstro
+#if BLOG_IMAGES
+import SwiftAstroAssets
+#endif
 
 struct BlogLayout: SiteLayout {
     var pageHeader: some HTML {
@@ -70,6 +73,11 @@ struct PostPage: PrerenderedPage {
     var content: some HTML {
         Article {
             Heading(post.title)
+            #if BLOG_IMAGES
+            if let image = PostImages.bySlug[post.slug] {
+                Image(image, alt: "Illustration for \(post.title)", priority: true)
+            }
+            #endif
             p(.class("meta")) {
                 "Published "
                 Time(post.date)
@@ -93,6 +101,15 @@ struct PostPage: PrerenderedPage {
         return PostPage(post: post)
     }
 }
+
+#if BLOG_IMAGES
+/// Each post's hero image, `Assets/posts/<slug>.jpg`, by slug.
+enum PostImages {
+    static let bySlug: [String: ImageAsset] = Dictionary(uniqueKeysWithValues: ImageAsset.all.map {
+        (String($0.source.dropFirst("posts/".count).dropLast(".jpg".count)), $0)
+    })
+}
+#endif
 
 struct NotFoundPage: PageContent {
     var meta: PageMeta {

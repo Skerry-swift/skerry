@@ -86,6 +86,10 @@ public struct BuildReport: Sendable {
     public var warnings: [String] = []
     /// Headers the chosen static-host mode cannot deliver (``StaticHeaders/metaFallback``).
     public var unappliedHeaders: [String] = []
+    /// Lines extensions add to the printed report, such as image encoding counts.
+    public var notes: [String] = []
+    /// Counts extensions report, such as `images.variants` and `images.encoded`.
+    public var counters: [String: Int] = [:]
 }
 
 /// Renders every prerendered route to `outputDirectory`, plus `404.html`, hashed assets,
@@ -96,6 +100,8 @@ public struct StaticBuilder<Route: Routable>: Sendable {
     /// The previous deploy's sitemap, to warn about URLs that disappear without a history
     /// entry. Defaults to the `sitemap.xml` already in `outputDirectory`.
     public let previousSitemapDirectory: URL?
+    /// The `build` command's arguments, passed to extensions for their own options.
+    public var arguments: [String] = []
 
     static var marker: String { OutputWriter.markerName }
 
@@ -128,6 +134,8 @@ public struct StaticBuilder<Route: Routable>: Sendable {
         var warnings: [String] = []
         var layoutStylesheet: GeneratedStylesheet?
         var security: PageSecurity
+        var records: [any Sendable] = []
+        var preloads: [Preload] = []
     }
 
     enum PageOutcome: Sendable {
@@ -214,7 +222,26 @@ public struct StaticBuilder<Route: Routable>: Sendable {
                 problems.append("\(summary.path) links to \(target), which no page builds")
             }
             if !summary.noindex && !site.robots.blocksAllCrawlers(summary.path) {
-                sitemap.append(SitemapEntry(url: site.baseURL + summary.path, lastModified: summary.lastModified))
+                sitemap.append(SitemapEntry(url: site.baseURL + summary.path, lastModified: summary.lastModified, images: site.extensions.flatMap { $0.sitemapImages(for: summary.records, baseURL: site.baseURL) }))
+            }
+        }
+
+        // Status pages render before images are encoded, so their images are included.
+        let notFound = try await renderer.renderStatusPage(site.notFound, status: 404)
+        let errorPage = try await renderer.renderStatusPage(site.error, status: 500)
+
+        // Extensions (such as images) write files for what the pages recorded.
+        var extensionContributors: [String: [RouteWeight.Contributor]] = [:]
+        if !site.extensions.isEmpty {
+            let pages = summaries.map { RenderedPageRecords(path: $0.path, records: $0.records) }
+                + [notFound, errorPage].map { RenderedPageRecords(path: nil, records: $0.records) }
+            let context = ExtensionBuildContext(outputDirectory: outputDirectory, concurrency: concurrency, arguments: arguments)
+            for siteExtension in site.extensions {
+                let result = try await siteExtension.build(pages, output: writer, context: context)
+                problems += result.problems
+                report.notes += result.notes
+                report.counters.merge(result.counters) { $0 + $1 }
+                extensionContributors.merge(result.contributors) { $0 + $1 }
             }
         }
 
@@ -258,6 +285,11 @@ public struct StaticBuilder<Route: Routable>: Sendable {
             contributors += shared.contributors
             if let sheet = summary.layoutStylesheet, let size = layoutSizes[sheet.href] {
                 contributors.append(RouteWeight.Contributor(kind: .css, name: String(sheet.href.dropFirst("/_astro/".count)), size: ByteSize(bytes: size), uncompressed: sheet.css.utf8.count))
+            }
+            contributors += extensionContributors[summary.path] ?? []
+            for preload in summary.preloads {
+                let size = try preloadSize(preload.asset)
+                contributors.append(RouteWeight.Contributor(kind: .other, name: preload.asset.source, size: ByteSize(bytes: size), uncompressed: size))
             }
             let weight = RouteWeight(path: summary.path, contributors: contributors)
             report.weights.append(weight)
@@ -307,8 +339,6 @@ public struct StaticBuilder<Route: Routable>: Sendable {
             }
         }
 
-        let notFound = try await renderer.renderStatusPage(site.notFound, status: 404)
-        let errorPage = try await renderer.renderStatusPage(site.error, status: 500)
         for (name, page) in [("404.html", notFound), ("500.html", errorPage)] {
             if SecretRegistry.leaks(in: page.html) > 0 { throw SiteBuildError(["\(name) contains the value of a Secret from Env"]) }
             if !page.contentModelProblems.isEmpty { throw SiteBuildError(page.contentModelProblems.map { "\(name): \($0)" }) }
@@ -319,7 +349,7 @@ public struct StaticBuilder<Route: Routable>: Sendable {
             try writer.write(Data(sheet.css.utf8), to: String(sheet.href.dropFirst()))
         }
 
-        for asset in site.assets {
+        for asset in site.allAssets {
             try writer.write(try asset.data(), to: String(asset.href.dropFirst()))
         }
         for file in Sitemap.files(for: sitemap, baseURL: site.baseURL) {
@@ -407,6 +437,8 @@ public struct StaticBuilder<Route: Routable>: Sendable {
         }
         summary.anchors = page.anchors
         summary.fragmentLinks = page.fragmentLinks
+        summary.records = page.records
+        summary.preloads = page.preloads
         summary.linkedPrerenderPaths = page.links.compactMap { ($0 as? Route).flatMap { site.rendering(of: $0) == .prerender ? $0.path : nil } }
 
         // Budget measurement: skipped when the route's budget is off, reused when the
@@ -438,7 +470,7 @@ public struct StaticBuilder<Route: Routable>: Sendable {
     /// The site-wide assets every page loads (stylesheets and favicon), measured once and
     /// cached by content hash. Per-page assets arrive with Image and islands.
     private func sharedAssetSizes(method: CompressionMethod, previous: DistIndex) throws -> (contributors: [RouteWeight.Contributor], cache: [String: Int]) {
-        let shared = site.stylesheets + (site.favicon.map { [$0] } ?? [])
+        let shared = site.allStylesheets + (site.favicon.map { [$0] } ?? [])
         var cache: [String: Int] = [:]
         var contributors: [RouteWeight.Contributor] = []
         for asset in shared {
@@ -450,6 +482,11 @@ public struct StaticBuilder<Route: Routable>: Sendable {
             contributors.append(RouteWeight.Contributor(kind: kind, name: asset.source, size: ByteSize(bytes: size), uncompressed: data.count))
         }
         return (contributors, cache)
+    }
+
+    /// A preloaded file's size; preloads are already compressed (fonts), so bytes on disk.
+    private func preloadSize(_ asset: PublicAsset) throws -> Int {
+        try asset.data().count
     }
 
     private func redirectPage(to location: String) -> String {
@@ -490,6 +527,8 @@ public struct StaticBuilder<Route: Routable>: Sendable {
 struct SitemapEntry: Sendable {
     let url: String
     let lastModified: Date?
+    /// Absolute image URLs for `image:image`.
+    var images: [String] = []
 }
 
 enum Sitemap {
@@ -498,12 +537,15 @@ enum Sitemap {
     static let maxBytes = 50 * 1024 * 1024
 
     static let urlsetHeader = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n"
+    /// The header when any page lists images, declaring Google's image namespace.
+    static let urlsetImageHeader = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" xmlns:image=\"http://www.google.com/schemas/sitemap-image/1.1\">\n"
     static let urlsetFooter = "</urlset>\n"
 
     /// One `sitemap.xml`, or, past 50,000 URLs or 50 MB uncompressed, a sitemap index plus
     /// numbered sitemaps that each stay under both limits.
     static func files(for entries: [SitemapEntry], baseURL: String, maxURLs: Int = maxURLs, maxBytes: Int = maxBytes) -> [(name: String, contents: String)] {
         let sorted = entries.sorted { $0.url < $1.url }
+        let urlsetHeader = entries.contains { !$0.images.isEmpty } ? urlsetImageHeader : urlsetHeader
         let overhead = urlsetHeader.utf8.count + urlsetFooter.utf8.count
         var chunks: [[String]] = [[]]
         var chunkBytes = overhead
@@ -533,6 +575,7 @@ enum Sitemap {
     private static func urlLine(_ entry: SitemapEntry) -> String {
         var out = "  <url><loc>\(xmlEscape(entry.url))</loc>"
         if let date = entry.lastModified { out += "<lastmod>\(ISODate.day(date))</lastmod>" }
+        for image in entry.images { out += "<image:image><image:loc>\(xmlEscape(image))</image:loc></image:image>" }
         return out + "</url>\n"
     }
 
@@ -544,3 +587,4 @@ enum Sitemap {
             .replacingOccurrences(of: "'", with: "&apos;")
     }
 }
+

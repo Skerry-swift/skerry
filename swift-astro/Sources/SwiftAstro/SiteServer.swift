@@ -6,6 +6,12 @@ public struct ServedResponse: Sendable {
     public var headers: [(String, String)]
     public var body: Data
 
+    public init(status: Int, headers: [(String, String)], body: Data) {
+        self.status = status
+        self.headers = headers
+        self.body = body
+    }
+
     public func header(_ name: String) -> String? {
         headers.first { $0.0.lowercased() == name.lowercased() }?.1
     }
@@ -26,7 +32,7 @@ public struct SiteServer<Route: Routable>: Sendable {
     public init(site: Site<Route>) {
         self.site = site
         self.renderer = SiteRenderer(site: site)
-        self.assets = Dictionary(uniqueKeysWithValues: site.assets.map { ($0.href, $0) })
+        self.assets = Dictionary(uniqueKeysWithValues: site.allAssets.map { ($0.href, $0) })
         self.prebuilt = nil
     }
 
@@ -35,7 +41,7 @@ public struct SiteServer<Route: Routable>: Sendable {
     public init(site: Site<Route>, prebuilt directory: URL) throws {
         self.site = site
         self.renderer = SiteRenderer(site: site)
-        self.assets = Dictionary(uniqueKeysWithValues: site.assets.map { ($0.href, $0) })
+        self.assets = Dictionary(uniqueKeysWithValues: site.allAssets.map { ($0.href, $0) })
         self.prebuilt = (directory, try DistIndex.load(from: directory))
     }
 
@@ -76,6 +82,14 @@ public struct SiteServer<Route: Routable>: Sendable {
         }
         guard method == "GET" || isHead else { return plain(405, "Method Not Allowed") }
 
+        if !site.extensions.isEmpty {
+            let context = ExtensionServeContext(prebuiltDirectory: prebuilt?.directory, assetHeaders: site.security.assetHeaders(stage: site.stage), stage: site.stage)
+            for siteExtension in site.extensions {
+                if let response = await siteExtension.respond(to: path, request: request, context: context) {
+                    return finish(response, head: isHead)
+                }
+            }
+        }
         if let asset = assets[path], let data = prebuiltFile(String(path.dropFirst())) ?? (try? asset.data()) {
             let etag = "\"" + asset.contentHash + "\""
             let headers = [("Content-Type", asset.contentType), ("ETag", etag)] + site.security.assetHeaders(stage: site.stage)
@@ -232,7 +246,7 @@ public struct SiteServer<Route: Routable>: Sendable {
         var entries: [SitemapEntry] = []
         for item in planned {
             if case .page(let page)? = try? await renderer.render(item.route), !page.noindex {
-                entries.append(SitemapEntry(url: site.url(for: item.route), lastModified: page.sitemapDate))
+                entries.append(SitemapEntry(url: site.url(for: item.route), lastModified: page.sitemapDate, images: site.extensions.flatMap { $0.sitemapImages(for: page.records, baseURL: site.baseURL) }))
             }
         }
         let file = Sitemap.files(for: entries, baseURL: site.baseURL)[0]

@@ -1,17 +1,37 @@
-# swift-astro: phase 1 (page core)
+# swift-astro: phases 1 and 2 (page core, assets)
 
 > **Compatibility note (phase 1 leftovers).** `ul`, `ol` and `li` are now typed: `li` is not `HTML`, so it compiles only directly inside `ul { }` or `ol { }`, and those take only `li`. Build items with `for` loops; `ForEach { li … }` and `li` outside a list no longer compile. `Site(...)` gained `error:` and `staticHeaders:`, both with defaults. The `_headers` file now sets `Cache-Control` per page instead of on `/*`. `routes.manifest`, `PrerenderedPage` and the rest of `Site` are unchanged.
 
-This package is phase 1 of the framework described in [`../DESIGN.md`](../DESIGN.md). It covers pages, typed routes, head and SEO metadata, and one JSON-LD `@graph` per page. It also has a static build, `sitemap.xml`, `robots.txt`, security headers and a Hummingbird 2 server (in the sibling package [`../swift-astro-server`](../swift-astro-server)), plus the later phase 1 additions: route history, typed fragments, budgets and conditional requests. The client and Wasm targets come in phase 5, and the `wasm-split-spike/` folder is a separate spike.
+This package is phases 1 and 2 of the framework described in [`../DESIGN.md`](../DESIGN.md). Phase 2 (assets) adds responsive images encoded with libvips and self-hosted fonts with metric-matched fallbacks; see [Images and fonts](#images-and-fonts-phase-2). Phase 1 covers pages, typed routes, head and SEO metadata, and one JSON-LD `@graph` per page. It also has a static build, `sitemap.xml`, `robots.txt`, security headers and a Hummingbird 2 server (in the sibling package [`../swift-astro-server`](../swift-astro-server)), plus the later phase 1 additions: route history, typed fragments, budgets and conditional requests. The client and Wasm targets come in phase 5, and the `wasm-split-spike/` folder is a separate spike.
 
 ## Run it
 
 You need Swift 6.4 or later, on macOS 15+ or Linux. Three toolchains were tested: the Xcode Swift 6.4 on `PATH`, swift.org 6.4.1 on macOS, and the official `swift:6.4` Docker image (Swift 6.4.1, aarch64 Ubuntu).
 
-On Linux, install `zlib1g-dev` (already in the `swift` images). Optionally install `brotli`, so budgets are measured with brotli instead of zlib. To run the suite in Docker without touching the macOS `.build`:
+On Linux, install `zlib1g-dev` (already in the `swift` images). Optionally install `brotli`, so budgets are measured with brotli instead of zlib.
+
+Image encoding with libvips is a separate package, [`../swift-astro-images`](../swift-astro-images). That package and the sample site's executable need libvips; this package, its tests, and sites that render no `Image` don't. On macOS:
+
+```bash
+brew install vips
+```
+
+On Debian or Ubuntu, with the AV1 encoder plugin that AVIF output needs:
+
+```bash
+apt-get install -y --no-install-recommends libvips-dev libheif-plugin-aomenc
+```
+
+To run the suite in Docker without touching the macOS `.build`:
 
 ```bash
 docker run --rm -v "$PWD":/src -v swift-astro-linux-build:/build -w /src swift:6.4 swift test --scratch-path /build
+```
+
+The libvips tests, from `../swift-astro-images`:
+
+```bash
+docker run --rm -v "$PWD/..":/src -v swift-astro-images-linux-build:/build -w /src/swift-astro-images swift:6.4 bash -c "apt-get update -qq && apt-get install -y -qq libvips-dev libheif-plugin-aomenc && swift test --scratch-path /build"
 ```
 
 ```bash
@@ -104,16 +124,18 @@ A content-only change, once phase 4's collections load Markdown at build time, n
 
 ## Layout
 
-Two packages. A static-only site depends on this one, `swift-astro`, uses the `SwiftAstro` product and calls `SiteCommand.run(site)`, which can `build`. A site that also serves depends on the sibling package `swift-astro-server` as well, uses its `SwiftAstroServer` product and calls `ServerCommand.run(site)` instead; the sample's executable does this. Keeping the server in its own package keeps Hummingbird, SwiftNIO (with SSL and HTTP/2), swift-crypto and swift-certificates out of static-only builds, and also keeps SwiftPM from resolving and loading the manifests of their 24 packages on every build (see "Where the rest of an incremental build goes"). `PackageLayoutTests` checks that this package's manifest has no Hummingbird or swift-http-types dependency and no server target, and builds the static sample kit in its own scratch directory, failing if any server-stack module is compiled.
+Three packages. A static-only site depends on this one, `swift-astro`, uses the `SwiftAstro` product and calls `SiteCommand.run(site)`, which can `build`. A site that also serves depends on the sibling package `swift-astro-server` as well, uses its `SwiftAstroServer` product and calls `ServerCommand.run(site)` instead; the sample's executable does this. Keeping the server in its own package keeps Hummingbird, SwiftNIO (with SSL and HTTP/2), swift-crypto and swift-certificates out of static-only builds, and also keeps SwiftPM from resolving and loading the manifests of their 24 packages on every build (see "Where the rest of an incremental build goes"). Sites that render `Image` also depend on `swift-astro-images`, for the libvips encoder. It is a package of its own because SwiftPM evaluates a system library's pkg-config tree on every build of any package graph that declares it, used or not: with the encoder in this package, every site's no-op build took about 2 s longer, images or not. `PackageLayoutTests` checks that this package's manifest has no Hummingbird, swift-http-types or libvips target, and builds the static sample kit in its own scratch directory, failing if any server-stack module is compiled.
 
 | Target | Role |
 | --- | --- |
 | `SwiftAstroShared` | Shared module, no Foundation: `Routable`, `Rendering` (`.prerender` / `.onDemand`), `RouteLocation`, route history, `Fragment`/`PageAnchor`, percent-encoding, SHA-256 |
-| `SwiftAstro` | Core and static build, with no networking dependencies: `PrerenderedPage`, `OnDemandPage`, `PageMeta`, `PageKind` JSON-LD and `extraSchema:` nodes, `Site`, typed elements, layout primitives, `RawHTML(unsafe:)`, the static builder, sitemap, robots, security headers, budgets, the socket-free `SiteServer` (development and prebuilt), and `SiteCommand` (`build`). Static-only sites depend on this alone. |
+| `SwiftAstro` | Core and static build, with no networking dependencies, and a `SiteExtension` point that feature modules such as `SwiftAstroAssets` plug into: `PrerenderedPage`, `OnDemandPage`, `PageMeta`, `PageKind` JSON-LD and `extraSchema:` nodes, `Site`, typed elements, layout primitives, `RawHTML(unsafe:)`, the static builder, sitemap, robots, security headers, budgets, the socket-free `SiteServer` (development and prebuilt), and `SiteCommand` (`build`). Static-only sites depend on this alone. |
 | `SwiftAstroServer` (package `../swift-astro-server`) | The Hummingbird 2 HTTP server: `serve(_:host:port:)` and `ServerCommand.run(site)`, which is `SiteCommand` with `serve` wired up. Add the package only for `serve` or on-demand routes in production. It depends on this package by path and brings Hummingbird, SwiftNIO and swift-http-types. |
 | `CZlib` | System zlib, for budget measurement where brotli is unavailable |
+| `SwiftAstroAssets` | `Image`, `ImageAsset`, `FontFamily`, `FontFile`, the encoded-variant cache and the asset build and server steps, plugged into the core as a `SiteExtension`. Only sites with an `Assets/` folder depend on it. Also `PlaceholderImageEncoder`, for building sites with images in tests without libvips |
+| `SwiftAstroImages` + `CVips` (package `../swift-astro-images`) | The libvips encoder (`site.imageEncoder = .libvips`), in its own package so only sites with images link libvips or evaluate its pkg-config. `CVips` is the system library through pkg-config, with a header of small inline C functions, because libvips takes its options as variadic arguments that Swift cannot pass |
 | `SwiftAstroTesting` | `render(_:at:in:)`, `checkEveryRoute(_:)`, `SchemaOrgValidator`, `snapshotMismatch(_:named:)` |
-| `SwiftAstroPlugin` + `SwiftAstroCodegen` + `SwiftAstroCodegenCore` | Build-tool plugin, no macros and no swift-syntax. Per target it generates the route enum from `routes.manifest`, `PublicAsset` symbols (content hash, SRI `integrity`, hashed `/_astro/` URL) from `Public/`, and the `Link`/`PageMeta` typealiases; it fails the build on a disallowed `import Elementary` |
+| `SwiftAstroPlugin` + `SwiftAstroCodegen` + `SwiftAstroCodegenCore` | Build-tool plugin, no macros and no swift-syntax. Per target it generates the route enum from `routes.manifest`, `PublicAsset` symbols (content hash, SRI `integrity`, hashed `/_astro/` URL) from `Public/`, `ImageAsset` and `FontFile` symbols from `Assets/` (dimensions and font metrics read in Swift), and the `Link`/`PageMeta` typealiases; it fails the build on a disallowed `import Elementary` |
 | `Examples/SampleShared` | The sample's `routes.manifest` (the generated `Route` enum), route history and posts, which a future client target can share |
 | `Examples/SampleSiteKit`, `../swift-astro-server/Examples/SampleSite` | The sample site: home (collection), three posts (articles), about (profile), search (on-demand), not-found. The kit is a library product here so the executable in the server package can use it |
 
@@ -386,6 +408,127 @@ p { … }.padding(.leading, 8)     // padding-inline-start, so right-to-left pag
 
 *Tests:* `ElementNestingTests` puts every exported element and component inside `li`, `p`, `Section`, `Article`, `Aside` and `Nav` and renders the result. The file only compiles while all of them stay `Sendable`. A second test names each wrapper type in a `Sendable` requirement.
 
+## Images and fonts (phase 2)
+
+Images and fonts live in an `Assets/` folder in the site target, next to `Public/`. The target declares `resources: [.copy("Assets")]` and depends on the `SwiftAstroAssets` product; the build plugin turns each file into a typed symbol, and fails with a message naming the product when the dependency is missing. Sites without assets don't import `SwiftAstroAssets`, so they don't compile it.
+
+```swift
+// Assets/harbour.jpg         → ImageAsset.harbour        (2400×1350, from the file header)
+// Assets/Fonts/Brand.woff2   → FontFile.fontsBrand        (metrics from the font's tables)
+
+Image(.harbour, alt: "The harbour at dawn", priority: true)   // the hero: eager, fetchpriority="high"
+Image(.field, alt: "A field", sizes: "(min-width: 42rem) 40rem, 100vw")  // lazy, sizes="auto, …"
+Image(decorative: .divider)                                   // alt="", left out of the sitemap
+
+extension FontFamily {
+    static let brand = FontFamily(
+        provider: .local([.file(.fontsBrandRegular), .file(.fontsBrandBold)]),
+        name: "Brand", fallbacks: [.serif]
+    )
+}
+var site = Site(...)
+site.fonts = [.brand]
+site.imageEncoder = .libvips          // from SwiftAstroImages, in ../swift-astro-images
+struct PostPage: PrerenderedPage, UsesFonts {
+    static let fonts: [FontUse] = [.brand.preload(weights: [400])]
+}
+```
+
+**What `Image` writes.** A `<picture>` with an AVIF and a WebP `<source>` and an `<img>` fallback, each with a `srcset`:
+
+- **Fallback format:** JPEG, or PNG when the source is a PNG, a GIF or a WebP with transparency.
+- **Size:** the `<img>` gets the intrinsic `width` and `height`, so nothing shifts while it loads.
+- **Widths:** each of 640, 960, 1280, 1920 and 2560 pixels that is below the image's own width, plus its own width, capped at 2560. `widths:` overrides the list.
+- **Hero** (`priority: true`): no `loading`, `fetchpriority="high"`, `sizes="100vw"` unless given.
+- **Others:** `loading="lazy"`, `decoding="async"` and `sizes="auto, 100vw"`. Browsers that support `auto` size the image from its layout; the others read `100vw`.
+- **`src`:** the largest fallback at or below 1280 pixels, for browsers without `srcset`.
+
+**Variant names.** `/_astro/images/harbour-1280.6a4a6e9ff7.avif`. The hash covers the source's content hash, the width, the format, the quality and the AVIF effort, but not the encoder or its version. The same source and settings give the same URL on every machine, so the HTML does not depend on which libvips encoded it. Changing any setting changes the URL, so CDNs never serve stale bytes. `site.images = ImageSettings(...)` sets formats, widths, quality (AVIF 50, WebP 75, JPEG 75 by default) and AVIF effort.
+
+**AVIF effort by build.** By default the effort is 0 in debug builds and on the development stage (`serve`), and 4 in release builds for staging and production. On the benchmark below, effort 0 encodes about 7× faster for AVIF files about 20% larger. `ImageSettings(avifEffort:)` fixes it for a site, and the `SWIFT_ASTRO_AVIF_EFFORT` environment variable overrides both. The effort is part of every AVIF variant's name, so a debug and a release build never share cached files or URLs, and a debug build's HTML names different AVIF files than a release build's.
+
+**Where encoding happens.** The build plugin only reads headers (JPEG with EXIF orientation, PNG, WebP, GIF) and writes symbols, in Swift, so it needs no image library. The site's `build` step encodes:
+
+1. It collects every variant the rendered pages reference.
+2. It encodes those missing from the cache, one source width per task across all cores. Each task decodes once, with libvips' shrink-on-load, then writes every format. Files land in the cache under temporary names and are renamed into place, so an interrupted build leaves no partial file.
+3. It hard-links each variant into `dist/_astro/images/`, or copies where links fail.
+
+The cache is `.swift-astro-build/images/<encoder>-<version>/` in the working directory (`build --image-cache <dir>` moves it). It sits outside `dist/`, so deleting the output keeps the encoding work, and CI can cache it separately (see [`Examples/CI/github-actions.yml`](Examples/CI/github-actions.yml)). A libvips upgrade starts a new folder.
+
+The development server encodes a variant through the same cache the first time the browser asks for it. The production server serves `dist/`. A site that renders `Image` without an encoder fails to build, and the error names the fix.
+
+**libvips binding.** `SwiftAstroImages`, in the `swift-astro-images` package, calls `vips_thumbnail` (shrink-on-load, EXIF auto-rotation, never enlarging), then `heifsave` with AV1, `webpsave`, `jpegsave` (progressive, optimized Huffman tables, transparency flattened onto white) or `pngsave`, all without metadata. libvips is started once per process, with its own thread pool at one thread per image, because swift-astro already runs one image per core, and with its operation cache off. Sites that render no `Image` don't depend on that package. They don't link libvips, compile its module or evaluate its pkg-config, and they don't need it installed: CI builds and tests this package on Linux with no libvips present.
+
+**Fonts.** `site.fonts` writes one stylesheet, `/_astro/fonts.<hash>.css`, linked from every page before the site's own stylesheets. It has:
+
+- an `@font-face` per file, with `font-display: swap`;
+- a fallback face per family: `local("Times New Roman")` for `.serif`, Arial for `.sansSerif` and `.systemUI`, Courier New for `.monospace`. Its `size-adjust` and its ascent, descent and line-gap overrides are computed from the font's metrics;
+- `--font-<family-name>` with the whole stack, for example `"Source Serif 4", "Source Serif 4 fallback", serif`.
+
+Font files go to `/_astro/fonts/<name>.<hash>.woff2`. A page that conforms to `UsesFonts` lists its families in `fonts`, which adds a `<link rel="preload" as="font" type="font/woff2" crossorigin>` for each weight it asks for. The build fails when a page names a family that is not in `site.fonts`, or preloads a weight or style the family has no file for. A variable font's file covers every weight on its `wght` axis.
+
+**Font metrics.** The plugin reads WOFF2 directly:
+
+1. It parses the table directory and decompresses the brotli stream, with Apple's Compression framework on macOS and libbrotli on Linux. libbrotli is loaded with `dlopen` when the first font is read, so sites without fonts need nothing extra.
+2. It reads `head`, `hhea`, `OS/2` (the typo metrics when USE_TYPO_METRICS is set), `fvar`, `cmap` and `hmtx`.
+3. It computes the average width as the advance of a–z and the space, weighted by English letter frequency.
+
+The fallback fonts' metrics were read with the same code from the macOS copies of Arial, Times New Roman and Courier New, so the ratio compares like with like. Arial's ascent, descent and line gap match the published values (1854, −434, 67 per 2048). Percentages are rounded with integers, so every platform prints the same CSS.
+
+**Budgets and sitemap.** An image on the critical path (`priority: true`) counts toward the route's `images` budget, as its largest variant in the best format, which is what a wide screen in a current browser downloads. Lazy images are reported in the route's lazy-image total. Preloaded font files count as requests. Every non-decorative image on an indexable page adds an `image:image` entry to the sitemap: the largest fallback variant, at most 1,000 per page. The `xmlns:image` namespace appears only when some page has one, so sites without images keep the same sitemap as before.
+
+**The sample site** shows the gate: the home page has the hero (`harbour.jpg`, 2400×1350) and two lazy images, `field.jpg` and `diagram.png`, which gets a PNG fallback. The images are generated noise, so there is nothing to license. Source Serif 4 (SIL Open Font License, licence file next to the fonts) is the body font, preloaded on the home and post pages, with a computed Times New Roman fallback: `size-adjust: 111.78%`, `ascent-override: 92.69%`, `descent-override: 29.97%`.
+
+*Tests:*
+- `AssetsGeneratorTests`, `ImageHeaderTests`, `FontMetricsTests`: headers, EXIF rotation, PNG transparency, WebP and GIF, WOFF2 metrics, and generator errors (SVG, TTF, broken files, name clashes, all reported at once).
+- `ImageMarkupTests`: hero, lazy and decorative markup, width selection, fallback formats, and a pinned variant name.
+- `FontTests`: the stylesheet, percentages, preloads, variable fonts, and build failures for unknown families and missing weights.
+- `ImageBuildTests`: encoding, cache reuse, links, budgets, the image sitemap, the plain sitemap without images, the missing-encoder error, an image over budget, and an encoder failure that leaves no partial file.
+- `ImageServerTests`: the development server encoding on request, with ETag and 304; the production server.
+- `AVIFEffortTests`: effort 0 in debug builds, an explicit setting winning, and the effort changing the variant name.
+- `AssetsExtensionTests`: a site that renders `Image` without the extension fails to build with the fix in the message; the properties share one extension.
+- `SwiftAstroImagesTests` (in `../swift-astro-images`), which use libvips:
+  - every format at the requested width, with AVIF and WebP smaller than JPEG;
+  - plugin dimensions equal to libvips' for every sample image;
+  - a corrupt source;
+  - the sample site built with libvips, every variant decoded and its width checked;
+  - identical HTML from libvips and the placeholder encoder.
+- `PackageLayoutTests`: no libvips target or product in this package, and no dependency of the core on `SwiftAstroAssets`.
+
+### Phase 2 gate
+
+The gate (DESIGN.md, Decisions, "Phase 2 gate") has three parts. Results from 2026-10-21:
+
+1. **Images.** The sample's home page renders the hero (`fetchpriority="high"`, eager, `sizes="100vw"`) and two lazy images (`loading="lazy"`, `sizes="auto, …"`). Each is a `<picture>` with AVIF and WebP `srcset`s and a JPEG `srcset` (PNG for `diagram.png`), plus `width` and `height`. A build writes the 36 variants. `SwiftAstroImagesTests` decodes each one with libvips and checks its width. The sitemap lists the three images.
+2. **A local font.** Source Serif 4 is preloaded on the home and post pages, through `/_astro/fonts.<hash>.css`, with a computed Times New Roman fallback (`size-adjust: 111.78%`, `ascent-override: 92.69%`, `descent-override: 29.97%`, `line-gap-override: 0.00%`).
+3. **The same HTML on macOS and Linux.** The sample was built on macOS (Homebrew libvips 8.18.7) and in the `swift:6.4` image (Ubuntu 26.04, libvips 8.18.0). All 17 output files other than the image variants and the build index are byte-identical: the 8 HTML pages, both stylesheets, the font files, `sitemap.xml`, `robots.txt`, `_headers` and `_redirects`. The 36 variants have the same names on both. The WebP, JPEG and PNG files are byte-identical too; the 12 AVIF files differ, because the two systems have different AV1 encoder builds. That is why parity is checked on HTML.
+
+**Tests.**
+
+| Platform | `swift-astro` | `swift-astro-images` |
+| --- | --- | --- |
+| macOS (Xcode Swift 6.4) | 219 tests pass: 160 + 35 + 24 | 6 pass |
+| Linux, `swift:6.4` image | the same 219 pass, with no libvips installed | 6 pass |
+
+The counts include the landing-page fixes merged from `main` (192 tests before phase 2). GitHub CI runs the core without libvips, the images package with it, and the server package building the sample with real encoding.
+
+**The 5,000-post benchmark with one image per post** ([`../benchmarks/RESULTS-phase2.md`](../benchmarks/RESULTS-phase2.md)). The site has 45,000 variants: 1200 px sources at 640, 960 and 1200 px, in AVIF, WebP and JPEG. All runs were on AC power on an M5 MacBook Air.
+
+| | Cold | Warm |
+| --- | --- | --- |
+| Compile | 27.0 s, 677 MB peak | no-op 2.3 s |
+| Site build | 24.4 min to encode every variant, at about 0.25 CPU-seconds per variant; AVIF at effort 4 is most of it, and effort 0 takes 3.6 min for 20% larger AVIF files | 1.7 s |
+
+A build into an empty `dist/` with the image cache restored takes 9.6 s.
+
+**Compile cost for sites without images.** `Image` and `Font` live in `SwiftAstroAssets`, which such sites don't import, so they don't compile it; libvips is in another package entirely. Measured against `main` (details and caveats in the results file):
+
+- **No-op builds:** unchanged (1.85 s against 1.83 s).
+- **Core module:** a release rebuild takes 7.4 CPU-seconds against 7.0 on `main`. Before the move it was 2.3 s more.
+- **Cold compile of the benchmark site:** 61.4 CPU-seconds against 59.3 on AC. The wall time was 18.4 s against 17.7 s, measured on battery, the only run where the machine did not freeze.
+
+The Mac froze system-wide for minutes at a time during the final runs, so a clean wall-time figure on AC power still needs to be taken on a healthy machine.
+
 ## Decisions from phase 1 (2026-10-16)
 
 DESIGN.md records eight decisions on the questions this package raised. Here is what was built for each, and the test that holds it.
@@ -527,3 +670,31 @@ Result: every sample page passes with no errors. The only warning is "Google rec
 20. **The 320 px reflow check is partial.** DESIGN asks for each page to be checked at 320 px wide, with horizontal scrolling as a WCAG 1.4.10 warning. That needs a layout engine: text wrapping, images, tables and hand-written CSS all decide the width, and the build has no browser. The build warns only on fixed widths that the primitives declare (deviation 19 and Layout primitives). The full check belongs in the Playwright job DESIGN plans, which CI does not have yet. The landing page's port was checked by hand in a browser at 320 px.
 21. **What the inline-style check covers.** It reads the finished HTML, so it catches `style` attributes and `<style>` elements however they got there. Both are always errors today, because `SecurityPolicy` has no way to allow inline styles. If a style hash or `'unsafe-hashes'` option is added, the check should accept what the policy allows. Inline `<script>` elements are not checked yet, though `script-src 'none'` blocks them too, and the JSON-LD block is the only one the framework writes.
 22. **Follow-ups, out of scope here.** Typed class names (checked against the site's stylesheets) and a contrast check (DESIGN, Accessibility, Severity policy) were left out of this change. So were spacing tokens, merging layout rules into one site stylesheet, the Playwright reflow job and the inline-script check.
+23. **Phase 2 scope.** Built: the gate items, which are the libvips binding, `Image` with symbols from `Assets/`, the encoded-variant cache, local `FontFamily` with metric fallbacks and preloads, and image sitemap entries. Not built yet, in the order the draft scope gives:
+    - font providers with the `.download` mode, the `FontProvider` protocol and its capabilities, `swift package astro fetch` and the lockfile;
+    - icons and the sprite, with the Swift SVG pass (the "SVG handling" row);
+    - asset catalogs;
+    - the component gallery;
+    - social cards;
+    - `Video`.
+
+    `FontFamily.Provider` has only `.local`, and `FontFamily` has no `weights:`, `styles:` or `subsets:` parameters, since local files carry their own.
+24. **Font files are symbols, not path strings.** DESIGN writes `.file("Fonts/Brand-Regular.woff2", weight: 400)`. Here the plugin generates `FontFile.fontsBrandRegular` from `Assets/Fonts/Brand-Regular.woff2`, so a missing file is a compile error, like `PublicAsset` and `ImageAsset`. `weight:` and `style:` are optional and default to what the file's `OS/2` and `head` tables say. Symbol names come from the path without its extension.
+25. **`FontUse` is a typealias of `FontFamily`.** That lets `[FontUse]` hold `.brand` and `.brand.preload(weights: [400])` with the same symbols.
+26. **The CSS variable comes from the family name** (`"Source Serif 4"` → `--font-source-serif-4`), not from the Swift symbol name, which the runtime cannot see. `FontFamily.cssVariable` and `cssValue` give it to Swift code.
+27. **One font stylesheet per site, linked from every page.** A page's `fonts` (through `UsesFonts`) decides its preloads and is checked against `site.fonts`. DESIGN's "Page writes the `@font-face` rules" would mean a stylesheet per combination of families. `@font-face` costs nothing until the font is used.
+28. **Fallback metrics.** The built-in metric fonts are Arial (for `.sansSerif` and `.systemUI`), Times New Roman (`.serif`) and Courier New (`.monospace`), as in Astro and Next.js. Their metrics were measured once from the macOS copies and stored as constants. The average width uses its own weighting (English letter frequencies plus the space), applied to both fonts, rather than capsize's table. `local("Arial")` is not present on most Linux and Android systems, the same limitation Astro has.
+29. **`Image(…, priority: true)`** is the spelling for the hero. Lazy images get `sizes="auto, 100vw"`, not a bare `auto`, so browsers without `auto` read `100vw` explicitly. GIF sources become a still PNG fallback plus AVIF and WebP. Animation is not kept. AVIF, HEIC and SVG sources are rejected in `Assets/`: SVG waits for the SVG pass and goes in `Public/` until then.
+30. **Assets are a module of their own, `SwiftAstroAssets`, set up through properties.** DESIGN.md has `Image` and `Font` among the core built-ins and configures fonts with `Site(fonts:)`. Here they live in the `SwiftAstroAssets` target, which the core reaches through a small `SiteExtension` point: records a page makes while rendering, head preloads per page type, a build step that writes files and returns budget contributors, sitemap images, and server responses. Sites without assets don't import the module, so they don't compile it.
+    - **Settings are properties on `Site`, not initializer parameters:** `site.fonts`, `site.images`, `site.imageEncoder` and `site.imageCacheDirectory`. Another module cannot add parameters to `Site`'s initializer.
+    - **Pages that preload fonts conform to `UsesFonts`:** `struct PostPage: PrerenderedPage, UsesFonts { static let fonts … }`. Another module cannot add a requirement to `PageContent`.
+    - **The libvips encoder is a third package, `swift-astro-images`.** With its system library declared in this package, SwiftPM evaluated libvips' pkg-config on every build of every site, costing about 2 s per build. `SwiftAstroImages` re-exports `SwiftAstroAssets`.
+    - **`PlaceholderImageEncoder` is in `SwiftAstroAssets`,** so `SwiftAstroTesting` stays free of asset code. The sample's pages (`SampleSiteKit`) set no encoder: the sample's executable sets `.libvips`, and the sample tests set the placeholder.
+31. **The image cache is `.swift-astro-build/images/` in the working directory.** The output directory's marker *file* is also named `.swift-astro-build`, inside `dist/`. Same name, different places. The cache stays outside `dist/`, so it survives a clean output and CI can cache it on its own.
+32. **Image budgets** count each critical-path image as its largest variant in the best format, a worst case for a wide screen, since the build cannot know the viewport. Lazy images are reported but not budgeted. Preloaded fonts count as requests, not bytes: `Budget` has no font field.
+33. **Not done for images:** `PageMeta` cannot take an `ImageAsset` for `og:image` yet, so the posts' "Google recommends image" warning remains. Variants are not checked against the CSP `img-src` (they are same-origin). Responsive art direction (different crops per breakpoint) is not supported.
+34. **How the plugin handles thousands of assets.** Three problems surfaced in the 5,000-image benchmark, each fixed:
+    - **Too many inputs.** Listing every asset as an input of the codegen command made the build fail with "unable to spawn process '/usr/bin/sandbox-exec' (Argument list too long)". The plugin now writes `assets-inputs.txt`, one line of path, size and modification time per file, into its work directory. It rewrites the file only when a line changes, and the command depends on that file alone. `Public/` still lists its files individually, and would hit the same limit at a few thousand files.
+    - **Re-reading on every edit.** `Assets/` now has a build command of its own. When one command did everything, it depended on every Swift file (for the import check), so editing any Swift file re-read and re-hashed all the images.
+    - **A large generated file.** Image symbols are computed properties that index into one raw string, the `ImageAssetTable`, which is parsed at first use, rather than one `ImageAsset(...)` initializer call per image. With 5,000 images the old form cost about 20 s and 2.2 GB of compiling on every edit; the table form compiles in under a second.
+35. **AVIF effort depends on the build:** 0 in debug builds and on the development stage, 4 in release builds for staging and production, overridable per site or with `SWIFT_ASTRO_AVIF_EFFORT` (see Images and fonts). A debug build's HTML names different AVIF variants than a release build's, so macOS-against-Linux parity is checked between builds of the same configuration.
