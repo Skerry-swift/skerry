@@ -12,6 +12,10 @@ let package = Package(
         // it, so they don't compile it; encoding with libvips is in ../swift-astro-images.
         .library(name: "SwiftAstroAssets", targets: ["SwiftAstroAssets"]),
         .plugin(name: "SwiftAstroPlugin", targets: ["SwiftAstroPlugin"]),
+        // `swift package astro dev|build|preview|new`, and the tool behind it, which also
+        // runs on its own: `swift run --package-path <this folder> swift-astro new my-site`.
+        .plugin(name: "AstroCommand", targets: ["AstroCommand"]),
+        .executable(name: "swift-astro", targets: ["SwiftAstroCLI"]),
         // The sample site's pages, for the SampleSite executable in ../swift-astro-server
         // and the libvips tests in ../swift-astro-images.
         .library(name: "SampleSiteKit", targets: ["SampleSiteKit", "SampleShared"]),
@@ -36,6 +40,7 @@ let package = Package(
             name: "SwiftAstro",
             dependencies: [
                 "SwiftAstroShared",
+                "SwiftAstroHTTP",
                 "CZlib",
                 .product(name: "Elementary", package: "elementary"),
             ]
@@ -49,6 +54,22 @@ let package = Package(
             dependencies: ["SwiftAstro", .product(name: "Elementary", package: "elementary")]
         ),
 
+        // A dependency-free HTTP/1.1 server on POSIX sockets for localhost only: `dev` for
+        // static-only sites, and `preview`, which serves dist/ with its _headers and
+        // _redirects applied the way Cloudflare Pages and Netlify do.
+        .target(name: "SwiftAstroHTTP"),
+
+        // Project templates and the `swift-astro` tool (`new`, `preview`). The tool needs
+        // no SwiftAstro or Elementary, so the command plugin builds quickly.
+        .target(name: "SwiftAstroScaffold", resources: [.copy("Templates")]),
+        .executableTarget(name: "SwiftAstroCLI", dependencies: ["SwiftAstroHTTP", "SwiftAstroScaffold"]),
+        .plugin(
+            name: "AstroCommand",
+            capability: .command(
+                intent: .custom(verb: "astro", description: "Develop, build, preview or create a swift-astro site: astro dev | build | preview | new <name>")
+            ),
+            dependencies: ["SwiftAstroCLI"]
+        ),
 
         // Build plugin: route tables, Public/ asset symbols, site typealiases, import check.
         .target(name: "SwiftAstroCodegenCore", dependencies: ["SwiftAstroShared"]),
@@ -71,7 +92,12 @@ let package = Package(
             plugins: ["SwiftAstroPlugin"]
         ),
 
-        .testTarget(name: "SwiftAstroTests", dependencies: ["SwiftAstro", "SwiftAstroTesting", "SwiftAstroAssets"]),
+        .testTarget(name: "SwiftAstroTests", dependencies: ["SwiftAstro", "SwiftAstroTesting", "SwiftAstroAssets", "SwiftAstroHTTP"]),
+        .testTarget(
+            name: "SwiftAstroToolingTests",
+            // The tool is built first so the template tests can run it as a user would.
+            dependencies: ["SwiftAstroHTTP", "SwiftAstroScaffold", "SwiftAstroCLI"]
+        ),
         .testTarget(
             name: "SwiftAstroCodegenTests",
             // SwiftAstro and the codegen tool are built first so the compile-check and
