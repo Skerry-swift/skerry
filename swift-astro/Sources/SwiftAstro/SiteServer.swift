@@ -1,4 +1,5 @@
 import Foundation
+internal import SwiftAstroHTTP
 
 /// A response from ``SiteServer``, independent of the HTTP library serving it.
 public struct ServedResponse: Sendable {
@@ -53,8 +54,12 @@ public struct SiteServer<Route: Routable>: Sendable {
         return try? Data(contentsOf: prebuilt.directory.appending(path: relative))
     }
 
-    public func respond(method: String, path: String, query: String? = nil, headers: [String: String] = [:]) async -> ServedResponse {
-        var response = await route(method: method, path: path, query: query, headers: headers)
+    /// The largest request body an HTTP server should pass to ``respond(method:path:query:headers:body:)``;
+    /// larger ones get 413 from the server.
+    public static var maxBodySize: Int { LocalHTTPServer.maxBodySize }
+
+    public func respond(method: String, path: String, query: String? = nil, headers: [String: String] = [:], body: Data = Data()) async -> ServedResponse {
+        var response = await route(method: method, path: path, query: query, headers: headers, body: body)
         // Outside production every response says noindex, and robots.txt allows crawling so
         // crawlers can see it.
         if site.stage != .production, response.header("X-Robots-Tag") == nil {
@@ -72,8 +77,8 @@ public struct SiteServer<Route: Routable>: Sendable {
         return result
     }
 
-    private func route(method: String, path: String, query: String?, headers: [String: String]) async -> ServedResponse {
-        let request = RequestInfo(method: method, headers: headers)
+    private func route(method: String, path: String, query: String?, headers: [String: String], body: Data) async -> ServedResponse {
+        let request = RequestInfo(method: method, headers: headers, body: body)
         let isHead = method == "HEAD"
 
         if path == SecurityPolicy.reportPath {

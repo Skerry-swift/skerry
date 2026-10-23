@@ -80,6 +80,26 @@ struct HashTests {
         #expect(SHA256.hex(long) == "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1")
         #expect(SHA256.base64(Array("abc".utf8)) == "ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0=")
     }
+
+    /// RFC 4231 test cases 1, 2 and 6 (a key longer than the block), and a key of exactly one block.
+    @Test func hmacSHA256MatchesKnownVectors() {
+        func hex(_ bytes: [UInt8]) -> String { bytes.map { String(format: "%02x", $0) }.joined() }
+        #expect(hex(HMAC.sha256(key: [UInt8](repeating: 0x0b, count: 20), message: Array("Hi There".utf8)))
+            == "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7")
+        #expect(hex(HMAC.sha256(key: Array("Jefe".utf8), message: Array("what do ya want for nothing?".utf8)))
+            == "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843")
+        #expect(hex(HMAC.sha256(key: [UInt8](repeating: 0xaa, count: 131), message: Array("Test Using Larger Than Block-Size Key - Hash Key First".utf8)))
+            == "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54")
+        #expect(hex(HMAC.sha256(key: [UInt8](repeating: UInt8(ascii: "k"), count: 64), message: [UInt8]()))
+            == "83026a325aaee70e36cfe607536aa1054104ad1077c36134810d4ccded1ccd3b")
+    }
+
+    @Test func macComparisonNeedsEqualLengthAndBytes() {
+        #expect(HMAC.equal([1, 2, 3], [1, 2, 3]))
+        #expect(!HMAC.equal([1, 2, 3], [1, 2, 4]))
+        #expect(!HMAC.equal([1, 2, 3], [1, 2]))
+        #expect(HMAC.equal([UInt8](), [UInt8]()))
+    }
 }
 
 @Suite("Robots, sitemap and headers")

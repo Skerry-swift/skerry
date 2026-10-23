@@ -87,7 +87,7 @@ public enum SiteCommand {
                     }
                     fflush(nil)
                     await local.run { request in
-                        let served = await server.respond(method: request.method, path: request.path, query: request.query, headers: request.headers)
+                        let served = await server.respond(method: request.method, path: request.path, query: request.query, headers: request.headers, body: request.body)
                         return HTTPResponse(status: served.status, headers: served.headers, body: served.body)
                     }
                 }

@@ -10,11 +10,14 @@ public func serve<Route: Routable>(_ server: SiteServer<Route>, host: String = "
     let responder = CallbackResponder<BasicRequestContext> { request, _ in
         var headers: [String: String] = [:]
         for field in request.headers { headers[field.name.canonicalName] = field.value }
+        // Throws Hummingbird's 413 error past the limit, which it sends as the response.
+        let body = try await request.body.collect(upTo: SiteServer<Route>.maxBodySize)
         let served = await server.respond(
             method: request.method.rawValue,
             path: request.uri.path,
             query: request.uri.query,
-            headers: headers
+            headers: headers,
+            body: Data(body.readableBytesView)
         )
         var fields = HTTPFields()
         for (name, value) in served.headers {

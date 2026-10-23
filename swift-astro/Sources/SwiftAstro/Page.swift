@@ -78,10 +78,14 @@ public struct RequestContext<Route: Routable>: Sendable {
 public struct RequestInfo: Sendable {
     public let method: String
     public let headers: [String: String]
+    /// The request body, empty for GET and HEAD. Servers refuse bodies over
+    /// ``SiteServer/maxBodySize`` before they get here.
+    public let body: Data
 
-    public init(method: String, headers: [String: String]) {
+    public init(method: String, headers: [String: String], body: Data = Data()) {
         self.method = method
         self.headers = Dictionary(headers.map { ($0.key.lowercased(), $0.value) }, uniquingKeysWith: { $1 })
+        self.body = body
     }
 
     public func header(_ name: String) -> String? {

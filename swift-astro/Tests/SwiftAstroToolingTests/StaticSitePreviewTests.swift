@@ -179,9 +179,41 @@ struct LocalHTTPServerTests {
         let bad = try Self.exchange(port: server.port, "nonsense\r\n\r\n")
         #expect(bad.hasPrefix("HTTP/1.1 400 Bad Request\r\n"))
 
-        // A POST body (a CSP report, say) is read and discarded.
+        // A POST body (a CSP report, say) is read whole, so closing the socket does not reset it.
         let post = try Self.exchange(port: server.port, "POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 4\r\n\r\n{}{}")
         #expect(post.hasPrefix("HTTP/1.1 200 OK\r\n"))
+    }
+
+    @Test func requestBodiesReachTheHandler() throws {
+        let server = try LocalHTTPServer(port: 0, log: false)
+        defer { server.stop() }
+        server.start { request in
+            HTTPResponse(status: 200, headers: [("X-Length", String(request.body.count))], body: request.body)
+        }
+        let form = "email=a%40example.com&name=Ann"
+        let posted = try Self.exchange(port: server.port, "POST /subscribe/ HTTP/1.1\r\nHost: x\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: \(form.utf8.count)\r\n\r\n\(form)")
+        #expect(posted.contains("X-Length: \(form.utf8.count)\r\n"))
+        #expect(posted.hasSuffix("\r\n\r\n" + form))
+
+        // Larger than the head's read buffer, so most of it arrives after the head.
+        let large = String(repeating: "x", count: 200_000)
+        let big = try Self.exchange(port: server.port, "POST / HTTP/1.1\r\nHost: x\r\nContent-Length: \(large.utf8.count)\r\n\r\n\(large)")
+        #expect(big.contains("X-Length: 200000\r\n"))
+
+        let get = try Self.exchange(port: server.port, "GET / HTTP/1.1\r\nHost: x\r\n\r\n")
+        #expect(get.contains("X-Length: 0\r\n"))
+    }
+
+    @Test func bodiesTooLargeOrWithoutALengthAreRefused() throws {
+        let server = try LocalHTTPServer(port: 0, log: false)
+        defer { server.stop() }
+        server.start { _ in HTTPResponse(status: 200) }
+        let tooLarge = try Self.exchange(port: server.port, "POST / HTTP/1.1\r\nHost: x\r\nContent-Length: \(LocalHTTPServer.maxBodySize + 1)\r\n\r\n")
+        #expect(tooLarge.hasPrefix("HTTP/1.1 413 Content Too Large\r\n"))
+        let chunked = try Self.exchange(port: server.port, "POST / HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n")
+        #expect(chunked.hasPrefix("HTTP/1.1 411 Length Required\r\n"))
+        let negative = try Self.exchange(port: server.port, "POST / HTTP/1.1\r\nHost: x\r\nContent-Length: -1\r\n\r\n")
+        #expect(negative.hasPrefix("HTTP/1.1 400 Bad Request\r\n"))
     }
 
     @Test func aTakenPortSaysWhatToDo() throws {
