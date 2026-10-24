@@ -75,6 +75,35 @@ So the cost is spread over the new types and their generic specializations. Only
 
 **The image site in the same run** (`raw.csv`, freezes excluded): warm build 3.0 s no-op compile plus a 2.3 s site build, restore 9.8 s, cold compile 41.8 s in the one clean run (88 CPU-seconds). The cold compile can't be compared with the 27 s above: the machine was slower, and `SwiftAstroAssets` is now a module of its own.
 
+## Clean timing on AC power (2026-10-24)
+
+`STEPS=timing ./scripts/macos-gate.sh`, which runs `phase2-bench.sh` with `STEPS="compile noop"`: the benchmark site without images, a cold release compile and a no-op build, three runs per side, the two sides interleaved run by run. The same M5 MacBook Air, on AC power throughout, with no freezes. The machine was not idle: the load average was 3.5–5.9 in the first run and 3.6–8.5 in the second, the same for both sides of each run. Rows are in `results-phase2/raw-2026-10-24.csv`.
+
+**Run A: before phase 2 (`f5dc38a`) against `main` (`4f69270`, with the getting-started commit).**
+
+| | `f5dc38a` | `main` |
+| --- | ---: | ---: |
+| Cold compile | 15.29 s (14.82–15.70) | 17.58 s (17.27–17.82) |
+| No-op build | 1.21 s (1.21–1.33) | 1.57 s (1.57–1.57) |
+| Peak memory, cold | 655 MB | 704 MB |
+
+**Run B: the phase 2 merge (`84f8386`) against `main`.**
+
+| | `84f8386` | `main` |
+| --- | ---: | ---: |
+| Cold compile | 16.46 s (15.84–17.92) | 18.11 s (17.67–21.40) |
+| No-op build | 1.27 s (1.20–1.43) | 1.71 s (1.65–1.82) |
+| Peak memory, cold | 697 MB | 697 MB |
+
+Medians, with the range. Run B was the noisier one (one 21.40 s outlier, load up to 8.5), so only comparisons within a run are meaningful.
+
+**What each change costs a site without images:**
+
+- **Phase 2:** run A's difference less run B's. About +0.6 s cold (2.29 s against 1.65 s, about 4%), +42 MB peak memory (655 to 697 MB, all of it at `84f8386`), and nothing measurable on a no-op build (+0.36 s against +0.44 s). That agrees with the earlier CPU-time result.
+- **Getting started (`64d38f9`):** +1.65 s cold and +0.44 s on every no-op build. The manifest change that reaches a static site is one dependency: the `SwiftAstro` target now depends on `SwiftAstroHTTP`, the localhost server behind `dev` and `preview`. The CLI, the scaffold and the command plugin are not built for a site. That dependency is the likely cause; it has not been bisected.
+
+The first attempt at run A stopped after one compile pair: `phase2-bench.sh` restored `swift-site/Sources/BlogSite/Assets/` unconditionally, and a checkout without the generated images has none. Fixed; its two rows are left out.
+
 ## What changed during the benchmark
 
 The first runs found three problems, each fixed before the final numbers:
@@ -91,6 +120,7 @@ The cold encode runs (`raw-run1.csv`) used the code before the last two fixes. T
 
 ## Raw data and caveats
 
+- `results-phase2/raw-2026-10-24.csv`: the clean AC timing, runs A and B (the `series` column).
 - `results-phase2/raw.csv`: the run after moving assets out of the core, with start and end times per row; `heartbeat-gaps.txt` lists the freezes.
 - `raw-run5.csv`: the final run before the move (compile, no-op, cold compile, warm, restore). A heartbeat loop logged no stalls during it.
 - `raw-run6-battery.csv`: after the move, on battery, no freezes.
