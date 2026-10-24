@@ -40,13 +40,30 @@ struct PackageLayoutTests {
         let core = (json["targets"] as? [[String: Any]])?.first { ($0["name"] as? String) == "SwiftAstro" }
         let coreDependencies = String(describing: core?["dependencies"] ?? "")
         #expect(core != nil && !coreDependencies.contains("SwiftAstroAssets"), "\(coreDependencies)")
+        // The localhost server is the tool's: depending on it cost every site 1.7 s cold.
+        #expect(!coreDependencies.contains("SwiftAstroHTTP"), "\(coreDependencies)")
     }
+
+    /// Modules a static-only build must not produce.
+    static let forbidden = Set(serverStack + ["SwiftAstroImages", "SwiftAstroHTTP"])
 
     /// Builds the SwiftAstro product's target and the static sample kit in their own scratch
     /// directory and checks that no server-stack module was compiled.
     @Test(.timeLimit(.minutes(10)))
     func staticOnlyTargetsBuildWithoutTheServerStack() throws {
         let scratch = Self.scratch
+        // The scratch directory outlives a run (CI restores .build from its cache), so a module
+        // an older package graph compiled would still be there. Remove the forbidden ones first:
+        // the build recreates any that the current graph needs.
+        if let enumerator = FileManager.default.enumerator(at: scratch, includingPropertiesForKeys: nil) {
+            while let url = enumerator.nextObject() as? URL {
+                if url.lastPathComponent == "checkouts" { enumerator.skipDescendants(); continue }
+                if url.pathExtension == "swiftmodule", Self.forbidden.contains(url.deletingPathExtension().lastPathComponent) {
+                    try FileManager.default.removeItem(at: url)
+                    enumerator.skipDescendants()
+                }
+            }
+        }
         let output = BuildHarness.run(try Self.swiftTool(), [
             "build", "--package-path", BuildHarness.packageRoot.path, "--scratch-path", scratch.path,
             "--target", "SampleSiteKit",
@@ -63,7 +80,8 @@ struct PackageLayoutTests {
         let compiled = Set(modules).intersection(Self.serverStack)
         #expect(compiled.isEmpty, "server modules were compiled: \(compiled.sorted())")
         // The sample kit renders Image but leaves encoding to its executable, so libvips'
-        // binding stays out of its build too.
+        // binding stays out of its build too, and the localhost server is the tool's.
         #expect(!modules.contains("SwiftAstroImages"), "SwiftAstroImages was compiled")
+        #expect(!modules.contains("SwiftAstroHTTP"), "SwiftAstroHTTP was compiled")
     }
 }
