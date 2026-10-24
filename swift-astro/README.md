@@ -639,7 +639,15 @@ A build into an empty `dist/` with the image cache restored takes 9.6 s.
 - **Core module:** a release rebuild takes 7.4 CPU-seconds against 7.0 on `main`. Before the move it was 2.3 s more.
 - **Cold compile of the benchmark site:** 61.4 CPU-seconds against 59.3 on AC. The wall time was 18.4 s against 17.7 s, measured on battery, the only run where the machine did not freeze.
 
-The Mac froze system-wide for minutes at a time during the final runs, so a clean wall-time figure on AC power still needs to be taken on a healthy machine.
+**Re-run on AC power (2026-10-24)** with [`../scripts/macos-gate.sh`](../scripts/macos-gate.sh), on a machine that did not freeze (Swift 6.4, Homebrew libvips 8.18.7). Parity held again: 17 files byte-identical, 36 variants with the same names, only the 12 AVIF files different. The compile timing (`STEPS=timing`, three interleaved runs per side, medians) was taken twice, once against `main` before phase 2 and once against the phase 2 merge, to split phase 2's cost from what came after it:
+
+| Site without images | Before phase 2 (`f5dc38a`) | Phase 2 merge (`84f8386`) | `main` after getting started |
+| --- | ---: | ---: | ---: |
+| No-op build | 1.21 s | 1.27 s | 1.57 s / 1.71 s |
+| Cold compile | 15.29 s | 16.46 s | 17.58 s / 18.11 s |
+| Peak memory, cold compile | 655 MB | 697 MB | 704 MB / 697 MB |
+
+The last column has one figure per run. Phase 2 on its own costs a site without images about 0.6 s on a cold compile (4%) and 42 MB, and nothing measurable on a no-op build, as above. Getting started (`64d38f9`) costs another 1.65 s cold and 0.44 s on every no-op build (35% over the phase 2 merge). The likely cause, not yet bisected: the `SwiftAstro` core now depends on `SwiftAstroHTTP` for `dev` and `preview`, so every static site compiles the localhost server, production builds included. Details in the results file.
 
 ## Decisions from phase 1 (2026-10-16)
 
