@@ -50,9 +50,27 @@ struct PreviewTests {
         #expect(missing.status == 404 && serverMissing.status == 404)
     }
 
-    @Test func previewWithoutABuildExplainsAndFails() async {
+    /// The site executable has no localhost server: `dev` and `preview` name the tool's
+    /// commands, and `serve` without a server names the server package.
+    @Test func siteCommandLeavesServingToTheTool() async {
         let site = makeTestSite()
-        #expect(await SiteCommand.run(site, arguments: ["preview", "--dist", "/nonexistent-swift-astro-dist"]) == 1)
+        #expect(await SiteCommand.run(site, arguments: ["dev"]) == 64)
+        #expect(await SiteCommand.run(site, arguments: ["preview", "--dist", "/nonexistent-swift-astro-dist"]) == 64)
+        #expect(await SiteCommand.run(site, arguments: ["serve"]) == 64)
         #expect(await SiteCommand.run(site, arguments: ["deploy"]) == 64)
+    }
+
+    /// A site with a server (swift-astro-server's `ServerCommand`) keeps `dev`, rendering on
+    /// request in the development stage on port 4321.
+    @Test func devWithAServerRendersOnRequest() async {
+        actor Calls { var served: [(String, Int, Stage)] = []; func add(_ call: (String, Int, Stage)) { served.append(call) } }
+        let calls = Calls()
+        let code = await SiteCommand.run(makeTestSite(), arguments: ["dev"]) { server, host, port in
+            await calls.add((host, port, server.site.stage))
+        }
+        #expect(code == 0)
+        let served = await calls.served
+        #expect(served.count == 1 && served.first?.0 == "127.0.0.1" && served.first?.1 == 4321)
+        if ProcessInfo.processInfo.environment["SWIFT_ASTRO_STAGE"] == nil { #expect(served.first?.2 == .development) }
     }
 }

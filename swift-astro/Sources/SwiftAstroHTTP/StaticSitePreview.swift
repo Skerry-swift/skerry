@@ -23,7 +23,7 @@ public struct StaticSitePreview: Sendable {
     }
 
     /// Serves `directory` until the process is stopped; returns an exit code on failure.
-    /// The site's own `preview` command and the `swift-astro` tool both run this.
+    /// The `swift-astro` tool's `preview` runs this, and so does `astro dev`, on its own output.
     public static func serve(directory: URL, host: String = "127.0.0.1", port: Int = 4321) async -> Int32 {
         do {
             let preview = try StaticSitePreview(directory: directory)
