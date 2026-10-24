@@ -67,7 +67,7 @@ for step in ${STEPS:-compile noop cold cold-e0 cold-compile warm restore}; do
            swift package --scratch-path .build-phase2-$config.noindex resolve > /dev/null 2>&1
            measure "noimages-$config" cold "$i" compile -- swift build -c release --scratch-path .build-phase2-$config.noindex)
         done
-        mv "$ASIDE" swift-site/Sources/BlogSite/Assets; trap - EXIT ;;
+        [ -d "$ASIDE" ] && mv "$ASIDE" swift-site/Sources/BlogSite/Assets; trap - EXIT ;;
       cold)
         (cd swift-site && rm -rf $SCRATCH_IMG dist-images.noindex .swift-astro-build
          export SWIFT_ASTRO_PATH=$CURRENT BLOG_IMAGES=1
@@ -84,7 +84,7 @@ for step in ${STEPS:-compile noop cold cold-e0 cold-compile warm restore}; do
            swift build -c release --scratch-path .build-phase2-$config.noindex > /dev/null 2>&1
            measure "noimages-$config" noop "$i" compile -- swift build -c release --scratch-path .build-phase2-$config.noindex)
         done
-        mv "$ASIDE" swift-site/Sources/BlogSite/Assets; trap - EXIT ;;
+        [ -d "$ASIDE" ] && mv "$ASIDE" swift-site/Sources/BlogSite/Assets; trap - EXIT ;;
       cold-compile)
         (cd swift-site && rm -rf $SCRATCH_IMG
          export SWIFT_ASTRO_PATH=$CURRENT BLOG_IMAGES=1
