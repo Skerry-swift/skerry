@@ -63,7 +63,8 @@ struct FixedFileTests {
         // Production serves the built copy.
         let server = try SiteServer(site: site, prebuilt: out)
         let ads = await server.respond(method: "GET", path: "/ads.txt")
-        #expect(ads.status == 200 && ads.body == (try PublicAsset.testAdsTxt.data()))
+        #expect(ads.status == 200)
+        #expect(try ads.body == PublicAsset.testAdsTxt.data())
 
         // A file dropped from the list is removed by the next build.
         try await StaticBuilder(site: fixedFileSite([]), outputDirectory: out).build()
