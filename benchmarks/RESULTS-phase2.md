@@ -124,7 +124,16 @@ The fix saves 0.46 s cold (3%) and nothing on a no-op build. That corrects the a
 
 Medians of three; ranges in `raw-2026-10-24.csv`. The load average was 1.6–6.0, except run F (up to 12.9) and one 25.26 s cold outlier in H's variant column.
 
-- **The no-op cost is the command plugin.** Removing it alone (G) gives the phase 2 figure; removing the executable as well (H) gives nothing more, and the resources (E) cost nothing. SwiftPM evidently does per-build work for a command plugin declared anywhere in the graph, though no build runs it. Why was not investigated. The plugin was replaced by `swift run swift-astro dev|build|preview`; the expected no-op figure is variant G's, still to be measured against `4f69270` on the Mac.
+- **The no-op cost is the command plugin.** Removing it alone (G) gives the phase 2 figure; removing the executable as well (H) gives nothing more, and the resources (E) cost nothing. SwiftPM evidently does per-build work for a command plugin declared anywhere in the graph, though no build runs it. Why was not investigated. The plugin was replaced by `swift run swift-astro dev|build|preview` (run J below).
+
+**Run J (2026-10-25): `main` (`4f69270`) against both fixes** (no `SwiftAstroHTTP` in the core, no command plugin), on AC, load average 3.5–4.7.
+
+| | `main` | Both fixes |
+| --- | ---: | ---: |
+| Cold compile | 15.15 s (15.09–15.35) | 13.92 s (13.84–15.01) |
+| No-op build | 1.41 s (1.41–1.56) | 1.24 s (1.10–1.24) |
+
+Together the fixes save 1.23 s cold (8%; 0.94 s by the mean) and 0.17 s per no-op build by the median, 0.27 s by the mean (1.46 against 1.19). The no-op saving is a little below the 0.33–0.40 s that variants G and H suggested, and the fixed no-op (1.24 s) sits between `main` and variant G's 1.09 s; with three runs a side, that difference is within the spread. Run I, the same comparison an hour earlier, is in the raw file but not used: the load average rose from 5 to 28 during it, and moved by 5–9 within a pair.
 - **Cold compiles** differ by 0.1–0.3 s in E to H, within the noise. D's 0.70 s comes with the fix always building second while the load rose, so it is not a measured cost.
 
 The first attempt at run A stopped after one compile pair: `phase2-bench.sh` restored `swift-site/Sources/BlogSite/Assets/` unconditionally, and a checkout without the generated images has none. Fixed; its two rows are left out.
@@ -145,7 +154,7 @@ The cold encode runs (`raw-run1.csv`) used the code before the last two fixes. T
 
 ## Raw data and caveats
 
-- `results-phase2/raw-2026-10-24.csv`: the clean AC timing, runs A, B and C (the `series` column).
+- `results-phase2/raw-2026-10-24.csv`: the clean AC timing, runs A to J (the `series` column; I is the discarded loaded run).
 - `results-phase2/raw.csv`: the run after moving assets out of the core, with start and end times per row; `heartbeat-gaps.txt` lists the freezes.
 - `raw-run5.csv`: the final run before the move (compile, no-op, cold compile, warm, restore). A heartbeat loop logged no stalls during it.
 - `raw-run6-battery.csv`: after the move, on battery, no freezes.
