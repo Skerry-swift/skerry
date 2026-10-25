@@ -5,14 +5,12 @@
 ## Work on it
 
 ```bash
-swift package --disable-sandbox astro dev
+swift run swift-astro dev
 ```
 
 Open http://127.0.0.1:4321/. When you save a Swift file, the stylesheet or `routes.manifest`, the command builds the site again; reload the page to see the change. The first build takes 10–30 s while SwiftPM fetches and compiles swift-astro; later ones take a few seconds.
 
-`--disable-sandbox` is needed because SwiftPM runs package commands in a macOS sandbox that blocks listening on a port and writing `dist/`. Without the plugin, build with `swift run -c release {{Target}} build` and serve `dist/` with `swift run swift-astro preview`; only `dev` needs the plugin, since it watches your files.
-
-While `astro dev` runs, SwiftPM holds the package's build lock, so `swift build` or `swift test` in another terminal waits until you stop it with Control-C.
+`swift-astro` is the tool that comes with swift-astro, so `swift run` builds it the first time. `swift build` and `swift test` work in another terminal while `dev` runs; they wait only while it rebuilds.
 
 ## Where things are
 
@@ -29,8 +27,8 @@ To add a page: add a line to `routes.manifest`, write a struct conforming to `Pr
 ## Publish it
 
 ```bash
-swift package --disable-sandbox astro build
-swift package --disable-sandbox astro preview
+swift run swift-astro build
+swift run swift-astro preview
 ```
 
 `build` compiles in release mode and writes the finished site to `dist/`: one `index.html` per page, hashed CSS and images, `sitemap.xml`, `robots.txt`, and `_headers` and `_redirects` files with the security headers, cache rules and redirects. `preview` serves `dist/` at http://127.0.0.1:4321/ and applies those two files the way Cloudflare and Netlify will, so you can check the page in a browser before you upload it.
@@ -38,7 +36,7 @@ swift package --disable-sandbox astro preview
 Set `SITE_URL` to your real address when you build for production, so canonical links and the sitemap point at it:
 
 ```bash
-SITE_URL=https://www.example.com swift package --disable-sandbox astro build
+SITE_URL=https://www.example.com swift run swift-astro build
 ```
 
 Upload `dist/` to Cloudflare Pages or Netlify, which read `_headers` and `_redirects`. Their build machines have no Swift, so build on your Mac or in GitHub Actions and upload the folder; swift-astro's `Examples/CI/github-actions.yml` is a workflow that caches the build.

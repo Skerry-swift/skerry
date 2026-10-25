@@ -12,9 +12,9 @@ let package = Package(
         // it, so they don't compile it; encoding with libvips is in ../swift-astro-images.
         .library(name: "SwiftAstroAssets", targets: ["SwiftAstroAssets"]),
         .plugin(name: "SwiftAstroPlugin", targets: ["SwiftAstroPlugin"]),
-        // `swift package astro dev|build|preview|new`, and the tool behind it, which also
-        // runs on its own: `swift run --package-path <this folder> swift-astro new my-site`.
-        .plugin(name: "AstroCommand", targets: ["AstroCommand"]),
+        // `swift run swift-astro dev|build|preview` in a project, and
+        // `swift run --package-path <this folder> swift-astro new my-site` outside one. A tool,
+        // not a command plugin: declaring one cost every site 0.33-0.40 s per no-op build.
         .executable(name: "swift-astro", targets: ["SwiftAstroCLI"]),
         // The sample site's pages, for the SampleSite executable in ../swift-astro-server
         // and the libvips tests in ../swift-astro-images.
@@ -54,22 +54,15 @@ let package = Package(
         ),
 
         // A dependency-free HTTP/1.1 server on POSIX sockets for localhost only, behind the
-        // tool's `preview` and the plugin's `dev`: it serves a built folder with its _headers
+        // tool's `preview` and `dev`: it serves a built folder with its _headers
         // and _redirects applied the way Cloudflare Pages and Netlify do. SwiftAstro does not
         // depend on it, so sites never compile it (0.46 s of a cold compile on an M5 when it did).
         .target(name: "SwiftAstroHTTP"),
 
-        // Project templates and the `swift-astro` tool (`new`, `preview`). The tool needs
-        // no SwiftAstro or Elementary, so the command plugin builds quickly.
+        // Project templates and the `swift-astro` tool (`new`, `dev`, `build`, `preview`). The
+        // tool needs no SwiftAstro or Elementary, so `swift run swift-astro` starts quickly.
         .target(name: "SwiftAstroScaffold", resources: [.copy("Templates")]),
         .executableTarget(name: "SwiftAstroCLI", dependencies: ["SwiftAstroHTTP", "SwiftAstroScaffold"]),
-        .plugin(
-            name: "AstroCommand",
-            capability: .command(
-                intent: .custom(verb: "astro", description: "Develop, build, preview or create a swift-astro site: astro dev | build | preview | new <name>")
-            ),
-            dependencies: ["SwiftAstroCLI"]
-        ),
 
         // Build plugin: route tables, Public/ asset symbols, site typealiases, import check.
         .target(name: "SwiftAstroCodegenCore", dependencies: ["SwiftAstroShared"]),
