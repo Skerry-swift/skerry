@@ -100,7 +100,17 @@ Medians, with the range. Run B was the noisier one (one 21.40 s outlier, load up
 **What each change costs a site without images:**
 
 - **Phase 2:** run A's difference less run B's. About +0.6 s cold (2.29 s against 1.65 s, about 4%), +42 MB peak memory (655 to 697 MB, all of it at `84f8386`), and nothing measurable on a no-op build (+0.36 s against +0.44 s). That agrees with the earlier CPU-time result.
-- **Getting started (`64d38f9`):** +1.65 s cold and +0.44 s on every no-op build. The manifest change that reaches a static site is one dependency: the `SwiftAstro` target now depends on `SwiftAstroHTTP`, the localhost server behind `dev` and `preview`. The CLI, the scaffold and the command plugin are not built for a site. That dependency is the cause of the cold-compile cost. Bisected in the `swift:6.4` image (4 cores, three interleaved rounds, medians): `main` 48.2 s cold; `main` with only that dependency removed 44.1 s; the phase 2 merge 44.7 s. No-op builds there were 2.1–2.2 s for all three, within the noise, so the Mac's 0.44 s no-op gap is still to be confirmed against the fix. The fix moves the server out of the core: `astro dev` builds the site and serves the output with the tool.
+- **Getting started (`64d38f9`):** +1.65 s cold and +0.44 s on every no-op build. The manifest change that reaches a static site is one dependency: the `SwiftAstro` target now depends on `SwiftAstroHTTP`, the localhost server behind `dev` and `preview`. The CLI, the scaffold and the command plugin are not built for a site. That dependency is the cause of the cold-compile cost. Bisected in the `swift:6.4` image (4 cores, three interleaved rounds, medians): `main` 48.2 s cold; `main` with only that dependency removed 44.1 s; the phase 2 merge 44.7 s. No-op builds there were 2.1–2.2 s for all three, within the noise. The fix moves the server out of the core: `astro dev` builds the site and serves the output with the tool.
+
+**Run C (2026-10-25): `main` (`4f69270`) against the fix**, on AC, load average 3.1–4.9.
+
+| | `main` | Fix |
+| --- | ---: | ---: |
+| Cold compile | 14.83 s (14.65–16.41) | 14.37 s (13.96–14.56) |
+| No-op build | 1.43 s (1.41–1.43) | 1.43 s (1.42–1.43) |
+| Peak memory, cold | 699 MB | 702 MB |
+
+The fix saves 0.46 s cold (3%) and nothing on a no-op build. That corrects the attribution above: on the Mac the dependency is about a quarter of run B's 1.65 s cold gap, and none of its 0.44 s no-op gap. `main` itself was faster in this run than in runs A and B (14.83 s cold against 17.58 and 18.11; 1.43 s no-op against 1.57 and 1.71), so the machine's state moves these numbers more than the change does, and only comparisons within a run hold. What remains of getting started's cost needs the fix against `84f8386` in one run.
 
 The first attempt at run A stopped after one compile pair: `phase2-bench.sh` restored `swift-site/Sources/BlogSite/Assets/` unconditionally, and a checkout without the generated images has none. Fixed; its two rows are left out.
 
@@ -120,7 +130,7 @@ The cold encode runs (`raw-run1.csv`) used the code before the last two fixes. T
 
 ## Raw data and caveats
 
-- `results-phase2/raw-2026-10-24.csv`: the clean AC timing, runs A and B (the `series` column).
+- `results-phase2/raw-2026-10-24.csv`: the clean AC timing, runs A, B and C (the `series` column).
 - `results-phase2/raw.csv`: the run after moving assets out of the core, with start and end times per row; `heartbeat-gaps.txt` lists the freezes.
 - `raw-run5.csv`: the final run before the move (compile, no-op, cold compile, warm, restore). A heartbeat loop logged no stalls during it.
 - `raw-run6-battery.csv`: after the move, on battery, no freezes.
