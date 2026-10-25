@@ -103,6 +103,30 @@ struct StaticSitePreviewTests {
         }
     }
 
+    @Test func servesWellKnownFilesWithTheirRuleContentType() throws {
+        let dist = FileManager.default.temporaryDirectory.appending(path: "swift-astro-preview-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dist) }
+        let files: [String: String] = [
+            ".well-known/apple-app-site-association": #"{"applinks":{}}"#,
+            ".well-known/.hidden": "no",
+            ".git/config": "no",
+            "_headers": "/.well-known/apple-app-site-association\n  Content-Type: application/json\n",
+        ]
+        for (path, text) in files {
+            let url = dist.appending(path: path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: url)
+        }
+        let preview = try StaticSitePreview(directory: dist)
+        let aasa = get(preview, "/.well-known/apple-app-site-association")
+        #expect(aasa.status == 200)
+        // The rule's value replaces the one the missing extension implies, rather than adding a second.
+        #expect(aasa.headers.filter { $0.0.lowercased() == "content-type" }.map { $0.1 } == ["application/json"])
+        for path in ["/.well-known/.hidden", "/.git/config", "/a/.well-known/apple-app-site-association"] {
+            #expect(get(preview, path).status == 404, "\(path)")
+        }
+    }
+
     @Test func conditionalHeadAndOtherMethods() throws {
         let dist = try Self.makeDist()
         defer { try? FileManager.default.removeItem(at: dist) }

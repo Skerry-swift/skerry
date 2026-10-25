@@ -49,6 +49,8 @@ public struct Site<Route: Routable>: Sendable {
     public var favicon: PublicAsset?
     /// Every file from `Public/`, served and copied to `dist/_astro/`.
     public var assets: [PublicAsset]
+    /// `Public/` files also served at a path of their own, such as `/ads.txt`; see ``FixedFile``.
+    public var fixedFiles: [FixedFile]
     /// Feature modules plugged into the site, such as `SwiftAstroAssets`; see ``SiteExtension``.
     public var extensions: [any SiteExtension] = []
     public var robots: Robots<Route>
@@ -82,6 +84,7 @@ public struct Site<Route: Routable>: Sendable {
         stylesheets: [PublicAsset] = [],
         favicon: PublicAsset? = nil,
         assets: [PublicAsset] = [],
+        fixedFiles: [FixedFile] = [],
         robots: Robots<Route> = .allowAll,
         redirects: [SiteRedirect<Route>] = [],
         security: SecurityPolicy = .strict,
@@ -106,6 +109,7 @@ public struct Site<Route: Routable>: Sendable {
         self.stylesheets = stylesheets
         self.favicon = favicon
         self.assets = Array(Set(assets + stylesheets + (favicon.map { [$0] } ?? []))).sorted { $0.source < $1.source }
+        self.fixedFiles = fixedFiles
         self.robots = robots
         self.redirects = redirects
         self.security = security
