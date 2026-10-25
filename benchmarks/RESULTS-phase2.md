@@ -110,7 +110,22 @@ Medians, with the range. Run B was the noisier one (one 21.40 s outlier, load up
 | No-op build | 1.43 s (1.41–1.43) | 1.43 s (1.42–1.43) |
 | Peak memory, cold | 699 MB | 702 MB |
 
-The fix saves 0.46 s cold (3%) and nothing on a no-op build. That corrects the attribution above: on the Mac the dependency is about a quarter of run B's 1.65 s cold gap, and none of its 0.44 s no-op gap. `main` itself was faster in this run than in runs A and B (14.83 s cold against 17.58 and 18.11; 1.43 s no-op against 1.57 and 1.71), so the machine's state moves these numbers more than the change does, and only comparisons within a run hold. What remains of getting started's cost needs the fix against `84f8386` in one run.
+The fix saves 0.46 s cold (3%) and nothing on a no-op build. That corrects the attribution above: on the Mac the dependency is about a quarter of run B's 1.65 s cold gap, and none of its 0.44 s no-op gap. `main` itself was faster in this run than in runs A and B (14.83 s cold against 17.58 and 18.11; 1.43 s no-op against 1.57 and 1.71), so the machine's state moves these numbers more than the change does, and only comparisons within a run hold. What remains of getting started's cost needs the fix against `84f8386` in one run: run D below.
+
+**Runs D to H (2026-10-25): what is left after the fix.** Each compares a variant (`base`) with the fix (`current`) in one run, on AC. The variants are measurement-only commits on `claude/noop-bisect` and `claude/noop-bisect-2`, each the fix with targets removed from `swift-astro/Package.swift`.
+
+| Run | Variant | No-op, variant | No-op, fix | Cold, variant | Cold, fix |
+| --- | --- | ---: | ---: | ---: | ---: |
+| D | the phase 2 merge (`84f8386`) | 1.15 s | 1.57 s | 14.23 s | 14.93 s |
+| E | no `Templates` resources in `SwiftAstroScaffold` (`e642297`) | 1.43 s | 1.43 s | 14.97 s | 15.20 s |
+| F | no tool targets: plugin, executable, scaffold, HTTP, tooling tests (`46ec376`) | 1.14 s | 1.51 s | 14.22 s | 14.37 s |
+| G | no `AstroCommand` plugin (`d16c461`) | 1.09 s | 1.42 s | 14.60 s | 14.72 s |
+| H | no plugin and no `swift-astro` executable (`2507618`) | 1.13 s | 1.53 s | 14.52 s | 14.83 s |
+
+Medians of three; ranges in `raw-2026-10-24.csv`. The load average was 1.6–6.0, except run F (up to 12.9) and one 25.26 s cold outlier in H's variant column.
+
+- **The no-op cost is the command plugin.** Removing it alone (G) gives the phase 2 figure; removing the executable as well (H) gives nothing more, and the resources (E) cost nothing. SwiftPM evidently does per-build work for a command plugin declared anywhere in the graph, though no build runs it. Why was not investigated.
+- **Cold compiles** differ by 0.1–0.3 s in E to H, within the noise. D's 0.70 s comes with the fix always building second while the load rose, so it is not a measured cost.
 
 The first attempt at run A stopped after one compile pair: `phase2-bench.sh` restored `swift-site/Sources/BlogSite/Assets/` unconditionally, and a checkout without the generated images has none. Fixed; its two rows are left out.
 
