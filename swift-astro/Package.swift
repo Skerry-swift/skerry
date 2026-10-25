@@ -56,7 +56,7 @@ let package = Package(
         // A dependency-free HTTP/1.1 server on POSIX sockets for localhost only, behind the
         // tool's `preview` and the plugin's `dev`: it serves a built folder with its _headers
         // and _redirects applied the way Cloudflare Pages and Netlify do. SwiftAstro does not
-        // depend on it, so sites never compile it (1.7 s of every cold compile when it did).
+        // depend on it, so sites never compile it (0.46 s of a cold compile on an M5 when it did).
         .target(name: "SwiftAstroHTTP"),
 
         // Project templates and the `swift-astro` tool (`new`, `preview`). The tool needs
