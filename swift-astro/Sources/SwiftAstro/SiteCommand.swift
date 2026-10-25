@@ -10,10 +10,9 @@ import Foundation
 /// `serve` and `dev` render every route per request and need an HTTP server, the
 /// `SwiftAstroServer` product of the separate swift-astro-server package: use
 /// `ServerCommand.run(site)` from there, or pass `serve:` yourself. A static-only site has no
-/// server of its own: `swift package --disable-sandbox astro dev` builds it and serves the
-/// output while you edit, and the swift-astro tool's `preview` serves `dist/` with its
-/// `_headers` and `_redirects` applied. The tool holds the localhost server, so sites never
-/// compile it.
+/// server of its own: the swift-astro tool's `dev` (`swift run swift-astro dev`) builds it and
+/// serves the output while you edit, and its `preview` serves `dist/` with its `_headers` and
+/// `_redirects` applied. The tool holds the localhost server, so sites never compile it.
 public enum SiteCommand {
     /// Starts an HTTP server for `SiteServer` on a host and port.
     public typealias Serve<Route: Routable> = @Sendable (SiteServer<Route>, String, Int) async throws -> Void
@@ -32,13 +31,13 @@ public enum SiteCommand {
             switch command {
             case "build":
                 var site = site
-                // `astro dev` runs a debug build on every save, into a folder it serves on localhost.
+                // The tool's `dev` runs a debug build on every save, into a folder it serves on localhost.
                 let dev = ProcessInfo.processInfo.environment["SWIFT_ASTRO_DEV_WATCHED"] != nil
                 // Production headers (HSTS, upgrade-insecure-requests) break plain-http localhost.
                 if dev && ProcessInfo.processInfo.environment["SWIFT_ASTRO_STAGE"] == nil { site.stage = .development }
                 #if DEBUG
                 // Debug builds render about 20 times slower (unspecialized generics,
-                // unoptimized hashing); fine for `serve` and `astro dev`, slow for a whole site.
+                // unoptimized hashing); fine for `serve` and `dev`, slow for a whole site.
                 if !dev {
                     FileHandle.standardError.write(Data("swift-astro: this is a debug build; for production output use `swift build -c release` (about 20x faster to render).\n".utf8))
                 }
@@ -68,12 +67,12 @@ public enum SiteCommand {
                 print(site.staticHeaders == .headersFile ? "Headers for every page (written to _headers):" : "Headers the server would send (CSP and referrer go in <meta> tags):")
                 for (name, value) in report.pageHeaders { print("  \(name): \(value)") }
                 return 0
-            case "preview", "dev" where serve == nil:
-                FileHandle.standardError.write(Data("swift-astro: `\(command)` is a command of the swift-astro tool, which holds the localhost server so the site does not compile it. Run `swift package --disable-sandbox astro \(command)`\(command == "preview" ? ", or `swift run swift-astro preview`" : "").\n".utf8))
+            case "dev" where serve == nil, "preview":
+                FileHandle.standardError.write(Data("swift-astro: `\(command)` is a command of the swift-astro tool, which holds the localhost server so the site does not compile it. Run `swift run swift-astro \(command)`.\n".utf8))
                 return 64
             case "serve", "dev":
                 guard let serve else {
-                    FileHandle.standardError.write(Data("swift-astro: this site was built without a server. Add the SwiftAstroServer product from the swift-astro-server package and call ServerCommand.run(site), or deploy dist/ to a static host. While you edit, run `swift package --disable-sandbox astro dev`; to look at a build, `swift package --disable-sandbox astro preview`.\n".utf8))
+                    FileHandle.standardError.write(Data("swift-astro: this site was built without a server. Add the SwiftAstroServer product from the swift-astro-server package and call ServerCommand.run(site), or deploy dist/ to a static host. While you edit, run `swift run swift-astro dev`; to look at a build, `swift run swift-astro preview`.\n".utf8))
                     return 64
                 }
                 var site = site

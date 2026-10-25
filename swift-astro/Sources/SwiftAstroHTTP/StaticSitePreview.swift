@@ -17,13 +17,13 @@ public struct StaticSitePreview: Sendable {
     public init(directory: URL) throws {
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: directory.path, isDirectory: &isDirectory), isDirectory.boolValue else {
-            throw LocalServerError(description: "\(directory.path) does not exist. Build the site first: `swift package --disable-sandbox astro build`, or `swift run -c release <YourSite> build`.")
+            throw LocalServerError(description: "\(directory.path) does not exist. Build the site first: `swift run swift-astro build`, or `swift run -c release <YourSite> build`.")
         }
         self.directory = directory.standardizedFileURL
     }
 
     /// Serves `directory` until the process is stopped; returns an exit code on failure.
-    /// The `swift-astro` tool's `preview` runs this, and so does `astro dev`, on its own output.
+    /// The `swift-astro` tool's `preview` runs this; its `dev` serves its own output the same way.
     public static func serve(directory: URL, host: String = "127.0.0.1", port: Int = 4321) async -> Int32 {
         do {
             let preview = try StaticSitePreview(directory: directory)

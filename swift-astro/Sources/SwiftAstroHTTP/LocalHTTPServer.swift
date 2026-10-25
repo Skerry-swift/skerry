@@ -109,7 +109,7 @@ public final class LocalHTTPServer: Sendable {
                 throw LocalServerError(description: "port \(port) on \(host) is already in use; pass --port with another number, such as \(port + 1)")
             }
             if errno == EPERM || errno == EACCES {
-                throw LocalServerError(description: "not allowed to listen on \(host):\(port) (\(error)). Through `swift package astro`, add --disable-sandbox: `swift package --disable-sandbox astro …`")
+                throw LocalServerError(description: "not allowed to listen on \(host):\(port) (\(error)); ports below 1024 need root, so pass --port with a higher number")
             }
             throw LocalServerError(description: "cannot listen on \(host):\(port): \(error)")
         }

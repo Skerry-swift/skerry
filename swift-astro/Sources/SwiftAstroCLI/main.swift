@@ -2,16 +2,17 @@ import Foundation
 import SwiftAstroHTTP
 import SwiftAstroScaffold
 
-// The `swift-astro` tool: creates projects and previews built sites. It needs no project of
+// The `swift-astro` tool: creates projects, and builds, serves and previews them. Inside a
+// project it runs with `swift run swift-astro dev|build|preview`; `new` needs no project of
 // its own, so it runs from a swift-astro checkout:
 //
 //     swift run --package-path <checkout>/swift-astro swift-astro new my-site --template blog
 //     swift run --package-path <checkout>/swift-astro swift-astro preview --dist my-site/dist
-//
-// Inside a project, the `astro` command plugin runs it for `swift package astro new|preview`.
 
 let usage = """
     usage: swift-astro new <name> [--template \(ProjectTemplate.allCases.map(\.rawValue).joined(separator: "|"))] [--swift-astro <path>]
+           swift-astro dev [--port 4321] [--host 127.0.0.1] [--product <name>]
+           swift-astro build [--out dist] [--product <name>]
            swift-astro preview [--dist dist] [--port 4321] [--host 127.0.0.1]
            swift-astro templates
 
@@ -56,12 +57,26 @@ case "new":
 
             Next:
               cd \(name)
-              swift package --disable-sandbox astro dev       # serve at http://127.0.0.1:4321/ while you edit
-              swift package --disable-sandbox astro build     # write the finished site to dist/
-              swift package --disable-sandbox astro preview   # serve dist/ the way Cloudflare or Netlify will
+              swift run swift-astro dev       # serve at http://127.0.0.1:4321/ while you edit
+              swift run swift-astro build     # write the finished site to dist/
+              swift run swift-astro preview   # serve dist/ the way Cloudflare or Netlify will
 
             The first build fetches and compiles swift-astro, which takes 10–30 s.
             """)
+    } catch {
+        fail("\(error)")
+    }
+
+case "dev", "build":
+    let command = arguments.removeFirst()
+    let product = option("--product")
+    do {
+        let runner = try SiteRunner(directory: cwd, product: product)
+        if command == "dev" {
+            try await runner.dev(arguments: arguments)
+        } else {
+            try runner.release(arguments: arguments)
+        }
     } catch {
         fail("\(error)")
     }
