@@ -93,7 +93,7 @@ public struct BuildReport: Sendable {
 }
 
 /// Renders every prerendered route to `outputDirectory`, plus `404.html`, hashed assets,
-/// `sitemap.xml`, `robots.txt`, and `_headers` and `_redirects` files for static hosts.
+/// fixed files, `sitemap.xml`, `robots.txt`, and `_headers` and `_redirects` files for static hosts.
 public struct StaticBuilder<Route: Routable>: Sendable {
     public let site: Site<Route>
     public let outputDirectory: URL
@@ -157,6 +157,7 @@ public struct StaticBuilder<Route: Routable>: Sendable {
         let plannedPaths = planned.map(\.route.path)
         let builtPaths = Set(plannedPaths)
         var problems = HistoryCheck.problems(site: site, built: planned.map(\.route)) + SiteRedirectCheck.problems(site: site, built: planned.map(\.route))
+            + FixedFileCheck.problems(site: site)
         var report = BuildReport()
         var sitemap: [SitemapEntry] = []
         for pageType in site.pages {
@@ -356,6 +357,13 @@ public struct StaticBuilder<Route: Routable>: Sendable {
             try writer.write(Data(file.contents.utf8), to: file.name)
         }
         try writer.write(Data(site.robots.render(sitemapURL: site.baseURL + "/sitemap.xml", stage: site.stage).utf8), to: "robots.txt")
+        // Fixed files go last, so they are checked against every other file the build writes,
+        // including the host files written below.
+        let collisions = FixedFileCheck.collisions(site.fixedFiles, with: writer.files + ["_headers", "_redirects", "_routes.json", Self.marker])
+        if !collisions.isEmpty { throw SiteBuildError(collisions) }
+        for file in site.fixedFiles {
+            try writer.write(try file.asset.data(), to: file.relativePath)
+        }
         report.pageHeaders = site.security.pageHeaders(stage: site.stage, target: .staticHost)
         var lastModified: [String: Date] = [:]
         var cacheControl: [String: String] = [:]
@@ -500,6 +508,9 @@ public struct StaticBuilder<Route: Routable>: Sendable {
         for (name, value) in pageHeaders { out += "  \(name): \(value)\n" }
         out += "\n/_astro/*\n"
         for (name, value) in site.security.assetHeaders(stage: site.stage) { out += "  \(name): \(value)\n" }
+        for file in site.fixedFiles {
+            out += "\n\(file.path)\n  Content-Type: \(file.contentType)\n  Cache-Control: \(FixedFile.cacheControl)\n"
+        }
         // Cache-Control is set per page rather than on /*, since hosts combine the values
         // of every matching rule. Hosts add ETags themselves; Last-Modified comes from each
         // page's content date.

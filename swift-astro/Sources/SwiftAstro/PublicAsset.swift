@@ -52,6 +52,8 @@ public struct PublicAsset: Sendable, Hashable {
         case "woff2": "font/woff2"
         case "txt": "text/plain; charset=utf-8"
         case "json", "webmanifest": "application/json"
+        case "xml": "application/xml; charset=utf-8"
+        case "pdf": "application/pdf"
         default: "application/octet-stream"
         }
     }

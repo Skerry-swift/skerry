@@ -9,7 +9,7 @@ import Foundation
 /// 3. otherwise `404.html` with status 404;
 /// 4. every matching `_headers` rule on whatever was served (not on redirects).
 ///
-/// `_headers`, `_redirects` and dot files are never served. Both rule files are read again
+/// `_headers`, `_redirects` and dot files other than `/.well-known/` are never served. Both rule files are read again
 /// on each request, so a rebuild shows up without restarting.
 public struct StaticSitePreview: Sendable {
     public let directory: URL
@@ -104,8 +104,9 @@ public struct StaticSitePreview: Sendable {
     /// Maps a URL path to a file in the directory, or to the canonical URL to redirect to.
     func resolve(_ path: String) -> Resolved? {
         let segments = path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
-        // Nothing outside the folder, no dot files, no host configuration files.
-        if segments.contains(where: { $0 == ".." || $0.hasPrefix(".") }) { return nil }
+        // Nothing outside the folder, no dot files other than /.well-known/ (RFC 8615), no
+        // host configuration files.
+        if segments.enumerated().contains(where: { $0.element == ".." || ($0.element.hasPrefix(".") && !($0.offset == 0 && $0.element == ".well-known")) }) { return nil }
         if segments.count == 1, ["_headers", "_redirects", "_routes.json"].contains(segments[0]) { return nil }
         let base = segments.reduce(directory) { $0.appending(path: $1) }
         let fm = FileManager.default
@@ -144,11 +145,14 @@ public struct StaticSitePreview: Sendable {
         return HTTPResponse(status: status, headers: headers, body: data)
     }
 
-    /// Adds the `_headers` rules for the requested path, and the host's default
-    /// `Cache-Control` when no rule set one.
+    /// Adds the `_headers` rules for the requested path, replacing the file's own value of a
+    /// header a rule sets (such as `Content-Type`), and the host's default `Cache-Control`
+    /// when no rule set one.
     private func finish(_ response: HTTPResponse, path: String) -> HTTPResponse {
         var response = response
-        response.headers += headerRules.headers(for: path)
+        let rules = headerRules.headers(for: path)
+        response.headers.removeAll { header in rules.contains { $0.0.lowercased() == header.0.lowercased() } }
+        response.headers += rules
         if response.header("Cache-Control") == nil {
             response.headers.append(("Cache-Control", "public, max-age=0, must-revalidate"))
         }
