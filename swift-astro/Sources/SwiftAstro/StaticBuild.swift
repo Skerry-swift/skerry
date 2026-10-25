@@ -93,7 +93,8 @@ public struct BuildReport: Sendable {
 }
 
 /// Renders every prerendered route to `outputDirectory`, plus `404.html`, hashed assets,
-/// `sitemap.xml`, `robots.txt`, and `_headers` and `_redirects` files for static hosts.
+/// `sitemap.xml`, `robots.txt`, the site's generated files, and `_headers` and `_redirects`
+/// files for static hosts.
 public struct StaticBuilder<Route: Routable>: Sendable {
     public let site: Site<Route>
     public let outputDirectory: URL
@@ -157,6 +158,7 @@ public struct StaticBuilder<Route: Routable>: Sendable {
         let plannedPaths = planned.map(\.route.path)
         let builtPaths = Set(plannedPaths)
         var problems = HistoryCheck.problems(site: site, built: planned.map(\.route)) + SiteRedirectCheck.problems(site: site, built: planned.map(\.route))
+            + GeneratedFileCheck.problems(site: site, built: planned.map(\.route))
         var report = BuildReport()
         var sitemap: [SitemapEntry] = []
         for pageType in site.pages {
@@ -301,6 +303,27 @@ public struct StaticBuilder<Route: Routable>: Sendable {
             case .off: break
             }
         }
+
+        // Generated files, such as feeds, once every page is known: their links are checked
+        // like a page's.
+        var generated: [(file: String, data: Data)] = []
+        for file in site.generatedFiles {
+            let output: GeneratedFile<Route>.Output
+            do {
+                output = try await file.generate(site)
+            } catch {
+                problems.append("generated file \(file.path) failed: \(error)")
+                continue
+            }
+            problems += output.problems
+            for route in output.links where site.rendering(of: route) == .prerender && !builtPaths.contains(route.path) {
+                problems.append("\(file.path) links to \(route.path), which no page builds")
+            }
+            if SecretRegistry.leaks(in: String(decoding: output.data, as: UTF8.self)) > 0 {
+                problems.append("\(file.path) contains the value of a Secret from Env; secrets must stay server-side")
+            }
+            generated.append((file.file, output.data))
+        }
         if !problems.isEmpty { throw SiteBuildError(problems) }
 
         // Redirects: page redirects, route history and the site's own, one hop each.
@@ -356,6 +379,9 @@ public struct StaticBuilder<Route: Routable>: Sendable {
             try writer.write(Data(file.contents.utf8), to: file.name)
         }
         try writer.write(Data(site.robots.render(sitemapURL: site.baseURL + "/sitemap.xml", stage: site.stage).utf8), to: "robots.txt")
+        for (file, data) in generated {
+            try writer.write(data, to: file)
+        }
         report.pageHeaders = site.security.pageHeaders(stage: site.stage, target: .staticHost)
         var lastModified: [String: Date] = [:]
         var cacheControl: [String: String] = [:]

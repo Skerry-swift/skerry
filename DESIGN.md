@@ -1142,12 +1142,13 @@ The small files every site needs are generated from the route enum and `Site` co
 | Redirects | `Site(redirects:)`, keyed by `Route` | Host redirect file where the host supports one, else a meta-refresh page | 308 or 307 response | 1 |
 | Sitemap | Every prerendered route except `noindex` pages and routes `robots.txt` disallows; on-demand routes appear when their page lists them in `sitemapRoutes(in:)` | `sitemap.xml` (split past 50,000 URLs) | Same file, served | 1 |
 | `robots.txt` | `Site(robots:)`; links the sitemap | `robots.txt` | Same file, served | 1 |
-| RSS and Atom feeds | `Feed` built from a `Collection` | `feed.xml` | Same file, served | 4 |
+| RSS, Atom and JSON feeds | `GeneratedFile.feed` from `FeedItem`s; a `Collection` supplies them in phase 4 | `feed.xml` | Same file, served | 1 (collections in 4) |
+| Other generated files | `Site(generatedFiles:)`: `.text` and `.json` at fixed `.txt`, `.xml` or `.json` paths | The file | Same file, served | 1 |
 | Favicons and app icons | One SVG or the app's `.xcassets` AppIcon (Icons) | SVG favicon, ICO, apple-touch-icon, manifest icons | Same files, served | 2 |
 | `/.well-known/gpc.json` | Privacy and consent settings | `gpc.json` | Same file, served | 3 |
 | `ads.txt` and `app-ads.txt` | Authorized sellers in `Site(ads:)` | `ads.txt`, `app-ads.txt` | Same files, served | With ads |
 
-The feed lands in phase 4 because it needs content collections; everything else lands with the page core.
+Feeds take their items from a closure, like `routes(in:)`, so they land with the page core; content collections feed them in phase 4.
 
 ### Robots and sitemaps
 

@@ -55,6 +55,8 @@ public struct Site<Route: Routable>: Sendable {
     /// Hand-written redirects from paths no route owns; see ``SiteRedirect``. Renamed and
     /// removed routes belong in the route enum's `history` instead.
     public var redirects: [SiteRedirect<Route>]
+    /// Text files generated at fixed paths, such as feeds; see ``GeneratedFile``.
+    public var generatedFiles: [GeneratedFile<Route>]
     public var security: SecurityPolicy
     public var budgets: Budgets<Route>
     public var staticHeaders: StaticHeaders
@@ -84,6 +86,7 @@ public struct Site<Route: Routable>: Sendable {
         assets: [PublicAsset] = [],
         robots: Robots<Route> = .allowAll,
         redirects: [SiteRedirect<Route>] = [],
+        generatedFiles: [GeneratedFile<Route>] = [],
         security: SecurityPolicy = .strict,
         budgets: Budgets<Route> = .standard,
         staticHeaders: StaticHeaders = .headersFile,
@@ -108,6 +111,7 @@ public struct Site<Route: Routable>: Sendable {
         self.assets = Array(Set(assets + stylesheets + (favicon.map { [$0] } ?? []))).sorted { $0.source < $1.source }
         self.robots = robots
         self.redirects = redirects
+        self.generatedFiles = generatedFiles
         self.security = security
         self.budgets = budgets
         self.staticHeaders = staticHeaders
