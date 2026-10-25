@@ -124,7 +124,7 @@ The fix saves 0.46 s cold (3%) and nothing on a no-op build. That corrects the a
 
 Medians of three; ranges in `raw-2026-10-24.csv`. The load average was 1.6–6.0, except run F (up to 12.9) and one 25.26 s cold outlier in H's variant column.
 
-- **The no-op cost is the command plugin.** Removing it alone (G) gives the phase 2 figure; removing the executable as well (H) gives nothing more, and the resources (E) cost nothing. SwiftPM evidently does per-build work for a command plugin declared anywhere in the graph, though no build runs it. Why was not investigated.
+- **The no-op cost is the command plugin.** Removing it alone (G) gives the phase 2 figure; removing the executable as well (H) gives nothing more, and the resources (E) cost nothing. SwiftPM evidently does per-build work for a command plugin declared anywhere in the graph, though no build runs it. Why was not investigated. The plugin was replaced by `swift run swift-astro dev|build|preview`; the expected no-op figure is variant G's, still to be measured against `4f69270` on the Mac.
 - **Cold compiles** differ by 0.1–0.3 s in E to H, within the noise. D's 0.70 s comes with the fix always building second while the load rose, so it is not a measured cost.
 
 The first attempt at run A stopped after one compile pair: `phase2-bench.sh` restored `swift-site/Sources/BlogSite/Assets/` unconditionally, and a checkout without the generated images has none. Fixed; its two rows are left out.

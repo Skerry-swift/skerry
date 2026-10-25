@@ -78,8 +78,8 @@ struct TemplateBuildTests {
         try step("build", Self.swift, ["build", "--build-tests"], in: project)
         try step("test", Self.swift, ["test", "--skip-build"], in: project)
         if template == .landing {
-            // The README's path, through the command plugin: a release build into dist/.
-            try step("astro build", Self.swift, ["package", "--disable-sandbox", "astro", "build"], in: project)
+            // The README's path, through the tool: a release build into dist/.
+            try step("swift-astro build", Self.swift, ["run", "swift-astro", "build"], in: project)
         } else {
             try step("site build", Self.swift, ["run", "--skip-build", target, "build", "--out", "dist"], in: project)
         }
