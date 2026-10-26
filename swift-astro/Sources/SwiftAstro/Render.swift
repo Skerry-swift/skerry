@@ -119,7 +119,7 @@ public struct SiteRenderer<Route: Routable>: Sendable {
         if let route, meta.showsBreadcrumbs {
             trail = try await breadcrumbTrail(for: route, meta: meta)
         }
-        let context = RenderContext(currentPath: route?.path, language: site.language, breadcrumbs: trail, extensions: site.extensions, stage: site.stage)
+        let context = RenderContext(currentPath: route?.path, language: site.language, basePath: site.basePath, breadcrumbs: trail, extensions: site.extensions, stage: site.stage)
         let canonical: String? = switch meta.canonical {
         case .current: route.map(site.url(for:))
         case .route(let other): site.url(for: other)
@@ -229,22 +229,22 @@ struct Document<Route: Routable, L: SiteLayout, P: PageContent<Route>>: HTML {
                 for preload in preloads {
                     if preload.crossOrigin {
                         link(
-                            .rel(.preload), .href(preload.asset.href), .custom(name: "as", value: preload.kind),
+                            .rel(.preload), .href(site.href(preload.asset.href)), .custom(name: "as", value: preload.kind),
                             .custom(name: "type", value: preload.asset.contentType), .custom(name: "crossorigin", value: "anonymous")
                         )
                     } else {
-                        link(.rel(.preload), .href(preload.asset.href), .custom(name: "as", value: preload.kind), .custom(name: "type", value: preload.asset.contentType))
+                        link(.rel(.preload), .href(site.href(preload.asset.href)), .custom(name: "as", value: preload.kind), .custom(name: "type", value: preload.asset.contentType))
                     }
                 }
                 if let favicon = site.favicon {
-                    link(.rel(.icon), .href(favicon.href), .custom(name: "type", value: favicon.contentType))
+                    link(.rel(.icon), .href(site.href(favicon.href)), .custom(name: "type", value: favicon.contentType))
                 }
                 // The layout primitives' stylesheet, once the body has rendered and its rules are known.
                 HTMLRaw(RenderContext.layoutStylesheetPlaceholder)
                 // Extension stylesheets (such as fonts) go first, so site styles can use them.
                 for stylesheet in site.allStylesheets {
                     link(
-                        .rel(.stylesheet), .href(stylesheet.href),
+                        .rel(.stylesheet), .href(site.href(stylesheet.href)),
                         .custom(name: "integrity", value: stylesheet.integrity),
                         .custom(name: "crossorigin", value: "anonymous")
                     )

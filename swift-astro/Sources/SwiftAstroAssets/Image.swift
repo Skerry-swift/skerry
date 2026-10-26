@@ -255,7 +255,7 @@ public struct Image: HTML, Sendable {
             let quality = settings.quality[format] ?? 75
             let row = widths.map { ImageVariant(asset: asset, width: $0, format: format, quality: format == .png ? 0 : quality, effort: format == .avif ? effort : 0) }
             variants += row
-            srcsets[format] = row.map { "\($0.href) \($0.width)w" }.joined(separator: ", ")
+            srcsets[format] = row.map { "\(PageRendering.href($0.href)) \($0.width)w" }.joined(separator: ", ")
         }
         ImageVariant.rendered.withLock { registry in
             for variant in variants where registry[variant.href] == nil { registry[variant.href] = variant }
@@ -270,13 +270,13 @@ public struct Image: HTML, Sendable {
             }
             if priority {
                 img(
-                    .src(src.href), .custom(name: "srcset", value: srcsets[fallback]!), .custom(name: "sizes", value: sizesValue),
+                    .src(PageRendering.href(src.href)), .custom(name: "srcset", value: srcsets[fallback]!), .custom(name: "sizes", value: sizesValue),
                     .alt(alt), .custom(name: "width", value: String(asset.width)), .custom(name: "height", value: String(asset.height)),
                     .custom(name: "fetchpriority", value: "high")
                 )
             } else {
                 img(
-                    .src(src.href), .custom(name: "srcset", value: srcsets[fallback]!), .custom(name: "sizes", value: sizesValue),
+                    .src(PageRendering.href(src.href)), .custom(name: "srcset", value: srcsets[fallback]!), .custom(name: "sizes", value: sizesValue),
                     .alt(alt), .custom(name: "width", value: String(asset.width)), .custom(name: "height", value: String(asset.height)),
                     .custom(name: "loading", value: "lazy"), .custom(name: "decoding", value: "async")
                 )

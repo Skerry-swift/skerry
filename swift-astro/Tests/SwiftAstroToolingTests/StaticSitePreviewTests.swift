@@ -61,6 +61,37 @@ struct StaticSitePreviewTests {
         #expect(get(preview, "/_astro/logo.abc.svg").header("Content-Type") == "image/svg+xml")
     }
 
+    @Test func servesABasePathBuildUnderItsPath() throws {
+        let dist = FileManager.default.temporaryDirectory.appending(path: "swift-astro-preview-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dist) }
+        let files: [String: String] = [
+            "index.html": "<h1>Home</h1>",
+            "about/index.html": "<h1>About</h1>",
+            "404.html": "<h1>Not found</h1>",
+            ".swift-astro-build": #"{"basePath": "/repo", "pages": {}}"#,
+            "_headers": "/repo/*\n  X-Frame-Options: DENY\n",
+            "_redirects": "/repo/go/item /repo/about/ 308\n/repo/app/* /repo/index.html 200\n",
+        ]
+        for (path, text) in files {
+            let url = dist.appending(path: path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: url)
+        }
+        let preview = try StaticSitePreview(directory: dist)
+        #expect(preview.basePath == "/repo")
+
+        let home = get(preview, "/repo/")
+        #expect(home.status == 200 && String(decoding: home.body, as: UTF8.self) == "<h1>Home</h1>")
+        #expect(home.header("X-Frame-Options") == "DENY")
+        #expect(get(preview, "/repo").header("Location") == "/repo/")
+        #expect(get(preview, "/repo/about").header("Location") == "/repo/about/")
+        #expect(get(preview, "/repo/go/item").header("Location") == "/repo/about/")
+        #expect(String(decoding: get(preview, "/repo/app/x").body, as: UTF8.self) == "<h1>Home</h1>")
+        #expect(get(preview, "/repo/nowhere/").status == 404)
+        #expect(get(preview, "/").status == 404)
+        #expect(get(preview, "/about/").status == 404)
+    }
+
     @Test func prettyURLsRedirectToTheCanonicalForm() throws {
         let dist = try Self.makeDist()
         defer { try? FileManager.default.removeItem(at: dist) }

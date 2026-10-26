@@ -42,7 +42,7 @@ public func headerProblems<Route: Routable>(
     let server = server ?? SiteServer(site: site)
     let location = route.location
     let query = location.query.isEmpty ? nil : String(location.href.split(separator: "?", maxSplits: 1).last ?? "")
-    let path = RouteLocation(location.segments).href
+    let path = site.href(RouteLocation(location.segments).href)
     let response = await server.respond(method: "GET", path: path, query: query, headers: request)
     var problems: [String] = []
     if let status, response.status != status {

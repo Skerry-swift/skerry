@@ -76,7 +76,7 @@ extension RenderContext {
         }
         let sheet = GeneratedStylesheet(rules: rules)
         GeneratedStylesheet.register(sheet)
-        let link = "<link rel=\"stylesheet\" href=\"\(sheet.href)\" integrity=\"\(sheet.integrity)\" crossorigin=\"anonymous\">"
+        let link = "<link rel=\"stylesheet\" href=\"\(href(sheet.href))\" integrity=\"\(sheet.integrity)\" crossorigin=\"anonymous\">"
         var result = html.replacingOccurrences(of: Self.layoutStylesheetPlaceholder, with: link)
         // `env(safe-area-inset-*)` is zero unless the page extends under the device's notch.
         if rules.contains(where: { $0.css.contains("safe-area-inset") }) {

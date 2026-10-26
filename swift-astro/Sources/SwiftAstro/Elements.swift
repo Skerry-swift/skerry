@@ -37,11 +37,11 @@ public struct Link<Route: Routable, Content: HTML>: HTML {
         let context = RenderContext.current
         context?.record(route)
         if let fragment { context?.record(route, anchor: fragment) }
-        var attributes: [HTMLAttribute<HTMLTag.a>] = [.href(route.path + (fragment.map { "#" + $0.id } ?? ""))]
+        let href = (context?.href(route.path) ?? route.path) + (fragment.map { "#" + $0.id } ?? "")
+        var attributes: [HTMLAttribute<HTMLTag.a>] = [.href(href)]
         if fragment == nil, context?.currentPath == route.path {
             attributes.append(.custom(name: "aria-current", value: "page"))
         }
-        let href = route.path + (fragment.map { "#" + $0.id } ?? "")
         if let outer = RenderContext.insideLink {
             context?.contentModel("a link to \(href) is inside the link to \(outer); HTML does not allow <a> inside <a>")
         }

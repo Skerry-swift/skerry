@@ -217,7 +217,7 @@ struct FontFaces: Sendable {
                 out += """
                 @font-face {
                   font-family: "\(family.name)";
-                  src: url("\(face.file.asset.href)") format("woff2");
+                  src: url("\(face.file.asset.href.dropFirst("/_astro/".count))") format("woff2");
                   font-weight: \(weight);
                   font-style: \(face.style.rawValue);
                   font-display: swap;
