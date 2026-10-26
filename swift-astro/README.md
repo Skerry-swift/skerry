@@ -429,6 +429,31 @@ generatedFiles: [
 
 *Tests:* `GeneratedFileTests`.
 
+## Files at fixed paths
+
+`Public/` files get hashed `/_astro/` URLs. Files that other systems fetch by a path they already know, such as `/.well-known/apple-app-site-association`, `ads.txt`, a search console's verification file or a PDF other sites link to, are also listed in `Site(fixedFiles:)` with the path they are served at:
+
+```swift
+Site(..., assets: PublicAsset.all, fixedFiles: [
+    // Public/well-known/apple-app-site-association; dot folders in Public/ get no symbol.
+    .at("/.well-known/apple-app-site-association", .wellKnownAppleAppSiteAssociation, contentType: "application/json"),
+    .at("/ads.txt", .adsTxt),                 // Content-Type from the extension
+    .at("/press-kit.pdf", .pressKitPdf),
+])
+```
+
+- **The path is written out.** It is part of the site's public contract, so it is not derived from where the file sits in `Public/`. It may use only letters, digits, `-`, `.`, `_`, `~` and `/`, so it needs no percent-encoding, and no segment may start with a dot except a leading `/.well-known/` (RFC 8615).
+- **Revalidated, not immutable.** The server and `_headers` send `Cache-Control: public, max-age=0, must-revalidate`, the given `Content-Type`, and the page security headers. The server's `ETag` is the content hash. The file's hashed `/_astro/` copy is still written and served.
+- **Precedence.** The server answers a fixed file before any route or redirect.
+- **Build errors:**
+  - the same path declared twice;
+  - a path under `/_astro/`;
+  - a path that a redirect or route history entry matches, since Cloudflare Pages follows a redirect even when a file exists;
+  - a path that would replace another output file (`robots.txt`, a page's `index.html`, `_headers`), is a folder the build writes into, or sits inside a file the build writes.
+- **Hosts.** `.metaFallback` hosts such as GitHub Pages get no `_headers`, so they pick the content type themselves; GitHub Pages serves an extensionless `apple-app-site-association` as `application/octet-stream`. `/.well-known/` only takes effect at the origin's root.
+
+*Tests:* `FixedFileTests` covers the server's answer (headers, 304, HEAD), the written files and `_headers` rules, the prebuilt server, removal from the next build, and each build error; `StaticSitePreviewTests.servesWellKnownFilesWithTheirRuleContentType` covers the preview serving `/.well-known/` with the rule's `Content-Type`.
+
 ## Breadcrumbs
 
 Breadcrumbs come from the route hierarchy and the pages' own titles, never from title-casing URL slugs.

@@ -173,6 +173,12 @@ struct GeneratedFileTests {
         ])
     }
 
+    @Test func aFixedFileCannotReplaceAGeneratedFile() async {
+        var site = site([.text("/humans.txt") { _ in "generated" }])
+        site.fixedFiles = [.at("/humans.txt", PublicAsset(source: "humans.txt", contents: Data("fixed".utf8)))]
+        #expect(await buildProblems(site) == ["fixed file /humans.txt would replace /humans.txt, which the build writes"])
+    }
+
     @Test func feedProblemsFailTheBuild() async {
         let problems = await buildProblems(site([
             .feed("/empty.xml") { _ in [] },

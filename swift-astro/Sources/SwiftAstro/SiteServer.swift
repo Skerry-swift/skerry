@@ -17,7 +17,7 @@ public struct ServedResponse: Sendable {
     }
 }
 
-/// Answers requests for a site: hashed assets, generated plumbing files, prerendered and
+/// Answers requests for a site: hashed assets, fixed files, generated plumbing files, prerendered and
 /// on-demand pages, the not-found page and the report endpoint. The Hummingbird adapter (SwiftAstroServer, in the swift-astro-server package)
 /// in `serve(_:host:port:)` is a thin shell around this, so tests need no sockets.
 public struct SiteServer<Route: Routable>: Sendable {
@@ -105,6 +105,14 @@ public struct SiteServer<Route: Routable>: Sendable {
                 return ServedResponse(status: 304, headers: headers.filter { $0.0 != "Content-Type" }, body: Data())
             }
             return finish(ServedResponse(status: 200, headers: headers, body: Data(sheet.css.utf8)), head: isHead)
+        }
+        if let file = site.fixedFiles.first(where: { $0.path == path }), let data = prebuiltFile(file.relativePath) ?? (try? file.asset.data()) {
+            let etag = "\"" + file.asset.contentHash + "\""
+            let headers = [("Content-Type", file.contentType), ("Cache-Control", FixedFile.cacheControl), ("ETag", etag)] + site.security.pageHeaders(stage: site.stage, target: .server)
+            if Self.notModified(request: request, etag: etag, lastModified: nil) {
+                return ServedResponse(status: 304, headers: headers.filter { $0.0 != "Content-Type" }, body: Data())
+            }
+            return finish(ServedResponse(status: 200, headers: headers, body: data), head: isHead)
         }
         if prebuilt != nil, path == "/robots.txt" || path == "/sitemap.xml" || path.hasPrefix("/sitemap-"),
            let data = prebuiltFile(String(path.dropFirst())) {
