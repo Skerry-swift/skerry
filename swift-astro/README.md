@@ -7,7 +7,7 @@ From an empty folder to a site running in your browser. No web experience is ass
 **1. Install.** You need Swift 6.4 or later: Xcode on macOS 15 or later, or the swift.org toolchain on Linux. Check with `swift --version`. swift-astro is not published as a package yet (it lives in a folder of this repository), so clone it next to where your sites will live:
 
 ```bash
-git clone https://github.com/Proxy-alt/swift-astro.git
+git clone https://github.com/Skerry-swift/swift-astro.git
 ```
 
 **2. Create a site.** From the same folder, pick a template: `landing` (a one-page product site), `blog`, `docs` (a sidebar and topic pages) or `app` (home, support and privacy pages for an iPhone or Mac app):

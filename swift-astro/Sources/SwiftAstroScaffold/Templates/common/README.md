@@ -1,6 +1,6 @@
 # {{SiteName}}
 
-{{TemplateSummary}} Built with [swift-astro](https://github.com/Proxy-alt/swift-astro): every page is a Swift value, every link is checked by the compiler, and the site ships plain HTML and CSS with no JavaScript.
+{{TemplateSummary}} Built with [swift-astro](https://github.com/Skerry-swift/swift-astro): every page is a Swift value, every link is checked by the compiler, and the site ships plain HTML and CSS with no JavaScript.
 
 ## Work on it
 

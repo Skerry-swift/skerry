@@ -1,6 +1,6 @@
 import SwiftAstro
 
-let githubURL = "https://github.com/Proxy-alt/swift-astro"
+let githubURL = "https://github.com/Skerry-swift/swift-astro"
 
 func makeSite(url: String) -> Site<Route> {
     Site(
