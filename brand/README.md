@@ -12,10 +12,11 @@ The design canvas, with the other directions and the construction, is the "Skerr
 | `skerry-mark-dark.svg` | The full mark, for dark grounds |
 | `skerry-mark-mono.svg` | One colour; it uses `currentColor`, so set `color` on the element (inline SVG) |
 | `skerry-mark-small.svg`, `skerry-mark-small-dark.svg` | The simpler cut for 48 px and below: one step, one ripple cut, a thicker crest; square viewBox |
-| `skerry-app-icon.svg` | App icon and avatar: the small cut on a deep sea tile |
+| `skerry-app-icon.svg` | App icon: the small cut on a rounded deep sea tile |
+| `skerry-avatar.svg` | The same tile with square corners, for GitHub and other services that round avatars themselves; upload `png/skerry-avatar-512.png` |
 | `favicon.svg` | The small cut; switches to the dark colours under `prefers-color-scheme: dark` |
 | `favicon.ico` | 16, 32 and 48 px, for browsers without SVG favicons |
-| `png/` | `favicon-16.png`, `favicon-32.png`, `apple-touch-icon.png` (180 px), `skerry-app-icon-512.png` and `-1024.png`, `skerry-mark.png` and `skerry-mark-dark.png` (1000 px wide, transparent) |
+| `png/` | `favicon-16.png`, `favicon-32.png`, `apple-touch-icon.png` (180 px), `skerry-app-icon-512.png` and `-1024.png`, `skerry-avatar-512.png`, `skerry-mark.png` and `skerry-mark-dark.png` (1000 px wide, transparent) |
 
 The ripple cuts are masks, not white lines, so every mark sits on any background.
 
