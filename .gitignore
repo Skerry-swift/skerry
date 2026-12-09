@@ -7,8 +7,8 @@
 .swiftpm/
 *.noindex/
 dist/
-# Encoded image cache (swift-astro build)
-.swift-astro-build*/
+# Encoded image cache (skerry build)
+.skerry-build*/
 
 # Node / Astro
 node_modules/

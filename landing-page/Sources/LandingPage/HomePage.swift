@@ -1,4 +1,4 @@
-import SwiftAstro
+import Skerry
 
 struct Feature {
     let title: String
@@ -13,13 +13,13 @@ struct FAQ {
 
 struct Comparison {
     let row: String
-    let swiftAstro: String
+    let skerry: String
     let astro: String
 }
 
 enum Copy {
     static let headline = "Websites the Swift compiler can check."
-    static let subhead = "swift-astro is an HTML-first web framework modeled on Astro. Routes, links, metadata and markup are typed Swift, pages ship zero JavaScript by default, and the build refuses to publish a broken link."
+    static let subhead = "skerry is an HTML-first web framework modeled on Astro. Routes, links, metadata and markup are typed Swift, pages ship zero JavaScript by default, and the build refuses to publish a broken link."
 
     static let features: [Feature] = [
         Feature(
@@ -44,7 +44,7 @@ enum Copy {
         ),
         Feature(
             title: "4× faster content builds",
-            text: "On a 5,000-post site, swift-astro's site build takes 0.70 s against 2.97 s for Astro at its best setting, using about 1/30 of the memory (87 MB against 2.2–2.8 GB).",
+            text: "On a 5,000-post site, Skerry's site build takes 0.70 s against 2.97 s for Astro at its best setting, using about 1/30 of the memory (87 MB against 2.2–2.8 GB).",
             note: "Site build only, once compiled. A cold build including the Swift compile is still slower than Astro."
         ),
         Feature(
@@ -82,16 +82,16 @@ enum Copy {
     """
 
     static let comparison: [Comparison] = [
-        Comparison(row: "Language", swiftAstro: "Swift 6.4", astro: "TypeScript and JavaScript"),
-        Comparison(row: "Routes", swiftAstro: "Typed enum from routes.manifest", astro: "File-based, string paths"),
-        Comparison(row: "Broken internal links", swiftAstro: "Compile error or build error", astro: "Found by integrations or at runtime"),
-        Comparison(row: "JavaScript shipped by default", swiftAstro: "None", astro: "None"),
-        Comparison(row: "Security headers", swiftAstro: "Strict defaults written by the build", astro: "Configured per host or adapter"),
-        Comparison(row: "Structured data", swiftAstro: "Built in, validated in tests", astro: "Hand-written or via packages"),
-        Comparison(row: "Site build, 5,000 posts", swiftAstro: "0.70 s, 87 MB", astro: "2.97 s, 2.2–2.8 GB"),
-        Comparison(row: "Cold build including compile", swiftAstro: "About 22 s", astro: "About 4 s"),
-        Comparison(row: "Image and font pipeline", swiftAstro: "In progress (phase 2)", astro: "Built in"),
-        Comparison(row: "Ecosystem", swiftAstro: "New", astro: "Large and mature"),
+        Comparison(row: "Language", skerry: "Swift 6.4", astro: "TypeScript and JavaScript"),
+        Comparison(row: "Routes", skerry: "Typed enum from routes.manifest", astro: "File-based, string paths"),
+        Comparison(row: "Broken internal links", skerry: "Compile error or build error", astro: "Found by integrations or at runtime"),
+        Comparison(row: "JavaScript shipped by default", skerry: "None", astro: "None"),
+        Comparison(row: "Security headers", skerry: "Strict defaults written by the build", astro: "Configured per host or adapter"),
+        Comparison(row: "Structured data", skerry: "Built in, validated in tests", astro: "Hand-written or via packages"),
+        Comparison(row: "Site build, 5,000 posts", skerry: "0.70 s, 87 MB", astro: "2.97 s, 2.2–2.8 GB"),
+        Comparison(row: "Cold build including compile", skerry: "About 22 s", astro: "About 4 s"),
+        Comparison(row: "Image and font pipeline", skerry: "In progress (phase 2)", astro: "Built in"),
+        Comparison(row: "Ecosystem", skerry: "New", astro: "Large and mature"),
     ]
 
     static let faqs: [FAQ] = [
@@ -100,7 +100,7 @@ enum Copy {
         FAQ(question: "Can I deploy to a static host?",
             answer: "Yes. The build writes plain HTML, hashed assets, a sitemap and _headers and _redirects files that Netlify and Cloudflare Pages read. Hosts that read neither get meta tags and meta-refresh pages instead."),
         FAQ(question: "What about pages that need a server?",
-            answer: "Mark a page as an OnDemandPage and serve the site with the optional swift-astro-server package, built on Hummingbird 2. Prerendered pages are still served from the static build."),
+            answer: "Mark a page as an OnDemandPage and serve the site with the optional skerry-server package, built on Hummingbird 2. Prerendered pages are still served from the static build."),
         FAQ(question: "Is it ready for production?",
             answer: "Phase 1, the page core, is complete and tested on macOS and Linux. Images, fonts, content collections and islands are still to come, so it suits small static sites best today."),
         FAQ(question: "Why are cold builds slower than Astro?",
@@ -139,7 +139,7 @@ struct HomePage: PrerenderedPage {
                         .attributes(.class("button secondary"))
                 }
                 p(.class("install")) {
-                    code { ".package(path: \"../swift-astro\")" }
+                    code { ".package(path: \"../skerry\")" }
                 }
             }
         }
@@ -178,7 +178,7 @@ struct HomePage: PrerenderedPage {
 
         Section(.class("band")) {
             div(.class("container")) {
-                Heading("swift-astro and Astro", id: Anchors.compare)
+                Heading("skerry and Astro", id: Anchors.compare)
                 p(.class("section-lede")) { "Same idea, different language. Here is where they differ today." }
                 div(.class("table-wrap"), .custom(name: "tabindex", value: "0"), .custom(name: "role", value: "region"), .custom(name: "aria-label", value: "Comparison table")) {
                     table(.class("compare")) {
@@ -186,7 +186,7 @@ struct HomePage: PrerenderedPage {
                         thead {
                             tr {
                                 th(.scope(.col)) { "Feature" }
-                                th(.scope(.col)) { "swift-astro" }
+                                th(.scope(.col)) { "skerry" }
                                 th(.scope(.col)) { "Astro 7.4" }
                             }
                         }
@@ -194,7 +194,7 @@ struct HomePage: PrerenderedPage {
                             for item in Copy.comparison {
                                 tr {
                                     th(.scope(.row)) { item.row }
-                                    td { item.swiftAstro }
+                                    td { item.skerry }
                                     td { item.astro }
                                 }
                             }

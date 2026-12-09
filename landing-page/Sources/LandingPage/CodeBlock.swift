@@ -1,4 +1,4 @@
-import SwiftAstro
+import Skerry
 
 /// A tiny Swift highlighter: keywords, types, strings, comments. There is no
 /// build-time highlighter in the framework yet, so this runs at render time.

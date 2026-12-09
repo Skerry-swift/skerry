@@ -1,15 +1,15 @@
-import SwiftAstro
+import Skerry
 
-let githubURL = "https://github.com/Proxy-alt/swift-astro"
+let githubURL = "https://github.com/Skerry-swift/skerry"
 
 func makeSite(url: String) -> Site<Route> {
     Site(
-        name: "swift-astro",
+        name: "skerry",
         url: url,
         description: "A full-stack Swift web framework modeled on Astro: HTML-first, zero JavaScript by default, typed end to end.",
         language: "en",
         publisher: .organization(
-            name: "swift-astro",
+            name: "skerry",
             logo: url + PublicAsset.ogImagePng.href,
             sameAs: [githubURL]
         ),
@@ -33,4 +33,4 @@ func makeSite(url: String) -> Site<Route> {
 }
 
 /// The Open Graph card every page shares until per-page cards exist.
-let socialCard = SocialImage(.ogImagePng, alt: "swift-astro: HTML-first websites, typed end to end in Swift.", width: 1200, height: 630)
+let socialCard = SocialImage(.ogImagePng, alt: "skerry: HTML-first websites, typed end to end in Swift.", width: 1200, height: 630)
