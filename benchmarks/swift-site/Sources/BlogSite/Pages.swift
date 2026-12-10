@@ -1,7 +1,7 @@
 import BlogShared
-import SwiftAstro
+import Skerry
 #if BLOG_IMAGES
-import SwiftAstroAssets
+import SkerryAssets
 #endif
 
 struct BlogLayout: SiteLayout {
