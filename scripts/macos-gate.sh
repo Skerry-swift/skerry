@@ -1,5 +1,5 @@
 #!/bin/bash
-# The macOS half of the phase 2 gate (DESIGN.md, Decisions, "Phase 2 gate"; swift-astro/README.md,
+# The macOS half of the phase 2 gate (DESIGN.md, Decisions, "Phase 2 gate"; skerry/README.md,
 # "Phase 2 gate"), run on a Mac from the repository root or anywhere:
 #
 #   ./scripts/macos-gate.sh                       # tests, sample, linux, compare
@@ -7,7 +7,7 @@
 #   STEPS=timing ./scripts/macos-gate.sh          # the phase 2 compile timing, AC power only
 #
 # Steps (STEPS="tests sample linux compare" by default):
-#   tests    swift test in swift-astro and swift-astro-images, with Homebrew libvips
+#   tests    swift test in skerry and skerry-images, with Homebrew libvips
 #   sample   the sample site built with libvips into $OUT/macos, release, production stage
 #   linux    the same build in the swift:6.4 image (Docker Desktop), into $OUT/linux;
 #            skip it and set LINUX_DIST to compare against a build made elsewhere
@@ -24,7 +24,7 @@ ROOT=$PWD
 OUT=${OUT:-$ROOT/.gate-macos.noindex}
 STEPS=${STEPS:-tests sample linux compare}
 BASE_REV=${BASE_REV:-f5dc38a}   # main just before "Phase 2: Image and Font assets"
-SITE_ENV=(SWIFT_ASTRO_STAGE=production SITE_URL=https://fieldnotes.example)
+SITE_ENV=(SKERRY_STAGE=production SITE_URL=https://fieldnotes.example)
 mkdir -p "$OUT"
 LOG=$OUT/gate.log
 : > "$LOG"
@@ -47,7 +47,7 @@ power() { pmset -g batt | head -1 | grep -q "AC Power" && echo ac || echo batter
 # build_sample <dist> <image cache>: the sample site on this Mac
 build_sample() {
     rm -rf "$1" "$2"
-    (cd swift-astro-server &&
+    (cd skerry-server &&
      env "${SITE_ENV[@]}" swift run -c release SampleSite build --out "$1" --image-cache "$2") 2>&1 | tee -a "$LOG" ||
         fail "macOS sample build"
 }
@@ -55,7 +55,7 @@ build_sample() {
 for step in $STEPS; do
     case $step in
     tests)
-        for package in swift-astro swift-astro-images; do
+        for package in skerry skerry-images; do
             say "$package: swift test"
             status=0
             (cd $package && swift test > "$OUT/test-$package.log" 2>&1) || status=$?
@@ -73,8 +73,8 @@ for step in $STEPS; do
         rm -rf "$OUT/linux" "$OUT/cache-linux"
         # The build directory is a volume and the image cache is under $OUT, so the Linux
         # build does not touch the Mac's .build folders or image cache.
-        docker run --rm -v "$ROOT:/src" -v "$OUT:/out" -v swift-astro-gate-linux-build:/build \
-            -w /src/swift-astro-server -e SWIFT_ASTRO_STAGE=production -e SITE_URL=https://fieldnotes.example \
+        docker run --rm -v "$ROOT:/src" -v "$OUT:/out" -v skerry-gate-linux-build:/build \
+            -w /src/skerry-server -e SKERRY_STAGE=production -e SITE_URL=https://fieldnotes.example \
             -e DEBIAN_FRONTEND=noninteractive swift:6.4 bash -c '
                 apt-get update -qq && apt-get install -y -qq --no-install-recommends \
                     zlib1g-dev brotli libvips-dev libheif-plugin-aomenc >/dev/null &&
@@ -86,7 +86,7 @@ for step in $STEPS; do
         [ -d "$mac" ] || fail "no macOS build at $mac; run the sample step"
         [ -d "$linux" ] || fail "no Linux build at $linux; run the linux step or set LINUX_DIST"
         say "compare $mac against $linux"
-        files() { (cd "$1" && find . -type f ! -name .swift-astro-build | sed 's#^\./##' | LC_ALL=C sort); }
+        files() { (cd "$1" && find . -type f ! -name .skerry-build | sed 's#^\./##' | LC_ALL=C sort); }
         if ! diff <(files "$mac") <(files "$linux") > "$OUT/names.diff"; then
             cat "$OUT/names.diff" | tee -a "$LOG"
             fail "the builds wrote different file names (see $OUT/names.diff)"
@@ -94,10 +94,10 @@ for step in $STEPS; do
         same=0 variants=0 avif=0 bad=()
         while IFS= read -r f; do
             if cmp -s "$mac/$f" "$linux/$f"; then
-                case $f in _astro/images/*) variants=$((variants + 1)) ;; *) same=$((same + 1)) ;; esac
+                case $f in _skerry/images/*) variants=$((variants + 1)) ;; *) same=$((same + 1)) ;; esac
             else
                 case $f in
-                _astro/images/*.avif) variants=$((variants + 1)) avif=$((avif + 1)) ;;
+                _skerry/images/*.avif) variants=$((variants + 1)) avif=$((avif + 1)) ;;
                 *) bad+=("$f") ;;
                 esac
             fi
@@ -116,8 +116,8 @@ for step in $STEPS; do
             say "worktree of $BASE_REV at $BASE"
             git worktree add --detach "$BASE" "$BASE_REV" >/dev/null
         fi
-        say "benchmarks/phase2-bench.sh STEPS=\"compile noop\", BASE=$BASE/swift-astro; results in benchmarks/results-phase2/raw.csv"
-        STEPS="compile noop" BASE="$BASE/swift-astro" ./benchmarks/phase2-bench.sh 2>&1 | tee -a "$LOG" || fail "timing" ;;
+        say "benchmarks/phase2-bench.sh STEPS=\"compile noop\", BASE=$BASE/skerry; results in benchmarks/results-phase2/raw.csv"
+        STEPS="compile noop" BASE="$BASE/skerry" ./benchmarks/phase2-bench.sh 2>&1 | tee -a "$LOG" || fail "timing" ;;
     *) fail "unknown step $step (tests, sample, linux, compare, timing)" ;;
     esac
 done

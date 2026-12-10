@@ -1,5 +1,5 @@
 import Foundation
-import SwiftAstro
+import Skerry
 
 struct DocsPage: PrerenderedPage {
     enum Anchors: String, PageAnchor {
@@ -9,7 +9,7 @@ struct DocsPage: PrerenderedPage {
     var meta: PageMeta {
         PageMeta(
             title: "Introduction",
-            description: "Install swift-astro, declare your routes, write a page and build a static site.",
+            description: "Install Skerry, declare your routes, write a page and build a static site.",
             image: socialCard
         )
         .breadcrumbs()
@@ -20,7 +20,7 @@ struct DocsPage: PrerenderedPage {
             Breadcrumbs()
             Article {
                 Heading("Introduction")
-                p(.class("lede")) { "swift-astro turns Swift values into static HTML. This page walks through a one-page site from an empty folder to a deployable build." }
+                p(.class("lede")) { "skerry turns Swift values into static HTML. This page walks through a one-page site from an empty folder to a deployable build." }
                 Nav(label: "On this page") {
                     ol(.class("toc")) {
                         li { Link(to: .docs, fragment: Anchors.install) { "Add the package" } }
@@ -31,14 +31,14 @@ struct DocsPage: PrerenderedPage {
                 }
                 Section {
                     Heading("Add the package", id: Anchors.install)
-                    p { "Create an executable package and add swift-astro and its build plugin to the target. Static sites need only the SwiftAstro product." }
+                    p { "Create an executable package and add Skerry and its build plugin to the target. Static sites need only the Skerry product." }
                     CodeBlock(label: "Package.swift", source: """
                     .executableTarget(
                         name: "Site",
-                        dependencies: [.product(name: "SwiftAstro", package: "swift-astro")],
+                        dependencies: [.product(name: "Skerry", package: "skerry")],
                         exclude: ["routes.manifest"],
                         resources: [.copy("Public")],
-                        plugins: [.plugin(name: "SwiftAstroPlugin", package: "swift-astro")]
+                        plugins: [.plugin(name: "SkerryPlugin", package: "skerry")]
                     )
                     """)
                 }
@@ -100,8 +100,8 @@ struct DocsPage: PrerenderedPage {
 struct AboutPage: PrerenderedPage {
     var meta: PageMeta {
         PageMeta(
-            title: "About swift-astro",
-            description: "Why swift-astro exists, how it is built and where it is going.",
+            title: "About skerry",
+            description: "Why Skerry exists, how it is built and where it is going.",
             image: socialCard
         )
         .breadcrumbs()
@@ -112,11 +112,11 @@ struct AboutPage: PrerenderedPage {
         div(.class("container prose")) {
             Breadcrumbs()
             Article {
-                Heading("About swift-astro")
-                p(.class("lede")) { "swift-astro brings Astro's HTML-first model to Swift, so a website can share types, routes and validation with the server and the apps around it." }
+                Heading("About skerry")
+                p(.class("lede")) { "skerry brings Astro's HTML-first model to Swift, so a website can share types, routes and validation with the server and the apps around it." }
                 Section {
                     Heading("Why")
-                    p { "Most content sites need very little JavaScript, but they do need correct links, accessible markup, good metadata and safe headers. Those are exactly the things a type checker and a build step can enforce, so swift-astro makes them part of the framework instead of a checklist." }
+                    p { "Most content sites need very little JavaScript, but they do need correct links, accessible markup, good metadata and safe headers. Those are exactly the things a type checker and a build step can enforce, so Skerry makes them part of the framework instead of a checklist." }
                 }
                 Section {
                     Heading("How it is built")

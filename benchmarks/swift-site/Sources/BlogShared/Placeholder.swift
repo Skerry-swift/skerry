@@ -1,2 +1,2 @@
-// `Route` is generated from routes.manifest by SwiftAstroPlugin.
-import SwiftAstroShared
+// `Route` is generated from routes.manifest by SkerryPlugin.
+import SkerryShared

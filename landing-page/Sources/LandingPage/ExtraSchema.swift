@@ -1,5 +1,5 @@
 import Foundation
-import SwiftAstro
+import Skerry
 
 /// PageKind has no SoftwareSourceCode or FAQPage, and PageMeta takes no extra nodes yet
 /// (DESIGN.md's `extraSchema:` is not built), so these are written by hand into a second
@@ -12,7 +12,7 @@ enum ExtraSchema {
                 [
                     "@type": "SoftwareSourceCode",
                     "@id": siteURL + "/#software",
-                    "name": "swift-astro",
+                    "name": "skerry",
                     "description": "A full-stack Swift web framework modeled on Astro: HTML-first, zero JavaScript by default, typed end to end.",
                     "codeRepository": githubURL,
                     "programmingLanguage": "Swift",
