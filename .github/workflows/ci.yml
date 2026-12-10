@@ -1,6 +1,6 @@
-# Linux CI for the swift-astro packages (DESIGN.md: "add a Linux CI job before phase 2").
-# The core package lives in swift-astro/, the libvips image encoder in swift-astro-images/,
-# and the Hummingbird server, with the sample site's executable, in swift-astro-server/;
+# Linux CI for the Skerry packages (DESIGN.md: "add a Linux CI job before phase 2").
+# The core package lives in skerry/, the libvips image encoder in skerry-images/,
+# and the Hummingbird server, with the sample site's executable, in skerry-server/;
 # benchmarks/ and the spikes are not built here.
 name: CI
 
@@ -18,7 +18,7 @@ env:
 
 defaults:
   run:
-    working-directory: swift-astro
+    working-directory: skerry
 
 jobs:
   linux:
@@ -32,8 +32,8 @@ jobs:
       # the resolved dependency versions.
       - uses: actions/cache@v4
         with:
-          path: swift-astro/.build
-          key: swift-6.4-${{ runner.os }}-${{ hashFiles('swift-astro/Package.resolved') }}
+          path: skerry/.build
+          key: swift-6.4-${{ runner.os }}-${{ hashFiles('skerry/Package.resolved') }}
           restore-keys: |
             swift-6.4-${{ runner.os }}-
 
@@ -51,14 +51,14 @@ jobs:
     container: swift:6.4
     defaults:
       run:
-        working-directory: swift-astro-images
+        working-directory: skerry-images
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/cache@v4
         with:
-          path: swift-astro-images/.build
-          key: swift-6.4-images-${{ runner.os }}-${{ hashFiles('swift-astro-images/Package.resolved', 'swift-astro/Package.resolved') }}
+          path: skerry-images/.build
+          key: swift-6.4-images-${{ runner.os }}-${{ hashFiles('skerry-images/Package.resolved', 'skerry/Package.resolved') }}
           restore-keys: |
             swift-6.4-images-${{ runner.os }}-
 
@@ -70,21 +70,21 @@ jobs:
       - run: swift build --build-tests
       - run: swift test --skip-build
 
-  # The server package depends on ../swift-astro by path, so it builds that package too.
+  # The server package depends on ../skerry by path, so it builds that package too.
   linux-server:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     container: swift:6.4
     defaults:
       run:
-        working-directory: swift-astro-server
+        working-directory: skerry-server
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/cache@v4
         with:
-          path: swift-astro-server/.build
-          key: swift-6.4-server-${{ runner.os }}-${{ hashFiles('swift-astro-server/Package.resolved', 'swift-astro/Package.resolved', 'swift-astro-images/Package.resolved') }}
+          path: skerry-server/.build
+          key: swift-6.4-server-${{ runner.os }}-${{ hashFiles('skerry-server/Package.resolved', 'skerry/Package.resolved', 'skerry-images/Package.resolved') }}
           restore-keys: |
             swift-6.4-server-${{ runner.os }}-
 
@@ -95,10 +95,10 @@ jobs:
       # The sample site end to end: codegen plugin, static build, sitemap and budgets.
       - run: swift run SampleSite build --out dist
         env:
-          SWIFT_ASTRO_STAGE: production
+          SKERRY_STAGE: production
 
-  # `swift-astro new` for every template, then each project's build, tests and site build
-  # (TemplateBuildTests, skipped in the job above). Every template compiles swift-astro
+  # `skerry new` for every template, then each project's build, tests and site build
+  # (TemplateBuildTests, skipped in the job above). Every template compiles Skerry
   # again in its own folder, so this is a job of its own.
   linux-templates:
     runs-on: ubuntu-latest
@@ -109,8 +109,8 @@ jobs:
 
       - uses: actions/cache@v4
         with:
-          path: swift-astro/.build
-          key: swift-6.4-templates-${{ runner.os }}-${{ hashFiles('swift-astro/Package.resolved') }}
+          path: skerry/.build
+          key: swift-6.4-templates-${{ runner.os }}-${{ hashFiles('skerry/Package.resolved') }}
           restore-keys: |
             swift-6.4-templates-${{ runner.os }}-
 
@@ -119,4 +119,4 @@ jobs:
       - run: swift build --build-tests
       - run: swift test --skip-build --filter TemplateBuildTests
         env:
-          SWIFT_ASTRO_TEMPLATE_BUILD: "1"
+          SKERRY_TEMPLATE_BUILD: "1"

@@ -4,24 +4,24 @@
 # packages from GitHub and libvips from the Ubuntu mirrors.
 #
 #   ./scripts/linux.sh                                  # the default checks below
-#   ./scripts/linux.sh swift-astro-images swift test --filter Libvips
-#   ./scripts/linux.sh swift-astro bash                 # a shell in the package
+#   ./scripts/linux.sh skerry-images swift test --filter Libvips
+#   ./scripts/linux.sh skerry bash                 # a shell in the package
 #
 # Default checks, as GitHub CI runs them:
-#   swift-astro         swift test, in plain swift:6.4 (no libvips installed)
-#   swift-astro-images  swift test, with libvips
-#   swift-astro-server  swift build, with libvips
+#   skerry         swift test, in plain swift:6.4 (no libvips installed)
+#   skerry-images  swift test, with libvips
+#   skerry-server  swift build, with libvips
 #
 # Behind an HTTPS proxy (HTTPS_PROXY set), containers use the host network, since the proxy
 # may listen on loopback only, and trust CA_BUNDLE (default /root/.ccr/ca-bundle.crt).
 #
-# IMAGE (default swift:6.4) is the base; the libvips image, swift-astro-linux:6.4, is built
+# IMAGE (default swift:6.4) is the base; the libvips image, skerry-linux:6.4, is built
 # from it once and reused. REBUILD=1 rebuilds it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$PWD
 IMAGE=${IMAGE:-swift:6.4}
-VIPS_IMAGE=swift-astro-linux:${IMAGE#*:}
+VIPS_IMAGE=skerry-linux:${IMAGE#*:}
 CA_BUNDLE=${CA_BUNDLE:-/root/.ccr/ca-bundle.crt}
 
 if ! docker info >/dev/null 2>&1; then
@@ -51,14 +51,14 @@ docker image inspect "$IMAGE" >/dev/null 2>&1 || docker pull "$IMAGE"
 vips_image() {
     if [ -n "${REBUILD:-}" ] || ! docker image inspect "$VIPS_IMAGE" >/dev/null 2>&1; then
         echo "building $VIPS_IMAGE (libvips from apt)" >&2
-        docker rm -f swift-astro-linux-build >/dev/null 2>&1 || true
-        docker run --name swift-astro-linux-build "${NET[@]}" "$IMAGE" bash -c "$TRUST
+        docker rm -f skerry-linux-build >/dev/null 2>&1 || true
+        docker run --name skerry-linux-build "${NET[@]}" "$IMAGE" bash -c "$TRUST
             apt-get update -qq &&
             DEBIAN_FRONTEND=noninteractive apt-get install -y -qq libvips-dev >/dev/null &&
             rm -rf /var/lib/apt/lists/* &&
             echo libvips \$(pkg-config --modversion vips)"
-        docker commit swift-astro-linux-build "$VIPS_IMAGE" >/dev/null
-        docker rm swift-astro-linux-build >/dev/null
+        docker commit skerry-linux-build "$VIPS_IMAGE" >/dev/null
+        docker rm skerry-linux-build >/dev/null
     fi
     echo "$VIPS_IMAGE"
 }
@@ -78,13 +78,13 @@ if [ $# -gt 0 ]; then
     [ -d "$package" ] || { echo "no package directory $package" >&2; exit 1; }
     [ $# -gt 0 ] || set -- swift test
     image=$IMAGE
-    [ "$package" = swift-astro ] || image=$(vips_image)
+    [ "$package" = skerry ] || image=$(vips_image)
     run "$image" "$package" "$@"
     exit
 fi
 
-run "$IMAGE" swift-astro swift test
+run "$IMAGE" skerry swift test
 VIPS=$(vips_image)
-run "$VIPS" swift-astro-images swift test
-run "$VIPS" swift-astro-server swift build
+run "$VIPS" skerry-images swift test
+run "$VIPS" skerry-server swift build
 echo "all Linux checks passed" >&2
