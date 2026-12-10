@@ -6,7 +6,7 @@
     "build": "astro build"
   },
   "dependencies": {
-    "astro": "7.4.0",
+    "astro": "7.4.7",
     "@astrojs/markdown-satteri": "0.4.4"
   }
 }
