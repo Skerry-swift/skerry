@@ -1,8 +1,8 @@
 import BlogShared
 import Foundation
-import SwiftAstro
+import Skerry
 #if BLOG_IMAGES
-import SwiftAstroImages
+import SkerryImages
 #endif
 
 // swift run -c release BlogSite build [--out dist]

@@ -5,25 +5,25 @@ let package = Package(
     name: "landing-page",
     platforms: [.macOS(.v15)],
     dependencies: [
-        .package(path: "../swift-astro"),
+        .package(path: "../skerry"),
     ],
     targets: [
         .executableTarget(
             name: "LandingPage",
             dependencies: [
-                .product(name: "SwiftAstro", package: "swift-astro"),
+                .product(name: "Skerry", package: "skerry"),
             ],
             exclude: ["routes.manifest"],
             resources: [.copy("Public")],
             plugins: [
-                .plugin(name: "SwiftAstroPlugin", package: "swift-astro"),
+                .plugin(name: "SkerryPlugin", package: "skerry"),
             ]
         ),
         .testTarget(
             name: "LandingPageTests",
             dependencies: [
                 "LandingPage",
-                .product(name: "SwiftAstroTesting", package: "swift-astro"),
+                .product(name: "SkerryTesting", package: "skerry"),
             ]
         ),
     ]

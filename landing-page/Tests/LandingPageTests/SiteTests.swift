@@ -1,9 +1,9 @@
 import Testing
-import SwiftAstro
-import SwiftAstroTesting
+import Skerry
+import SkerryTesting
 @testable import LandingPage
 
-let site = makeSite(url: "https://swift-astro.dev")
+let site = makeSite(url: "https://skerry.dev")
 
 @Test func everyRouteRendersAndRoundTrips() async throws {
     let check = try await checkEveryRoute(site)
