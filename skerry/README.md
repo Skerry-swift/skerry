@@ -177,7 +177,7 @@ SKERRY_STAGE=production swift run --package-path ../skerry-server SampleSite ser
 - Snapshot tests compare against `Tests/SampleSiteTests/__Snapshots__/`. If a snapshot is missing, the test writes it and fails once. To accept changes, run `SNAPSHOT_RECORD=1 swift test`.
 - To build with a specific toolchain, run `~/Library/Developer/Toolchains/swift-6.4.1-RELEASE.xctoolchain/usr/bin/swift build`.
 
-`dist/` contains one `index.html` per prerendered route (`/posts/hello-world/` becomes `posts/hello-world/index.html`). It also has `404.html`, `500.html`, hashed assets in `_skerry/`, `sitemap.xml` and `robots.txt`. For Netlify or Cloudflare Pages it writes a `_headers` file (security headers on `/*`; `Cache-Control`, plus `Last-Modified` for dated pages, per page) and a `_redirects` file. For hosts that read no header file, `Site(staticHeaders: .metaFallback)` puts the CSP and referrer policy in `<meta>` tags instead, skips `_headers`, and the build lists every header it could not apply. Each literal old URL also gets a meta-refresh page, for hosts that read neither file. The `.skerry-build` marker holds the page index (ETag and content date per page) that the production server reads.
+`dist/` contains one `index.html` per prerendered route (`/posts/hello-world/` becomes `posts/hello-world/index.html`). It also has `404.html`, `500.html`, hashed assets in `_skerry/`, `sitemap.xml`, `robots.txt` and the site's generated files, such as `feed.xml`. For Netlify or Cloudflare Pages it writes a `_headers` file (security headers on `/*`; `Cache-Control`, plus `Last-Modified` for dated pages, per page) and a `_redirects` file. For hosts that read no header file, `Site(staticHeaders: .metaFallback)` puts the CSP and referrer policy in `<meta>` tags instead, skips `_headers`, and the build lists every header it could not apply. Each literal old URL also gets a meta-refresh page, for hosts that read neither file. The `.skerry-build` marker holds the page index (ETag and content date per page) that the production server reads.
 
 ## Developing and deploying
 
@@ -408,6 +408,26 @@ Site(..., redirects: [
 - the four build errors, through both the build and `validateRouteHistory`;
 - a collision with route history;
 - a previous-sitemap URL that a pattern covers.
+
+## Feeds and generated files
+
+`Site(generatedFiles:)` declares text files the build writes at fixed paths after the pages, and the server serves the same bytes (from `dist/` in production, generated per request in development):
+
+```swift
+generatedFiles: [
+    .feed(items: { _ in Post.all.map { FeedItem(route: .post(slug: $0.slug), title: $0.title, summary: $0.summary, published: $0.date) } }),
+    .feed("/feed.json", format: .json, items: { _ in /* … */ }),
+    .text("/humans.txt") { site in "Made by \(site.publisher.name)\n" },
+    .json("/api/posts.json") { _ in Post.all.map(\.slug) },
+]
+```
+
+- **Feeds.** `.feed` writes Atom 1.0 (the default, at `/feed.xml`), RSS 2.0 (`format: .rss`) or JSON Feed 1.1 (`format: .json`). Items are sorted newest first; each item's link and id are its route's absolute URL. `title` and `description` default to the site's. Every page gets a `<link rel="alternate">` to each feed, so readers find it. Summaries are plain text; full item content waits for content collections (deviation 42).
+- **Other files.** `.text` and `.json` (sorted keys, so output is stable) cover files such as `humans.txt` or a search index; `GeneratedFile(_:contents:)` takes raw bytes. Each closure gets the `Site`, like `routes(in:)`.
+- **Content-Type from the extension.** Paths must end in `.txt`, `.xml` or `.json`, so a static host and `SiteServer` send the same type.
+- **Checked like pages.** The build fails on a path it writes itself (`robots.txt`, `sitemap*.xml`, `_skerry/`, `_routes.json`), a duplicate path, a file where a built route needs a directory, a feed item linking to a prerendered route no page builds, an empty feed, an untitled or repeated item, and a file containing the value of a `Secret`.
+
+*Tests:* `GeneratedFileTests`.
 
 ## Files at fixed paths
 
@@ -876,3 +896,4 @@ The first-hour path in Getting started rests on four commands (DESIGN.md, Develo
     - `Render.swift` and `Elements.swift` call Elementary's deprecated `.environment(_:_:)`, so every new user's first build prints a page of deprecation warnings. The plugin hides warnings, but `swift build` shows them. The fix is the rename the warning names, which was left out because PR #2 also edits `Render.swift`.
     - Browsers request `/favicon.ico` even when a page declares an SVG icon, and get a 404. The build could write one.
     - The CI example (`Examples/CI/github-actions.yml`) assumes the site can resolve Skerry, which a path dependency can't do in a site's own repository (deviation 37).
+42. **Feeds before content collections.** DESIGN.md builds `Feed` from a `Collection` in phase 4. Collections don't exist yet, so `.feed` takes a closure returning `FeedItem`s, the same shape as `routes(in:)`, and a collection can feed it when it lands. Items carry a plain-text summary, not rendered content: rendering a page's components outside a page (relative links, layout stylesheets, images the build must encode) needs the collection's Markdown pipeline to decide what a feed body is.
