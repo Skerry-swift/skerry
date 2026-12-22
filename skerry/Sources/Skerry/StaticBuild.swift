@@ -159,6 +159,7 @@ public struct StaticBuilder<Route: Routable>: Sendable {
         let builtPaths = Set(plannedPaths)
         var problems = HistoryCheck.problems(site: site, built: planned.map(\.route)) + SiteRedirectCheck.problems(site: site, built: planned.map(\.route))
             + FixedFileCheck.problems(site: site) + GeneratedFileCheck.problems(site: site, built: planned.map(\.route))
+            + site.extensions.flatMap { $0.problems(stage: site.stage, serving: false) }
         var report = BuildReport()
         var sitemap: [SitemapEntry] = []
         for pageType in site.pages {

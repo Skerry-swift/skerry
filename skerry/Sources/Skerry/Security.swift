@@ -55,7 +55,9 @@ public struct SecurityPolicy: Sendable {
 
     /// Headers for an HTML response. `basePath` is the site's ``Site/basePath``, which the
     /// server's report endpoint sits under.
-    public func pageHeaders(stage: Stage, target: Target, basePath: String = "") -> [(String, String)] {
+    /// `scripts` are the page's own inline scripts, allowed by hash.
+    public func pageHeaders(stage: Stage, target: Target, basePath: String = "", scripts: [PageScript] = []) -> [(String, String)] {
+        let scriptHashes = scriptHashes + scripts.map(\.hash)
         var csp = [
             "default-src 'self'",
             "script-src " + (scriptHashes.isEmpty ? "'none'" : scriptHashes.map { "'\($0)'" }.joined(separator: " ")),

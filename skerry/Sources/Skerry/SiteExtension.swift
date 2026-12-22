@@ -20,6 +20,12 @@ public protocol SiteExtension: Sendable {
     func build(_ pages: [RenderedPageRecords], output: any BuildOutput, context: ExtensionBuildContext) async throws -> ExtensionBuildResult
     /// Answers a request the extension owns, or returns nil.
     func respond(to path: String, request: RequestInfo, context: ExtensionServeContext) async -> ServedResponse?
+    /// Answers a `POST` to an on-demand route, or returns nil. A root-relative `Location` gets
+    /// the site's base path. Prerendered routes never receive one.
+    func respond(toPost request: RequestInfo, context: ExtensionPostContext) async -> ServedResponse?
+    /// Configuration mistakes: errors in the static build, and, with `serving`, reasons a
+    /// production server refuses to start.
+    func problems(stage: Stage, serving: Bool) -> [String]
 }
 
 public extension SiteExtension {
@@ -31,6 +37,8 @@ public extension SiteExtension {
         ExtensionBuildResult()
     }
     func respond(to path: String, request: RequestInfo, context: ExtensionServeContext) async -> ServedResponse? { nil }
+    func respond(toPost request: RequestInfo, context: ExtensionPostContext) async -> ServedResponse? { nil }
+    func problems(stage: Stage, serving: Bool) -> [String] { [] }
 }
 
 /// What an extension adds to one page's `<head>`.
@@ -110,6 +118,23 @@ public struct ExtensionServeContext: Sendable {
     public let stage: Stage
 }
 
+/// What an extension sees when a form posts to an on-demand route.
+public struct ExtensionPostContext: Sendable {
+    /// The route posted to.
+    public let route: any Routable
+    public let stage: Stage
+    /// The site's URL, without a trailing slash.
+    public let baseURL: String
+    /// The path of the site's root; see ``Site/basePath``.
+    public let basePath: String
+    /// Renders the route's page for `request`, as a GET would; nil when it does not answer
+    /// with a page.
+    public let render: @Sendable (_ request: RequestInfo) async -> RenderedPage?
+    /// The site's error page, with status 500.
+    public let errorResponse: @Sendable () async -> ServedResponse
+    public let log: @Sendable (String) -> Void
+}
+
 /// What the page being rendered can reach: its site's extensions and stage, and a place to
 /// record what it used. Valid only inside rendering.
 public enum PageRendering {
@@ -130,6 +155,40 @@ public enum PageRendering {
     /// with the site's ``Site/basePath`` in front; the path unchanged outside rendering.
     public static func href(_ path: String) -> String {
         RenderContext.current?.href(path) ?? path
+    }
+
+    /// The request an on-demand page answers; nil in a prerendered page and outside rendering.
+    public static var request: RequestInfo? { RenderContext.current?.request }
+
+    /// The path, with any query, of the route being rendered, relative to the site's root.
+    public static var currentPath: String? { RenderContext.current?.currentPath }
+
+    /// Adds a header, such as `Set-Cookie`, to the response of an on-demand page. A page that
+    /// sets a cookie is never stored in a cache.
+    public static func addResponseHeader(_ name: String, _ value: String) {
+        RenderContext.current?.addResponseHeader(name, value)
+    }
+
+    /// Sends the page with `Cache-Control: no-store`, whatever its cache policy says, because
+    /// it holds something made for this visitor.
+    public static func preventCaching() {
+        RenderContext.current?.preventCaching()
+    }
+
+    /// An id no other element on the page got from here: `base`, then `base-2`.
+    public static func uniqueID(_ base: String) -> String {
+        RenderContext.current?.uniqueID(base) ?? base
+    }
+
+    /// One value per type and page, made on first use.
+    package static func shared<T: Sendable>(_ type: T.Type, create: () -> T) -> T {
+        RenderContext.current?.sharedValue(type, create: create) ?? create()
+    }
+
+    /// Adds a rule to the page's generated stylesheet and returns its class name.
+    package static func generatedClass(_ name: String, css: String) -> String {
+        RenderContext.current?.recordLayout([LayoutRule(name, css)])
+        return name
     }
 
     /// Reports a problem with the page: a build error, and a logged error on the server.

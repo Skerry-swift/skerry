@@ -66,6 +66,8 @@ public struct Budgets<Route: Routable>: Sendable {
     public struct Override: Sendable {
         let route: Route
         let apply: @Sendable (inout Budget) -> Void
+        /// The JS limit this override sets, if it sets one.
+        let js: ByteSize?
         public let reason: String
 
         public static func route(
@@ -81,7 +83,7 @@ public struct Budgets<Route: Routable>: Sendable {
                 if let images { budget.images = images }
                 if let requests { budget.requests = requests }
                 if let severity { budget.severity = severity }
-            }, reason: reason)
+            }, js: js, reason: reason)
         }
     }
 
@@ -103,6 +105,17 @@ public struct Budgets<Route: Routable>: Sendable {
         var budget = self.default
         for override in overrides where override.route == route { override.apply(&budget) }
         return budget
+    }
+
+    /// Why a route's inline framework scripts, such as the form enhancer, break its JS
+    /// budget. They raise the default budget by their own size, so a page with a form needs
+    /// no override; a route that sets `js:` itself has said what it may ship in all.
+    func scriptProblem(for route: Route, scripts: [RouteWeight.Contributor]) -> String? {
+        guard !scripts.isEmpty, budget(for: route).severity != .off,
+              let limit = overrides.last(where: { $0.route == route && $0.js != nil })?.js else { return nil }
+        let size = ByteSize(bytes: scripts.reduce(0) { $0 + $1.size.bytes })
+        guard size > limit else { return nil }
+        return "\(route.path) ships \(size) of JS (\(scripts.map(\.name).joined(separator: ", "))), over its \(limit) budget"
     }
 }
 

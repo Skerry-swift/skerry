@@ -124,8 +124,8 @@ public struct Img: HTML, Sendable {
 // MARK: - Form fields: a label for every input
 
 /// A labelled `<input>`: the label is a required argument and is tied to the input with a
-/// generated, page-unique id. This is the phase 1 subset; typed fields from an action's
-/// input type come with `Form` in phase 3.
+/// generated, page-unique id. For ``GetForm``; `Form` in `SkerryActions` makes its fields from
+/// the action's input type.
 public struct Field: HTML, Sendable {
     public enum Kind: String, Sendable {
         case text, search, email, url, number, tel
@@ -159,7 +159,8 @@ public struct Field: HTML, Sendable {
 }
 
 /// `<form method="get">` to one of the site's routes: search and filter forms that work
-/// without JavaScript. Actions (`POST`) come with `Form` in phase 3.
+/// without JavaScript. Forms that change something
+/// use `Form` and `Action`, from `SkerryActions`.
 public struct GetForm<Route: Routable, Content: HTML>: HTML {
     let route: Route
     let content: Content
