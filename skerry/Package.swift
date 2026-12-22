@@ -11,6 +11,8 @@ let package = Package(
         // Image and Font, for sites with an Assets/ folder. Sites without assets don't import
         // it, so they don't compile it; encoding with libvips is in ../skerry-images.
         .library(name: "SkerryAssets", targets: ["SkerryAssets"]),
+        // Form, Action and Session, for sites whose on-demand pages take form posts.
+        .library(name: "SkerryActions", targets: ["SkerryActions"]),
         .plugin(name: "SkerryPlugin", targets: ["SkerryPlugin"]),
         // `swift run skerry dev|build|preview` in a project, and
         // `swift run --package-path <this folder> skerry new my-site` outside one. A tool,
@@ -53,6 +55,13 @@ let package = Package(
             dependencies: ["Skerry", .product(name: "Elementary", package: "elementary")]
         ),
 
+        // Forms and actions: typed input and errors, signed sessions, CSRF and spam checks and
+        // the form enhancer, plugged into the core as a SiteExtension.
+        .target(
+            name: "SkerryActions",
+            dependencies: ["Skerry", .product(name: "Elementary", package: "elementary")]
+        ),
+
         // A dependency-free HTTP/1.1 server on POSIX sockets for localhost only, behind the
         // tool's `preview` and `dev`: it serves a built folder with its _headers
         // and _redirects applied the way Cloudflare Pages and Netlify do. Skerry does not
@@ -79,13 +88,13 @@ let package = Package(
         ),
         .target(
             name: "SampleSiteKit",
-            dependencies: ["SampleShared", "Skerry", "SkerryAssets"],
+            dependencies: ["SampleShared", "Skerry", "SkerryAssets", "SkerryActions"],
             path: "Examples/SampleSiteKit",
             resources: [.copy("Public"), .copy("Assets")],
             plugins: ["SkerryPlugin"]
         ),
 
-        .testTarget(name: "SkerryTests", dependencies: ["Skerry", "SkerryTesting", "SkerryAssets", "SkerryHTTP"]),
+        .testTarget(name: "SkerryTests", dependencies: ["Skerry", "SkerryTesting", "SkerryAssets", "SkerryActions", "SkerryHTTP"]),
         .testTarget(
             name: "SkerryToolingTests",
             // The tool is built first so the template tests can run it as a user would.
@@ -100,7 +109,7 @@ let package = Package(
         ),
         .testTarget(
             name: "SampleSiteTests",
-            dependencies: ["SampleSiteKit", "SampleShared", "Skerry", "SkerryTesting", "SkerryAssets"],
+            dependencies: ["SampleSiteKit", "SampleShared", "Skerry", "SkerryTesting", "SkerryAssets", "SkerryActions"],
             exclude: ["__Snapshots__"]
         ),
     ]

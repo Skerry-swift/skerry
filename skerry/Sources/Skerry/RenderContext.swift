@@ -23,6 +23,45 @@ final class RenderContext: Sendable {
     /// The site's extensions, for `PageRendering.siteExtension(_:)`.
     let extensions: [any SiteExtension]
     let stage: Stage?
+    /// The request an on-demand page answers; nil for prerendered pages, in development too.
+    let request: RequestInfo?
+    private let headers = Mutex<[(String, String)]>([])
+    private let uncacheable = Mutex(false)
+    private let inlineScripts = Mutex<[PageScript]>([])
+    private let shared = Mutex<[ObjectIdentifier: any Sendable]>([:])
+
+    func addResponseHeader(_ name: String, _ value: String) {
+        headers.withLock { $0.append((name, value)) }
+    }
+
+    var responseHeaders: [(String, String)] { headers.withLock { $0 } }
+
+    func preventCaching() {
+        uncacheable.withLock { $0 = true }
+    }
+
+    var isUncacheable: Bool { uncacheable.withLock { $0 } }
+
+    /// Records an inline script the first time the page writes it; false after that.
+    func addScript(_ script: PageScript) -> Bool {
+        inlineScripts.withLock { scripts in
+            guard !scripts.contains(script) else { return false }
+            scripts.append(script)
+            return true
+        }
+    }
+
+    var scripts: [PageScript] { inlineScripts.withLock { $0 } }
+
+    /// One value per type and page, made on first use.
+    func sharedValue<T: Sendable>(_ type: T.Type, create: () -> T) -> T {
+        shared.withLock { values in
+            if let value = values[ObjectIdentifier(type)] as? T { return value }
+            let value = create()
+            values[ObjectIdentifier(type)] = value
+            return value
+        }
+    }
 
     /// `base` the first time, then `base-2`, `base-3`… within one page.
     func uniqueID(_ base: String) -> String {
@@ -69,13 +108,14 @@ final class RenderContext: Sendable {
         modelProblems.withLock { $0 }
     }
 
-    init(currentPath: String?, language: String, basePath: String = "", breadcrumbs: [Breadcrumb]? = nil, extensions: [any SiteExtension] = [], stage: Stage? = nil) {
+    init(currentPath: String?, language: String, basePath: String = "", breadcrumbs: [Breadcrumb]? = nil, extensions: [any SiteExtension] = [], stage: Stage? = nil, request: RequestInfo? = nil) {
         self.currentPath = currentPath
         self.language = language
         self.basePath = basePath
         self.breadcrumbs = breadcrumbs
         self.extensions = extensions
         self.stage = stage
+        self.request = request
     }
 
     /// The URL path for a path relative to the site's root; see ``Site/href(_:)``.

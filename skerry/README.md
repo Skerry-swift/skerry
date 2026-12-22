@@ -1,4 +1,4 @@
-# Skerry: phases 1 and 2 (page core, assets)
+# Skerry: phases 1, 2 and 3a (page core, assets, forms and actions)
 
 ## Getting started
 
@@ -166,13 +166,13 @@ swift run --package-path ../skerry-server SampleSite serve --port 8080
 Production server: serves the prebuilt `dist/` for prerendered routes and renders only on-demand routes. Run `build` first; `--dist` defaults to `dist`:
 
 ```bash
-SKERRY_STAGE=production swift run --package-path ../skerry-server SampleSite serve --dist dist
+SKERRY_STAGE=production SESSION_KEY="$(openssl rand -base64 32)" swift run --package-path ../skerry-server SampleSite serve --dist dist
 ```
 
 - `build --out <dir>` writes to another directory. The builder only touches directories it created, which it recognises by the `.skerry-build` marker file. It updates them in place: unchanged files are left alone, and files a previous build wrote that this one did not are removed.
 - `build --previous <dir>` points at the last deploy's output, so the build can warn about URLs that left the sitemap. Without it, the build reads the `sitemap.xml` already in the output directory before replacing it.
 - The build prints each route's weight (compressed HTML, CSS, JS, Wasm, images, request count, largest contributors), how it was compressed, the redirects, the headers, and any warnings.
-- The sample reads its configuration through `Env` at startup (`SampleEnv`): `SKERRY_STAGE`, `SITE_URL` (default `https://fieldnotes.example`) and an optional `NEWSLETTER_API_KEY` secret. A malformed value stops the process with exit code 78 and lists every problem.
+- The sample reads its configuration through `Env` at startup (`SampleEnv`): `SKERRY_STAGE`, `SITE_URL` (default `https://fieldnotes.example`) and the optional secrets `NEWSLETTER_API_KEY` and `SESSION_KEY`. A production `serve` needs `SESSION_KEY`, at least 32 characters (`openssl rand -base64 32`), because the sample has a form. A malformed value stops the process with exit code 78 and lists every problem.
 - `SKERRY_STAGE=production|staging|development` sets the stage. Outside production, every response (pages, assets, `robots.txt`, redirects, errors) carries `X-Robots-Tag: noindex`, and `robots.txt` allows crawling, because a crawler that may not fetch a URL never sees its noindex and can still index it when something links to it (FACT-CHECK.md row 1). With `.metaFallback`, pages also get `<meta name="robots" content="noindex">`. Neither HSTS nor `upgrade-insecure-requests` is sent outside production. **Put staging behind authentication too**: noindex keeps pages out of search results, not out of reach. `serve` defaults to `development` so plain-http localhost works; only `production` serves from `dist/`.
 - Snapshot tests compare against `Tests/SampleSiteTests/__Snapshots__/`. If a snapshot is missing, the test writes it and fails once. To accept changes, run `SNAPSHOT_RECORD=1 swift test`.
 - To build with a specific toolchain, run `~/Library/Developer/Toolchains/swift-6.4.1-RELEASE.xctoolchain/usr/bin/swift build`.
@@ -242,13 +242,14 @@ Three packages. A static-only site depends on this one, `skerry`, uses the `Sker
 | `SkerryServer` (package `../skerry-server`) | The Hummingbird 2 HTTP server: `serve(_:host:port:)` and `ServerCommand.run(site)`, which is `SiteCommand` with `serve` wired up. Add the package only for `serve` or on-demand routes in production. It depends on this package by path and brings Hummingbird, SwiftNIO and swift-http-types. |
 | `CZlib` | System zlib, for budget measurement where brotli is unavailable |
 | `SkerryAssets` | `Image`, `ImageAsset`, `FontFamily`, `FontFile`, the encoded-variant cache and the asset build and server steps, plugged into the core as a `SiteExtension`. Only sites with an `Assets/` folder depend on it. Also `PlaceholderImageEncoder`, for building sites with images in tests without libvips |
+| `SkerryActions` | `Form`, `Action`, `FormInput`, `FormError`, `Session`, the CSRF and spam checks and the form enhancer, plugged into the core as a `SiteExtension`. Only sites whose on-demand pages take form posts depend on it |
 | `SkerryImages` + `CVips` (package `../skerry-images`) | The libvips encoder (`site.imageEncoder = .libvips`), in its own package so only sites with images link libvips or evaluate its pkg-config. `CVips` is the system library through pkg-config, with a header of small inline C functions, because libvips takes its options as variadic arguments that Swift cannot pass |
 | `SkerryTesting` | `render(_:at:in:)`, `checkEveryRoute(_:)`, `SchemaOrgValidator`, `snapshotMismatch(_:named:)` |
 | `SkerryHTTP` | A dependency-free HTTP/1.1 server on POSIX sockets for localhost, and `StaticSitePreview`, which serves a built folder with its `_headers` and `_redirects` applied as Cloudflare Pages does. Only the `skerry` tool depends on it; `Skerry` does not, so sites never compile it |
 | `SkerryScaffold` + `SkerryCLI` (product `skerry`) | The project templates and the `skerry` tool: `new <name> --template landing\|blog\|docs\|app`, and in a project `dev`, `build` and `preview`, plus `templates`. It does not depend on `Skerry`, so it builds in seconds |
 | `SkerryPlugin` + `SkerryCodegen` + `SkerryCodegenCore` | Build-tool plugin, no macros and no swift-syntax. Per target it generates the route enum from `routes.manifest`, `PublicAsset` symbols (content hash, SRI `integrity`, hashed `/_skerry/` URL) from `Public/`, `ImageAsset` and `FontFile` symbols from `Assets/` (dimensions and font metrics read in Swift), and the `Link`/`PageMeta` typealiases; it fails the build on a disallowed `import Elementary` |
 | `Examples/SampleShared` | The sample's `routes.manifest` (the generated `Route` enum), route history and posts, which a future client target can share |
-| `Examples/SampleSiteKit`, `../skerry-server/Examples/SampleSite` | The sample site: home (collection), three posts (articles), about (profile), search (on-demand), not-found. The kit is a library product here so the executable in the server package can use it |
+| `Examples/SampleSiteKit`, `../skerry-server/Examples/SampleSite` | The sample site: home (collection), three posts (articles), about (profile), search and subscribe (on-demand), the thanks page, not-found. The kit is a library product here so the executable in the server package can use it |
 
 ## Authoring in brief
 
@@ -693,6 +694,57 @@ A build into an empty `dist/` with the image cache restored takes 9.6 s.
 
 The last column has one figure per run. Phase 2 on its own costs a site without images about 0.6 s on a cold compile (4%) and 42 MB, and nothing measurable on a no-op build, as above. Getting started (`64d38f9`) costs another 1.65 s cold and 0.44 s on every no-op build (35% over the phase 2 merge). Part of the cold cost was the `Skerry` core's new dependency on `SkerryHTTP` for `dev` and `preview`, so every static site compiled the localhost server, production builds included. The server now lives only in the `skerry` tool (Developer commands, `dev`). Measured directly against `main` on the M5 (2026-10-25), that saves 0.46 s of a cold compile (14.83 to 14.37 s, 3%) and nothing on a no-op build (1.43 s both); in the `swift:6.4` image it saves 4.1 s of 48.2. The rest was bisected the same way (runs D to H): against the phase 2 merge, the fix leaves 0.42 s on every no-op build and about 0.7 s cold, within noise. The no-op cost is the `AstroCommand` command plugin. Declaring it costs every dependent site 0.33–0.40 s per no-op build on macOS (1.42 s against 1.09 s with only the plugin removed), even though a build never runs it. The templates' resource folder, the `skerry` executable and the two libraries cost nothing measurable. The plugin is gone: the commands are `swift run skerry dev|build|preview` (Developer commands). With both fixes, measured against `main` in one run (run J): a cold compile 13.92 s against 15.15 s (−8%), a no-op build 1.24 s against 1.41 s (−0.17 s by the median, −0.27 s by the mean). Details in the results file.
 
+## Forms and actions (phase 3a)
+
+A form is an input type, an error enum and an action. Add the `SkerryActions` product to the site's target; posts need a server, so the site also uses `skerry-server`.
+
+```swift
+import SkerryActions
+
+struct SubscribeInput: FormInput {
+    var email = ""
+    static let fields: [FormField<Self>] = [.email("Email address", name: "email", \.email)]
+}
+
+enum SubscribeError: String, FormError {
+    case alreadySubscribed
+    var message: String { "You're already on the list." }
+    var field: String? { "email" }          // marked and focused
+}
+
+let subscribe = Action<SubscribeInput, SubscribeError>("subscribe") { input, context in
+    guard try await list.add(input.email) else { throw SubscribeError.alreadySubscribed }
+    return .redirect(to: Route.thanks)      // 303, so a reload does not post again
+}
+
+// In the site:
+site.actions = [subscribe]
+site.sessionKey = env.sessionKey            // a Secret of 32 characters or more
+
+// In an OnDemandPage:
+Form(subscribe, submit: "Subscribe")
+Form(subscribe) { form in form.field(\.email); SubmitButton("Subscribe") }   // your own arrangement
+```
+
+- **Fields.** `.text`, `.email`, `.password`, `.url`, `.multiline` and `.checkbox`. One list gives the label, the input type and the HTML constraints, and the server checks the same constraints before the action runs. `FormError.error(for:in:)` maps a broken constraint to one of your own cases; without it the form shows a message such as "Email address is required."
+- **Errors without JavaScript.** The post answers 303 to the same page with `?error=<code>&form=<action>`. Only codes the form can produce are shown, never text from the URL. What was typed travels in a signed, HttpOnly cookie that lasts five minutes and is shown once; passwords are never in it, and values that would not fit in a cookie are dropped, longest first.
+- **With JavaScript.** A script of under 1.1 KB sends the same post with `X-Enhanced: 1` and swaps in the form from the answer, or goes to the page in `X-Location`. The server takes that form from the page it would have shown, so the two cannot differ. If the request fails, the form is sent the ordinary way. The script is the only one the page's CSP allows, by hash. The default JS budget grows by its size; a budget you set yourself for the route is held to, script included.
+- **Checks on every post**, in this order: `Origin` and `Sec-Fetch-Site` say the site itself (403); the body is a form (415, 400); the rate limit, 10 posts in 10 minutes per action and address (429); the CSRF token matches the action, page and session and is under 12 hours old; the honeypot is empty; at least 3 seconds passed since the form was made (403). `Protection(minimumFillTime:limit:per:)` adjusts the time and the limit; none can be switched off.
+- **Sessions.** `context.session` in an action and in an on-demand page's `load` holds an id and short strings in a signed cookie (`__Host-`, HttpOnly, Secure, SameSite=Lax; without the prefix and Secure in development). Call `rotate()` at sign-in and `signOut()` to end it. The visitor can read the values, and a copied cookie works until it expires, 12 hours by default.
+- **Rate limits are per process.** Several instances each count for themselves. Behind a proxy set `site.trustedProxies` to the number of proxies, or every visitor shares one limit; the server logs a warning when it sees `X-Forwarded-For` without it.
+- **Caching.** A page with a form is always `no-store`, and has no ETag.
+
+### Phase 3a gate
+
+| Gate | Held by |
+| --- | --- |
+| The sample's form works without JavaScript and through the enhancer, from one handler, in `dev` and production, through Hummingbird | `SubscribeFormTests.theGate` in `../skerry-server`, over real sockets |
+| Cross-site posts, posts without a token, a filled honeypot, a too-fast post and a burst are refused | The same test, and `ActionsTests` |
+| The error is announced and its field focused | Markup in both suites; the focus itself was checked by hand in Chromium, with the enhancer and with a native submit (2026-12-22) |
+| The enhancer is the only script the CSP allows, and counts toward the JS budget | `ActionsTests` |
+
+No test runs the enhancer's JavaScript, and it has not been tried in Safari or Firefox, or with a screen reader.
+
 ## Decisions from phase 1 (2026-10-16)
 
 DESIGN.md records eight decisions on the questions this package raised. Here is what was built for each, and the test that holds it.
@@ -897,3 +949,8 @@ The first-hour path in Getting started rests on four commands (DESIGN.md, Develo
     - Browsers request `/favicon.ico` even when a page declares an SVG icon, and get a 404. The build could write one.
     - The CI example (`Examples/CI/github-actions.yml`) assumes the site can resolve Skerry, which a path dependency can't do in a site's own repository (deviation 37).
 42. **Feeds before content collections.** DESIGN.md builds `Feed` from a `Collection` in phase 4. Collections don't exist yet, so `.feed` takes a closure returning `FeedItem`s, the same shape as `routes(in:)`, and a collection can feed it when it lands. Items carry a plain-text summary, not rendered content: rendering a page's components outside a page (relative links, layout stylesheets, images the build must encode) needs the collection's Markdown pipeline to decide what a feed body is.
+43. **Forms and actions, where they differ from DESIGN's sketch.**
+    - *Actions are listed in `site.actions`*, not bound to a route. A hidden `_action` field names the one to run, and the token ties it to the page and the session. A form for an action the site does not list is a build problem.
+    - *Fields are declared in `FormInput.fields`* with key paths, since the core has no macros to read them from the type.
+    - *The enhancer is inline*, allowed by its hash, because browsers do not reliably match a CSP hash to an external script. It parses answers with `DOMParser`, not `setHTML`.
+    - *A refusal without JavaScript is a plain page* unless the error enum has a case for it (`error(for: Refusal)`), which then shows in the form.

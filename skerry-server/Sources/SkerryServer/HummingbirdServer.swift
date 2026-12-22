@@ -3,21 +3,51 @@ internal import HTTPTypes
 internal import Hummingbird
 import Skerry
 
+/// Keeps the connection's IP address, for per-address rate limits.
+struct ServerContext: Hummingbird.RequestContext {
+    var coreContext: CoreRequestContextStorage
+    let clientAddress: String?
+
+    init(source: ApplicationRequestContextSource) {
+        coreContext = .init(source: source)
+        clientAddress = source.channel.remoteAddress?.ipAddress
+    }
+}
+
 /// Serves a site with Hummingbird 2. Pass a development `SiteServer(site:)` to render every
 /// route per request, or a production `SiteServer(site:prebuilt:)` to serve `dist/`.
 public func serve<Route: Routable>(_ server: SiteServer<Route>, host: String = "127.0.0.1", port: Int = 8080) async throws {
     let site = server.site
-    let responder = CallbackResponder<BasicRequestContext> { request, _ in
+    let app = Application(
+        responder: makeResponder(server),
+        configuration: ApplicationConfiguration(address: .hostname(host, port: port), serverName: "skerry")
+    )
+    print("skerry: serving \(site.name) (\(server.servesPrebuilt ? "prebuilt dist, on-demand routes rendered" : "development, every route rendered")) at http://\(host):\(port)\(site.href("/"))")
+    try await app.runService()
+}
+
+/// Passes requests to `server` and its responses back.
+func makeResponder<Route: Routable>(_ server: SiteServer<Route>) -> CallbackResponder<ServerContext> {
+    CallbackResponder { request, context in
         var headers: [String: String] = [:]
         for field in request.headers { headers[field.name.canonicalName] = field.value }
-        // Throws Hummingbird's 413 error past the limit, which it sends as the response.
-        let body = try await request.body.collect(upTo: SiteServer<Route>.maxBodySize)
+        // Swift HTTP Types keeps Host apart from the other headers.
+        if let authority = request.head.authority { headers["Host"] = authority }
+        // By hand, since an error thrown here, as `collect(upTo:)` does, is sent as a 500.
+        var body = ByteBuffer()
+        for try await chunk in request.body {
+            guard body.readableBytes + chunk.readableBytes <= SiteServer<Route>.maxBodySize else {
+                return Response(status: .contentTooLarge, headers: [.contentType: "text/plain; charset=utf-8", .connection: "close"], body: ResponseBody(byteBuffer: ByteBuffer(string: "Content Too Large\n")))
+            }
+            body.writeImmutableBuffer(chunk)
+        }
         let served = await server.respond(
             method: request.method.rawValue,
             path: request.uri.path,
             query: request.uri.query,
             headers: headers,
-            body: Data(body.readableBytesView)
+            body: Data(buffer: body),
+            clientAddress: context.clientAddress
         )
         var fields = HTTPFields()
         for (name, value) in served.headers {
@@ -29,12 +59,6 @@ public func serve<Route: Routable>(_ server: SiteServer<Route>, host: String = "
             body: ResponseBody(byteBuffer: ByteBuffer(bytes: served.body))
         )
     }
-    let app = Application(
-        responder: responder,
-        configuration: ApplicationConfiguration(address: .hostname(host, port: port), serverName: "skerry")
-    )
-    print("skerry: serving \(site.name) (\(server.servesPrebuilt ? "prebuilt dist, on-demand routes rendered" : "development, every route rendered")) at http://\(host):\(port)\(site.href("/"))")
-    try await app.runService()
 }
 
 /// `SiteCommand` with `serve` wired to Hummingbird. Static-only sites use

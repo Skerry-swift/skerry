@@ -42,6 +42,8 @@ public struct SiteServer<Route: Routable>: Sendable {
         self.site = site
         self.renderer = SiteRenderer(site: site)
         self.assets = Dictionary(uniqueKeysWithValues: site.allAssets.map { ($0.href, $0) })
+        let problems = site.extensions.flatMap { $0.problems(stage: site.stage, serving: true) }
+        if !problems.isEmpty { throw SiteBuildError(problems) }
         self.prebuilt = (directory, try DistIndex.load(from: directory))
     }
 
@@ -59,10 +61,11 @@ public struct SiteServer<Route: Routable>: Sendable {
 
     /// Answers a request. `path` is the URL path as requested, under the site's
     /// ``Site/basePath``; paths outside it are not found.
-    public func respond(method: String, path: String, query: String? = nil, headers: [String: String] = [:], body: Data = Data()) async -> ServedResponse {
+    public func respond(method: String, path: String, query: String? = nil, headers: [String: String] = [:], body: Data = Data(), clientAddress: String? = nil) async -> ServedResponse {
         var response: ServedResponse
+        let request = RequestInfo(method: method, headers: headers, body: body, query: query, clientAddress: clientAddress)
         if let sitePath = sitePath(path) {
-            response = await route(method: method, path: sitePath, query: query, headers: headers, body: body)
+            response = await route(request, path: sitePath)
         } else if !site.basePath.isEmpty, path == site.basePath {
             // The site's root page is `/repo/`.
             response = ServedResponse(status: 308, headers: [("Location", site.href("/") + (query.map { $0.isEmpty ? "" : "?" + $0 } ?? ""))], body: Data())
@@ -98,14 +101,40 @@ public struct SiteServer<Route: Routable>: Sendable {
         return result
     }
 
-    private func route(method: String, path: String, query: String?, headers: [String: String], body: Data) async -> ServedResponse {
-        let request = RequestInfo(method: method, headers: headers, body: body)
+    /// A form post to an on-demand route, for the extension that handles actions.
+    private func postResponse(_ request: RequestInfo, path: String) async -> ServedResponse? {
+        guard !site.extensions.isEmpty, let location = RouteLocation(path: path, query: request.query),
+              let route = Route(location: location), site.rendering(of: route) == .onDemand else { return nil }
+        let context = ExtensionPostContext(
+            route: route, stage: site.stage, baseURL: site.baseURL, basePath: site.basePath,
+            render: { request in
+                do {
+                    guard case .page(let page) = try await renderer.render(route, request: request), SecretRegistry.leaks(in: page.html) == 0 else { return nil }
+                    return page
+                } catch {
+                    log("\(path) failed: \(error)")
+                    return nil
+                }
+            },
+            errorResponse: { await errorResponse() }, log: { log($0) }
+        )
+        for siteExtension in site.extensions {
+            guard var response = await siteExtension.respond(toPost: request, context: context) else { continue }
+            response.headers = response.headers.map { $0.0 == "Location" ? ($0.0, locationHeader($0.1)) : $0 }
+            return finish(response, head: false)
+        }
+        return nil
+    }
+
+    private func route(_ request: RequestInfo, path: String) async -> ServedResponse {
+        let (method, query) = (request.method, request.query)
         let isHead = method == "HEAD"
 
         if path == SecurityPolicy.reportPath {
             guard method == "POST" else { return plain(405, "Method Not Allowed") }
             return ServedResponse(status: 204, headers: [("Cache-Control", "no-store")], body: Data())
         }
+        if method == "POST", let response = await postResponse(request, path: path) { return response }
         guard method == "GET" || isHead else { return plain(405, "Method Not Allowed") }
 
         if !site.extensions.isEmpty {
@@ -134,7 +163,7 @@ public struct SiteServer<Route: Routable>: Sendable {
         }
         if let file = site.fixedFiles.first(where: { $0.path == path }), let data = prebuiltFile(file.relativePath) ?? (try? file.asset.data()) {
             let etag = "\"" + file.asset.contentHash + "\""
-            let headers = [("Content-Type", file.contentType), ("Cache-Control", FixedFile.cacheControl), ("ETag", etag)] + site.security.pageHeaders(stage: site.stage, target: .server)
+            let headers = [("Content-Type", file.contentType), ("Cache-Control", FixedFile.cacheControl), ("ETag", etag)] + site.security.pageHeaders(stage: site.stage, target: .server, basePath: site.basePath)
             if Self.notModified(request: request, etag: etag, lastModified: nil) {
                 return ServedResponse(status: 304, headers: headers.filter { $0.0 != "Content-Type" }, body: Data())
             }
@@ -193,8 +222,13 @@ public struct SiteServer<Route: Routable>: Sendable {
                 let etag = DistIndex.etag(for: body)
                 var headers = [("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", page.cacheControl), ("ETag", etag)]
                 if let modified = page.lastModified { headers.append(("Last-Modified", HTTPDate.string(modified))) }
-                headers += site.security.pageHeaders(stage: site.stage, target: .server, basePath: site.basePath)
-                headers = withPageSecurity(headers, for: route)
+                headers += site.security.pageHeaders(stage: site.stage, target: .server, basePath: site.basePath, scripts: page.scripts)
+                headers = withPageSecurity(headers, for: route) + page.responseHeaders
+                if page.isPersonal {
+                    // Never stored, so no validator to answer a 304 with.
+                    headers.removeAll { $0.0 == "ETag" || $0.0 == "Last-Modified" }
+                    return finish(ServedResponse(status: 200, headers: headers, body: body), head: isHead)
+                }
                 if Self.notModified(request: request, etag: etag, lastModified: page.lastModified) {
                     return ServedResponse(status: 304, headers: headers.filter { $0.0 != "Content-Type" }, body: Data())
                 }
