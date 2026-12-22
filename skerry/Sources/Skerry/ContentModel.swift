@@ -71,7 +71,8 @@ extension ol: Sendable where Items: Sendable {}
 
 /// `<img>` with required `alt` and intrinsic size, lazy by default. Decorative images say
 /// so explicitly and get `alt=""`. Remote images must be allowed by
-/// `SecurityPolicy.allowImages(from:)`, or the build fails. Responsive `srcset` and
+/// `SecurityPolicy.allowImages(from:)`, or the build fails. A root-relative `src` is
+/// relative to the site's root and gets its ``Site/basePath``. Responsive `srcset` and
 /// formats come with `Image` in phase 2.
 public struct Img: HTML, Sendable {
     public enum Loading: String, Sendable {
@@ -108,11 +109,12 @@ public struct Img: HTML, Sendable {
     }
 
     public var body: some HTML {
+        let context = RenderContext.current
         if src.lowercased().hasPrefix("https://"), let url = URL(string: src), let host = url.host {
-            RenderContext.current?.recordImageOrigin("https://" + host + (url.port.map { ":\($0)" } ?? ""))
+            context?.recordImageOrigin("https://" + host + (url.port.map { ":\($0)" } ?? ""))
         }
         return Elementary.img(
-            .src(src), .alt(alt),
+            .src(src.hasPrefix("/") ? context?.href(src) ?? src : src), .alt(alt),
             .custom(name: "width", value: String(width)), .custom(name: "height", value: String(height)),
             .custom(name: "loading", value: loading.rawValue), .custom(name: "decoding", value: "async")
         )
@@ -168,8 +170,10 @@ public struct GetForm<Route: Routable, Content: HTML>: HTML {
     }
 
     public var body: some HTML<HTMLTag.form> {
-        RenderContext.current?.record(route)
-        return Elementary.form(.custom(name: "method", value: "get"), .action(route.location.segments.isEmpty ? "/" : RouteLocation(route.location.segments).href)) {
+        let context = RenderContext.current
+        context?.record(route)
+        let action = route.location.segments.isEmpty ? "/" : RouteLocation(route.location.segments).href
+        return Elementary.form(.custom(name: "method", value: "get"), .action(context?.href(action) ?? action)) {
             content
         }
     }

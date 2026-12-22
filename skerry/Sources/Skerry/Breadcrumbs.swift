@@ -44,8 +44,9 @@ struct BreadcrumbLink: HTML, Sendable {
     let current: Bool
 
     var body: some HTML<HTMLTag.a> {
-        RenderContext.current?.record(crumb.route)
-        var attributes: [HTMLAttribute<HTMLTag.a>] = [.href(crumb.path)]
+        let context = RenderContext.current
+        context?.record(crumb.route)
+        var attributes: [HTMLAttribute<HTMLTag.a>] = [.href(context?.href(crumb.path) ?? crumb.path)]
         if current { attributes.append(.custom(name: "aria-current", value: "page")) }
         return a(attributes: attributes) { crumb.name }
     }

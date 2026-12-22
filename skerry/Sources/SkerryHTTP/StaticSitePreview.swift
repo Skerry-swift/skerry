@@ -11,8 +11,14 @@ import Foundation
 ///
 /// `_headers`, `_redirects` and dot files other than `/.well-known/` are never served. Both rule files are read again
 /// on each request, so a rebuild shows up without restarting.
+///
+/// A site hosted under a path (`Site(url: "https://user.github.io/repo")`) is served under
+/// that path, `/repo/`, as its host will serve it; requests outside it are not found.
 public struct StaticSitePreview: Sendable {
     public let directory: URL
+    /// The URL path the folder is served under: the site's base path, which the build
+    /// records in `.skerry-build`, or empty.
+    public let basePath: String
 
     public init(directory: URL) throws {
         var isDirectory: ObjCBool = false
@@ -20,6 +26,18 @@ public struct StaticSitePreview: Sendable {
             throw LocalServerError(description: "\(directory.path) does not exist. Build the site first: `swift run skerry build`, or `swift run -c release <YourSite> build`.")
         }
         self.directory = directory.standardizedFileURL
+        self.basePath = Self.basePath(in: directory)
+    }
+
+    static func basePath(in directory: URL) -> String {
+        guard let data = try? Data(contentsOf: directory.appending(path: ".skerry-build")),
+              let index = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return "" }
+        return index["basePath"] as? String ?? ""
+    }
+
+    /// The address of the site's root page on `server`.
+    public func url(on server: LocalHTTPServer) -> String {
+        String(server.url.dropLast()) + basePath + "/"
     }
 
     /// Serves `directory` until the process is stopped; returns an exit code on failure.
@@ -28,7 +46,7 @@ public struct StaticSitePreview: Sendable {
         do {
             let preview = try StaticSitePreview(directory: directory)
             let server = try LocalHTTPServer(host: host, port: port)
-            print("skerry: previewing \(preview.directory.path) at \(server.url) with the host's rules (Control-C stops)")
+            print("skerry: previewing \(preview.directory.path) at \(preview.url(on: server)) with the host's rules (Control-C stops)")
             for line in preview.summary { print("  \(line)") }
             fflush(nil)
             await server.run { preview.respond($0) }
@@ -50,7 +68,7 @@ public struct StaticSitePreview: Sendable {
             lines.append("no _headers file: the site was built with .metaFallback, or for a host without header files")
         }
         lines += headers.problems + redirects.problems
-        let all = headers.headers(for: "/").map { "\($0.0): \($0.1)" }.joined(separator: "\n").lowercased()
+        let all = headers.headers(for: basePath + "/").map { "\($0.0): \($0.1)" }.joined(separator: "\n").lowercased()
         if all.contains("strict-transport-security") || all.contains("upgrade-insecure-requests") {
             lines.append("this is a production build: browsers ignore HSTS over plain http, and Chromium does not upgrade requests to 127.0.0.1, so the rest of the headers apply as they will when deployed")
         }
@@ -64,6 +82,13 @@ public struct StaticSitePreview: Sendable {
         // Rules match the URL as sent, so captures stay percent-encoded in the target;
         // files are looked up by the decoded path.
         let path = request.path.removingPercentEncoding ?? request.path
+        guard let sitePath = folderPath(path) else {
+            if !basePath.isEmpty, path == basePath {
+                let query = request.query.map { $0.isEmpty ? "" : "?" + $0 } ?? ""
+                return HTTPResponse(status: 308, headers: [("Location", basePath + "/" + query)])
+            }
+            return HTTPResponse(status: 404, headers: [("Content-Type", "text/plain; charset=utf-8")], body: Data("Not Found: the site is served under \(basePath)/\n".utf8))
+        }
 
         if let redirect = redirectRules.match(path: request.path, query: request.query) {
             if redirect.status != 200 {
@@ -71,7 +96,7 @@ public struct StaticSitePreview: Sendable {
             }
             // A rewrite: serve the target's file under the requested URL.
             let target = redirect.target.split(separator: "?", maxSplits: 1).first.map(String.init) ?? "/"
-            var resolved = resolve(target)
+            var resolved = folderPath(target).flatMap(resolve)
             // `/index.html` and `/about` name a file through its canonical URL.
             if case .redirect(let canonical)? = resolved { resolved = resolve(canonical) }
             if case .file(let url)? = resolved {
@@ -79,12 +104,12 @@ public struct StaticSitePreview: Sendable {
             }
         }
 
-        switch resolve(path) {
+        switch resolve(sitePath) {
         case .file(let url):
             return finish(serve(url, status: 200, request: request), path: path)
         case .redirect(let location):
             let query = request.query.map { $0.isEmpty ? "" : "?" + $0 } ?? ""
-            return HTTPResponse(status: 308, headers: [("Location", location + query)])
+            return HTTPResponse(status: 308, headers: [("Location", basePath + location + query)])
         case nil:
             let notFound = directory.appending(path: "404.html")
             if FileManager.default.fileExists(atPath: notFound.path) {
@@ -94,6 +119,13 @@ public struct StaticSitePreview: Sendable {
             }
             return HTTPResponse(status: 404, headers: [("Content-Type", "text/plain; charset=utf-8")], body: Data("Not Found\n".utf8))
         }
+    }
+
+    /// The path inside the folder for a URL path under `basePath`.
+    private func folderPath(_ path: String) -> String? {
+        guard path.hasPrefix(basePath) else { return nil }
+        let rest = path.dropFirst(basePath.count)
+        return rest.hasPrefix("/") ? String(rest) : nil
     }
 
     enum Resolved: Equatable {

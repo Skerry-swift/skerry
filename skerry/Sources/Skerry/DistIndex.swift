@@ -23,6 +23,9 @@ struct DistIndex: Codable, Sendable {
     var files: [String]? = []
     /// Compressed sizes of shared assets, keyed by `method:contentHash`.
     var assetSizes: [String: Int]? = [:]
+    /// The site's ``Site/basePath`` when it has one: the URL path the folder is served
+    /// under. The Skerry tool's `preview` and `dev` read it.
+    var basePath: String?
 
     static func etag(for body: Data) -> String {
         "\"" + String(SHA256.hex(body).prefix(16)) + "\""

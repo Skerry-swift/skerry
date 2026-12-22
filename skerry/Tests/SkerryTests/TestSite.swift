@@ -94,11 +94,12 @@ func makeTestSite(
     pages: [any Page<TestRoute>.Type] = [TestHome.self],
     robots: Robots<TestRoute> = .allowAll,
     publisher: Publisher = .organization(name: "Test Org", logo: "/logo.png"),
-    budgets: Budgets<TestRoute> = .standard
+    budgets: Budgets<TestRoute> = .standard,
+    url: String = "https://test.example/"
 ) -> Site<TestRoute> {
     Site(
         name: "Test Site",
-        url: "https://test.example/",
+        url: url,
         publisher: publisher,
         pages: pages,
         page: { _ in pages[0] },

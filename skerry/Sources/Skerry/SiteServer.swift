@@ -53,14 +53,36 @@ public struct SiteServer<Route: Routable>: Sendable {
         return try? Data(contentsOf: prebuilt.directory.appending(path: relative))
     }
 
+    /// Answers a request. `path` is the URL path as requested, under the site's
+    /// ``Site/basePath``; paths outside it are not found.
     public func respond(method: String, path: String, query: String? = nil, headers: [String: String] = [:]) async -> ServedResponse {
-        var response = await route(method: method, path: path, query: query, headers: headers)
+        var response: ServedResponse
+        if let sitePath = sitePath(path) {
+            response = await route(method: method, path: sitePath, query: query, headers: headers)
+        } else if !site.basePath.isEmpty, path == site.basePath {
+            // The site's root page is `/repo/`.
+            response = ServedResponse(status: 308, headers: [("Location", site.href("/") + (query.map { $0.isEmpty ? "" : "?" + $0 } ?? ""))], body: Data())
+        } else {
+            response = finish(await notFound(), head: method == "HEAD")
+        }
         // Outside production every response says noindex, and robots.txt allows crawling so
         // crawlers can see it.
         if site.stage != .production, response.header("X-Robots-Tag") == nil {
             response.headers.append(("X-Robots-Tag", "noindex"))
         }
         return response
+    }
+
+    /// The path relative to the site's root, for a request path under ``Site/basePath``.
+    private func sitePath(_ path: String) -> String? {
+        guard path.hasPrefix(site.basePath) else { return nil }
+        let rest = path.dropFirst(site.basePath.count)
+        return rest.hasPrefix("/") ? String(rest) : nil
+    }
+
+    /// A `Location` header value: a path relative to the site's root gets its base path.
+    private func locationHeader(_ target: String) -> String {
+        target.hasPrefix("/") ? site.href(target) : target
     }
 
     /// Page-type security (cross-origin isolation) for a route's response.
@@ -120,7 +142,7 @@ public struct SiteServer<Route: Routable>: Sendable {
             return finish(ServedResponse(status: 200, headers: [("Content-Type", type), ("Cache-Control", "public, max-age=0, must-revalidate")], body: data), head: isHead)
         }
         if path == "/robots.txt" {
-            let text = site.robots.render(sitemapURL: site.baseURL + "/sitemap.xml", stage: site.stage)
+            let text = site.robots.render(sitemapURL: site.baseURL + "/sitemap.xml", basePath: site.basePath, stage: site.stage)
             return finish(textResponse(text, type: "text/plain; charset=utf-8"), head: isHead)
         }
         if path == "/sitemap.xml" {
@@ -136,17 +158,17 @@ public struct SiteServer<Route: Routable>: Sendable {
         guard let route = Route(location: location) else {
             // Renamed and removed routes: one permanent hop to where the content lives now.
             if let (_, target) = Route.historicalRedirect(for: location.segments) {
-                return ServedResponse(status: 308, headers: [("Location", target.path), ("Cache-Control", "public, max-age=3600")], body: Data())
+                return ServedResponse(status: 308, headers: [("Location", locationHeader(target.path)), ("Cache-Control", "public, max-age=3600")], body: Data())
             }
             // Hand-written redirects; a temporary one is not cached.
             if let (redirect, target) = site.siteRedirect(for: location.segments) {
-                return ServedResponse(status: redirect.permanent ? 308 : 307, headers: [("Location", target), ("Cache-Control", redirect.permanent ? "public, max-age=3600" : "no-cache")], body: Data())
+                return ServedResponse(status: redirect.permanent ? 308 : 307, headers: [("Location", locationHeader(target)), ("Cache-Control", redirect.permanent ? "public, max-age=3600" : "no-cache")], body: Data())
             }
             return finish(await notFound(), head: isHead)
         }
         // Canonical form: one URL per route, with the trailing slash.
         if route.path != path + (query.map { $0.isEmpty ? "" : "?" + $0 } ?? "") && route.location.segments == location.segments && !path.hasSuffix("/") {
-            return ServedResponse(status: 308, headers: [("Location", route.path)], body: Data())
+            return ServedResponse(status: 308, headers: [("Location", locationHeader(route.path))], body: Data())
         }
         if let prebuilt, site.rendering(of: route) == .prerender {
             return finish(servePrebuilt(route, from: prebuilt, request: request), head: isHead)
@@ -154,7 +176,7 @@ public struct SiteServer<Route: Routable>: Sendable {
         do {
             switch try await renderer.render(route, request: request) {
             case .redirect(let target, let permanent):
-                return ServedResponse(status: permanent ? 308 : 307, headers: [("Location", target)], body: Data())
+                return ServedResponse(status: permanent ? 308 : 307, headers: [("Location", locationHeader(target))], body: Data())
             case .page(let page):
                 if SecretRegistry.leaks(in: page.html) > 0 {
                     log("\(path) contains the value of a Secret from Env; refusing to send it")
@@ -167,7 +189,7 @@ public struct SiteServer<Route: Routable>: Sendable {
                 let etag = DistIndex.etag(for: body)
                 var headers = [("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", page.cacheControl), ("ETag", etag)]
                 if let modified = page.lastModified { headers.append(("Last-Modified", HTTPDate.string(modified))) }
-                headers += site.security.pageHeaders(stage: site.stage, target: .server)
+                headers += site.security.pageHeaders(stage: site.stage, target: .server, basePath: site.basePath)
                 headers = withPageSecurity(headers, for: route)
                 if Self.notModified(request: request, etag: etag, lastModified: page.lastModified) {
                     return ServedResponse(status: 304, headers: headers.filter { $0.0 != "Content-Type" }, body: Data())
@@ -205,11 +227,11 @@ public struct SiteServer<Route: Routable>: Sendable {
         guard let entry = prebuilt.index.pages[route.path] else {
             // A redirect page from the build: no index entry, served as written.
             return ServedResponse(status: 200, headers: [("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", "public, max-age=0, must-revalidate")]
-                + site.security.pageHeaders(stage: site.stage, target: .server), body: body)
+                + site.security.pageHeaders(stage: site.stage, target: .server, basePath: site.basePath), body: body)
         }
         var headers = [("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", entry.cacheControl ?? CachePolicy.default.headerValue(for: .prerender)), ("ETag", entry.etag)]
         if let modified = entry.lastModified { headers.append(("Last-Modified", HTTPDate.string(modified))) }
-        headers += site.security.pageHeaders(stage: site.stage, target: .server)
+        headers += site.security.pageHeaders(stage: site.stage, target: .server, basePath: site.basePath)
         headers = withPageSecurity(headers, for: route)
         if Self.notModified(request: request, etag: entry.etag, lastModified: entry.lastModified) {
             return ServedResponse(status: 304, headers: headers.filter { $0.0 != "Content-Type" }, body: Data())
@@ -220,7 +242,7 @@ public struct SiteServer<Route: Routable>: Sendable {
     private func prebuiltNotFound() -> ServedResponse {
         ServedResponse(
             status: 404,
-            headers: [("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", "no-cache")] + site.security.pageHeaders(stage: site.stage, target: .server),
+            headers: [("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", "no-cache")] + site.security.pageHeaders(stage: site.stage, target: .server, basePath: site.basePath),
             body: prebuiltFile("404.html") ?? Data("Not Found".utf8)
         )
     }
@@ -232,7 +254,7 @@ public struct SiteServer<Route: Routable>: Sendable {
     /// The site's error page with status 500: `500.html` in production, rendered otherwise.
     /// Falls back to plain text if the error page itself fails.
     private func errorResponse() async -> ServedResponse {
-        let headers = [("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", "no-store")] + site.security.pageHeaders(stage: site.stage, target: .server)
+        let headers = [("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", "no-store")] + site.security.pageHeaders(stage: site.stage, target: .server, basePath: site.basePath)
         if prebuilt != nil, let body = prebuiltFile("500.html") {
             return ServedResponse(status: 500, headers: headers, body: body)
         }
@@ -247,7 +269,7 @@ public struct SiteServer<Route: Routable>: Sendable {
         guard let page = try? await renderer.renderStatusPage(site.notFound, status: 404) else { return plain(404, "Not Found") }
         return ServedResponse(
             status: 404,
-            headers: [("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", "no-cache")] + site.security.pageHeaders(stage: site.stage, target: .server),
+            headers: [("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", "no-cache")] + site.security.pageHeaders(stage: site.stage, target: .server, basePath: site.basePath),
             body: Data(page.html.utf8)
         )
     }

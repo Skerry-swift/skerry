@@ -30,8 +30,15 @@ public enum Stage: String, Sendable {
 /// Site-wide configuration: identity, pages, layout, robots and security policy.
 public struct Site<Route: Routable>: Sendable {
     public var name: String
-    /// Absolute origin such as `https://example.com`, without a trailing slash.
+    /// Absolute URL of the site's root without a trailing slash: an origin such as
+    /// `https://example.com`, or an origin and a path, `https://user.github.io/repo`, for a
+    /// site hosted under a path.
     public let baseURL: String
+    /// The path part of `baseURL`: empty at the root of an origin, `/repo` under a path.
+    /// Route paths, asset `href`s and redirect paths stay relative to the site's root (and
+    /// files in the output keep those paths); the framework adds this prefix wherever it
+    /// writes one into a page, a response header or a host rule file. See ``href(_:)``.
+    public let basePath: String
     public var description: String?
     /// BCP 47 language for `<html lang>`, dates and `inLanguage`.
     public var language: String
@@ -101,6 +108,9 @@ public struct Site<Route: Routable>: Sendable {
         precondition(url.hasPrefix("https://") || url.hasPrefix("http://"), "Site url must be absolute, got \(url)")
         self.name = name
         self.baseURL = url.hasSuffix("/") ? String(url.dropLast()) : url
+        let afterScheme = baseURL[baseURL.range(of: "://")!.upperBound...]
+        self.basePath = afterScheme.firstIndex(of: "/").map { String(afterScheme[$0...]) } ?? ""
+        precondition(!basePath.contains("?") && !basePath.contains("#") && !basePath.contains("//"), "Site url must be an origin with an optional path, got \(url)")
         self.description = description
         self.language = language
         self.publisher = publisher
@@ -143,6 +153,12 @@ public struct Site<Route: Routable>: Sendable {
     /// Absolute URL of a route.
     public func url(for route: Route) -> String {
         baseURL + route.path
+    }
+
+    /// The URL path a browser requests for a path relative to the site's root, such as a
+    /// route's `path` or an asset's `href`: `/repo/blog/` for `/blog/` under `/repo`.
+    public func href(_ path: String) -> String {
+        basePath + path
     }
 }
 
@@ -223,7 +239,9 @@ public struct Robots<Route: Routable>: Sendable {
         rules.filter { $0.userAgent == "*" }.flatMap(\.disallow).contains { path.hasPrefix($0) }
     }
 
-    func render(sitemapURL: String, stage: Stage) -> String {
+    /// `basePath` prefixes each rule. robots.txt only takes effect at the root of an
+    /// origin, so a site under a path gets a file to merge into the origin's own.
+    func render(sitemapURL: String, basePath: String = "", stage: Stage) -> String {
         // Outside production crawling stays allowed, so crawlers can fetch pages and see the
         // `X-Robots-Tag: noindex` every response carries. A `Disallow: /` would hide that
         // header, and a linked staging URL could still be indexed (FACT-CHECK.md row 1).
@@ -247,7 +265,7 @@ public struct Robots<Route: Routable>: Sendable {
             if paths.isEmpty {
                 out += "Disallow:\n"
             } else {
-                for path in paths { out += "Disallow: \(path)\n" }
+                for path in paths { out += "Disallow: \(basePath + path)\n" }
             }
             out += "\n"
         }
