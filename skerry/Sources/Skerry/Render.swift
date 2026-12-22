@@ -54,6 +54,14 @@ public struct RenderedPage: Sendable {
     public let records: [any Sendable]
     /// Files the page preloads, from extensions.
     public let preloads: [Preload]
+    /// Headers components added, such as `Set-Cookie`.
+    public let responseHeaders: [(String, String)]
+    /// True when the page holds something made for one visitor, such as a form's token.
+    let isPersonal: Bool
+    /// The inline scripts the framework wrote, which the page's CSP allows by hash.
+    public let scripts: [PageScript]
+    /// What `scripts` weigh, compressed.
+    public let scriptWeights: [RouteWeight.Contributor]
 
     var sitemapDate: Date? { lastModified }
 }
@@ -91,7 +99,10 @@ public struct SiteRenderer<Route: Routable>: Sendable {
             default:
                 throw SiteBuildError([PageKindCheck.neitherKind(route: route, pageType: pageType)])
             }
-            return .page(try await document(for: page, route: route, status: 200))
+            // A prerendered page's components never see a request, even in development, so
+            // what the build would refuse shows up there too.
+            let visible = pageType is any OnDemandPage<Route>.Type ? request ?? RequestInfo(method: "GET", headers: [:]) : nil
+            return .page(try await render(page, layout: site.layout, route: route, status: 200, request: visible))
         } catch PageError.redirect(let target, let permanent) {
             return .redirect(location: target.path, permanent: permanent)
         }
@@ -112,14 +123,14 @@ public struct SiteRenderer<Route: Routable>: Sendable {
     }
 
     private func render<P: PageContent<Route>, L: SiteLayout>(
-        _ page: P, layout: L, route: Route?, status: Int
+        _ page: P, layout: L, route: Route?, status: Int, request: RequestInfo? = nil
     ) async throws -> RenderedPage {
         let meta = page.meta
         var trail: [Breadcrumb]?
         if let route, meta.showsBreadcrumbs {
             trail = try await breadcrumbTrail(for: route, meta: meta)
         }
-        let context = RenderContext(currentPath: route?.path, language: site.language, basePath: site.basePath, breadcrumbs: trail, extensions: site.extensions, stage: site.stage)
+        let context = RenderContext(currentPath: route?.path, language: site.language, basePath: site.basePath, breadcrumbs: trail, extensions: site.extensions, stage: site.stage, request: request)
         let canonical: String? = switch meta.canonical {
         case .current: route.map(site.url(for:))
         case .route(let other): site.url(for: other)
@@ -143,14 +154,24 @@ public struct SiteRenderer<Route: Routable>: Sendable {
         }
         var warnings: [String] = []
         for warning in context.layoutWarnings where !warnings.contains(warning) { warnings.append(warning) }
+        let scriptWeights = context.scripts.map { script in
+            let source = Data(script.source.utf8)
+            return RouteWeight.Contributor(kind: .js, name: script.name, size: ByteSize(bytes: ByteMeasure.inProcess(source, method: ByteMeasure.fallbackMethod)), uncompressed: source.count)
+        }
+        var scriptProblems: [String] = []
+        if let route, let problem = site.budgets.scriptProblem(for: route, scripts: scriptWeights) {
+            if site.budgets.budget(for: route).severity == .error { scriptProblems.append(problem) } else { warnings.append(problem) }
+        }
+        let storable = !context.isUncacheable && !context.responseHeaders.contains { $0.0.lowercased() == "set-cookie" }
         return RenderedPage(
             html: html, status: status, noindex: meta.noindex, links: context.linkedRoutes,
             fragmentLinks: context.linkedFragments, anchors: context.anchors, lastModified: meta.sitemapDate,
-            cacheControl: route.map { meta.cachePolicy.headerValue(for: site.rendering(of: $0)) } ?? "no-cache",
+            cacheControl: !storable ? "no-store" : route.map { meta.cachePolicy.headerValue(for: site.rendering(of: $0)) } ?? "no-cache",
             contentModelProblems: context.contentModelProblems + context.remoteImageOrigins.subtracting(site.security.imageOrigins).sorted().map {
                 "an image loads from \($0), which the CSP blocks; allow it with SecurityPolicy.allowImages(from:)"
-            } + JSONLDGraph<Route>.problems(in: jsonLD) + headMetaProblems + MarkupCheck.problems(in: html) + head.problems.map { "\(P.self) \($0)" },
-            layoutStylesheet: layoutStylesheet, warnings: warnings, records: context.recorded, preloads: head.preloads
+            } + JSONLDGraph<Route>.problems(in: jsonLD) + headMetaProblems + MarkupCheck.problems(in: html) + head.problems.map { "\(P.self) \($0)" } + scriptProblems,
+            layoutStylesheet: layoutStylesheet, warnings: warnings, records: context.recorded, preloads: head.preloads,
+            responseHeaders: context.responseHeaders, isPersonal: !storable, scripts: context.scripts, scriptWeights: scriptWeights
         )
     }
 }

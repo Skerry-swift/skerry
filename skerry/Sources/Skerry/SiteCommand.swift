@@ -68,7 +68,7 @@ public enum SiteCommand {
                 for (name, value) in report.pageHeaders { print("  \(name): \(value)") }
                 return 0
             case "dev" where serve == nil, "preview":
-                FileHandle.standardError.write(Data("skerry: `\(command)` is a command of the Skerry tool, which holds the localhost server so the site does not compile it. Run `swift run Skerry \(command)`.\n".utf8))
+                FileHandle.standardError.write(Data("skerry: `\(command)` is a command of the Skerry tool, which holds the localhost server so the site does not compile it. Run `swift run skerry \(command)`.\n".utf8))
                 return 64
             case "serve", "dev":
                 guard let serve else {

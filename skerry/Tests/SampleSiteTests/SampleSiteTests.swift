@@ -9,7 +9,9 @@ import Testing
 /// The sample with a placeholder image encoder, so these tests run without libvips;
 /// SkerryImagesTests builds it with libvips.
 let site: Site<Route> = {
-    var site = makeSampleSite(stage: .production)
+    // A production server needs a key to sign sessions and forms.
+    let variables = ["SKERRY_STAGE": "production", "SESSION_KEY": String(repeating: "k", count: 40)]
+    var site = makeSampleSite(env: try! Env.load(SampleEnv.self, from: variables))
     site.imageEncoder = PlaceholderImageEncoder()
     return site
 }()
@@ -41,9 +43,9 @@ struct SnapshotTests {
 struct SampleRouteTests {
     @Test func everyRouteRenders() async throws {
         let check = try await checkEveryRoute(site)
-        #expect(Set(check.prerendered) == ["/", "/about/", "/posts/escaping-by-default/", "/posts/typed-routes/", "/posts/hello-world/"])
-        // Reached only through links: the home page's topics and the search form's action.
-        #expect(Set(check.onDemand) == ["/search/?q=swift", "/search/?q=security", "/search/"])
+        #expect(Set(check.prerendered) == ["/", "/about/", "/posts/escaping-by-default/", "/posts/typed-routes/", "/posts/hello-world/", "/subscribe/thanks/"])
+        // Reached only through links: the home page's topics, the search form's action and the about page.
+        #expect(Set(check.onDemand) == ["/search/?q=swift", "/search/?q=security", "/search/", "/subscribe/"])
     }
 
     @Test func fragmentLinkLandsOnAHeading() async throws {
@@ -126,7 +128,7 @@ struct SampleBuildTests {
         let out = FileManager.default.temporaryDirectory.appending(path: "sample-dist-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: out) }
         let report = try await StaticBuilder(site: site, outputDirectory: out).build()
-        #expect(report.pages.count == 5)
+        #expect(report.pages.count == 6)
         func read(_ path: String) throws -> String { try String(contentsOf: out.appending(path: path), encoding: .utf8) }
 
         #expect(try read("index.html").hasPrefix("<!DOCTYPE html>"))

@@ -78,14 +78,36 @@ public struct RequestContext<Route: Routable>: Sendable {
 public struct RequestInfo: Sendable {
     public let method: String
     public let headers: [String: String]
+    /// The request body, empty for GET and HEAD. Servers refuse bodies over
+    /// ``SiteServer/maxBodySize`` before they get here.
+    public let body: Data
+    /// The query string without its `?`, still percent-encoded.
+    public let query: String?
+    /// The IP address of the connection, when the server knows it. Behind a proxy it is the
+    /// proxy's; see `Site.trustedProxies` in SkerryActions.
+    public let clientAddress: String?
 
-    public init(method: String, headers: [String: String]) {
+    public init(method: String, headers: [String: String], body: Data = Data(), query: String? = nil, clientAddress: String? = nil) {
+        self.query = query
+        self.clientAddress = clientAddress
         self.method = method
         self.headers = Dictionary(headers.map { ($0.key.lowercased(), $0.value) }, uniquingKeysWith: { $1 })
+        self.body = body
     }
 
     public func header(_ name: String) -> String? {
         headers[name.lowercased()]
+    }
+
+    /// The value of a cookie the browser sent; the first when a name repeats.
+    public func cookie(_ name: String) -> String? {
+        for pair in (header("cookie") ?? "").split(separator: ";") {
+            let parts = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            if parts.count == 2, parts[0].trimmingCharacters(in: .whitespaces) == name {
+                return parts[1].trimmingCharacters(in: .whitespaces)
+            }
+        }
+        return nil
     }
 }
 

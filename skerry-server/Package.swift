@@ -42,5 +42,18 @@ let package = Package(
             ],
             path: "Examples/SampleSite"
         ),
+
+        // The sample site over real sockets, through Hummingbird.
+        .testTarget(
+            name: "SkerryServerTests",
+            dependencies: [
+                "SkerryServer",
+                .product(name: "SampleSiteKit", package: "skerry"),
+                .product(name: "SkerryActions", package: "skerry"),
+                .product(name: "SkerryAssets", package: "skerry"),
+                .product(name: "Hummingbird", package: "hummingbird"),
+                .product(name: "HummingbirdTesting", package: "hummingbird"),
+            ]
+        ),
     ]
 )

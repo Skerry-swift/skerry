@@ -19,12 +19,15 @@ public struct HTTPRequest: Sendable {
     public var query: String?
     /// Header names are lowercased.
     public var headers: [String: String]
+    /// The request body, up to ``LocalHTTPServer/maxBodySize``.
+    public var body: Data
 
-    public init(method: String, path: String, query: String? = nil, headers: [String: String] = [:]) {
+    public init(method: String, path: String, query: String? = nil, headers: [String: String] = [:], body: Data = Data()) {
         self.method = method
         self.path = path
         self.query = query
         self.headers = headers
+        self.body = body
     }
 
     /// Parses a request head: the request line and header lines, without the blank line.
@@ -43,6 +46,7 @@ public struct HTTPRequest: Sendable {
             query = nil
         }
         headers = [:]
+        body = Data()
         for line in lines {
             guard let colon = line.firstIndex(of: ":") else { continue }
             let name = line[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
@@ -76,9 +80,12 @@ public struct LocalServerError: Error, CustomStringConvertible {
 /// no dependencies, so static-only sites can serve themselves without skerry-server.
 ///
 /// It is not for production: one thread per connection, `Connection: close` on every
-/// response, no TLS, no request bodies beyond 1 MB, and a 10 s read timeout.
+/// response, no TLS, bodies only with `Content-Length` and up to 1 MB, and a 10 s read timeout.
 public final class LocalHTTPServer: Sendable {
     public typealias Handler = @Sendable (HTTPRequest) async -> HTTPResponse
+
+    /// The largest request body it reads; a larger one gets 413.
+    public static let maxBodySize = 1 << 20
 
     private let socket: Int32
     /// The port it listens on; differs from the one asked for when that was 0.
@@ -168,25 +175,34 @@ public final class LocalHTTPServer: Sendable {
         setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &yes, socklen_t(MemoryLayout<Int32>.size))
         #endif
 
-        guard let (head, leftover) = readHead(client), let request = HTTPRequest(head: head) else {
-            send(client, HTTPResponse(status: 400, headers: [("Content-Type", "text/plain; charset=utf-8")], body: Data("Bad Request\n".utf8)), head: false)
+        guard let (head, leftover) = readHead(client), var request = HTTPRequest(head: head) else {
+            send(client, plain(400, "Bad Request"), head: false)
             return
         }
-        // Drain a small body (a CSP report, say) so closing the socket does not reset it.
-        if let length = request.headers["content-length"].flatMap(Int.init), length > leftover, length <= 1 << 20 {
-            var remaining = length - leftover
-            var buffer = [UInt8](repeating: 0, count: 16 * 1024)
-            while remaining > 0 {
-                let count = recv(client, &buffer, min(buffer.count, remaining), 0)
-                if count <= 0 { break }
-                remaining -= count
+        if request.headers["transfer-encoding"] != nil {
+            send(client, plain(411, "Length Required"), head: false)
+            return
+        }
+        if let declared = request.headers["content-length"] {
+            guard let length = Int(declared), length >= 0 else {
+                send(client, plain(400, "Bad Request"), head: false)
+                return
             }
+            guard length <= maxBodySize else {
+                send(client, plain(413, "Content Too Large"), head: false)
+                return
+            }
+            guard let body = readBody(client, length: length, leftover: leftover) else {
+                send(client, plain(400, "Bad Request"), head: false)
+                return
+            }
+            request.body = body
         }
 
         let started = Date()
         let box = ResponseBox()
         let done = DispatchSemaphore(value: 0)
-        Task {
+        Task { [request] in
             box.response = await handler(request)
             done.signal()
         }
@@ -201,9 +217,26 @@ public final class LocalHTTPServer: Sendable {
         }
     }
 
-    /// Reads up to the blank line ending the request head. Returns the head and how many
-    /// body bytes were read past it.
-    private static func readHead(_ client: Int32) -> (String, Int)? {
+    private static func plain(_ status: Int, _ text: String) -> HTTPResponse {
+        HTTPResponse(status: status, headers: [("Content-Type", "text/plain; charset=utf-8")], body: Data((text + "\n").utf8))
+    }
+
+    /// Reads a body of `length` bytes, starting with those read past the head; nil when the
+    /// connection ends or times out first.
+    private static func readBody(_ client: Int32, length: Int, leftover: [UInt8]) -> Data? {
+        var body = Data(leftover.prefix(length))
+        var buffer = [UInt8](repeating: 0, count: 16 * 1024)
+        while body.count < length {
+            let count = recv(client, &buffer, min(buffer.count, length - body.count), 0)
+            if count <= 0 { return nil }
+            body.append(contentsOf: buffer[0..<count])
+        }
+        return body
+    }
+
+    /// Reads up to the blank line ending the request head. Returns the head and the body
+    /// bytes read past it.
+    private static func readHead(_ client: Int32) -> (String, [UInt8])? {
         var data = [UInt8]()
         var buffer = [UInt8](repeating: 0, count: 4096)
         let end: [UInt8] = [13, 10, 13, 10]
@@ -212,7 +245,7 @@ public final class LocalHTTPServer: Sendable {
             if count <= 0 { return nil }
             data.append(contentsOf: buffer[0..<count])
             if let range = data.firstRange(of: end) {
-                return (String(decoding: data[..<range.lowerBound], as: UTF8.self), data.count - range.upperBound)
+                return (String(decoding: data[..<range.lowerBound], as: UTF8.self), Array(data[range.upperBound...]))
             }
         }
         return nil
@@ -248,6 +281,8 @@ public final class LocalHTTPServer: Sendable {
         case 403: "Forbidden"
         case 404: "Not Found"
         case 405: "Method Not Allowed"
+        case 411: "Length Required"
+        case 413: "Content Too Large"
         case 500: "Internal Server Error"
         default: "Status"
         }

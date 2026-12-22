@@ -147,6 +147,7 @@ struct AboutPage: PrerenderedPage {
             Heading("About")
             p { "\(author.name) writes about \(author.jobTitle ?? "software")." }
             p { ExternalLink("https://github.com/example") { "Code on GitHub" } }
+            p { Link(to: .subscribe) { "Get new posts by email" } }
         }
     }
 

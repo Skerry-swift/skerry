@@ -1,5 +1,6 @@
 import SampleShared
 import Skerry
+import SkerryActions
 import SkerryAssets
 
 let author = Person(
@@ -25,17 +26,22 @@ public struct SampleEnv: EnvConfig {
     public let siteURL: String
     /// Server-side only; never rendered. Unused by the pages, present to show the type.
     public let newsletterKey: Secret?
+    /// Signs sessions and forms; a production server needs it.
+    public let sessionKey: Secret?
 
     public init(from env: EnvReader) throws {
         stage = try env.stage()
         siteURL = try env.url("SITE_URL", default: "https://fieldnotes.example")
         newsletterKey = try env.optionalSecret("NEWSLETTER_API_KEY")
+        sessionKey = try env.optionalSecret("SESSION_KEY")
     }
 }
 
 /// The sample site, configured from `SampleEnv`.
 public func makeSampleSite(env: SampleEnv) -> Site<Route> {
-    makeSampleSite(stage: env.stage, url: env.siteURL)
+    var site = makeSampleSite(stage: env.stage, url: env.siteURL)
+    site.sessionKey = env.sessionKey
+    return site
 }
 
 /// The sample site's configuration.
@@ -46,13 +52,15 @@ public func makeSampleSite(stage: Stage = .fromEnvironment(), url: String = "htt
         description: "Notes on building a zero-JavaScript Swift web framework.",
         language: "en-US",
         publisher: .person(author),
-        pages: [HomePage.self, PostPage.self, AboutPage.self, SearchPage.self],
+        pages: [HomePage.self, PostPage.self, AboutPage.self, SearchPage.self, SubscribePage.self, ThanksPage.self],
         page: { route in
             switch route {
             case .home: HomePage.self
             case .about: AboutPage.self
             case .post: PostPage.self
             case .search: SearchPage.self
+            case .subscribe: SubscribePage.self
+            case .thanks: ThanksPage.self
             }
         },
         layout: SampleLayout(),
@@ -67,5 +75,6 @@ public func makeSampleSite(stage: Stage = .fromEnvironment(), url: String = "htt
         stage: stage
     )
     site.fonts = [.sourceSerif]
+    site.actions = [subscribe]
     return site
 }
