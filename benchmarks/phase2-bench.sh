@@ -4,11 +4,11 @@
 # results-phase2/raw.csv, with the power source of each run.
 #
 #   ./generate_images.sh            # once: writes the 5,000 source images
-#   BASE=/path/to/main/swift-astro ./phase2-bench.sh
+#   BASE=/path/to/main/skerry ./phase2-bench.sh
 #
 # COLD_RUNS (default 2) sets the runs of the slow image steps, RUNS (default 3) the rest.
 #
-# BASE is a checkout of swift-astro before phase 2 (for the no-image compile comparison).
+# BASE is a checkout of skerry before phase 2 (for the no-image compile comparison).
 #
 # Steps (STEPS="compile cold warm" by default):
 #   compile  no-image site, cold `swift build -c release`, BASE against this checkout,
@@ -25,8 +25,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 RUNS=${RUNS:-3}
 COLD_RUNS=${COLD_RUNS:-2}
-CURRENT=$(cd ../swift-astro && pwd)
-BASE=${BASE:?set BASE to a swift-astro checkout from before phase 2}
+CURRENT=$(cd ../skerry && pwd)
+BASE=${BASE:?set BASE to a skerry checkout from before phase 2}
 OUT=$PWD/results-phase2
 mkdir -p "$OUT/logs"
 CSV=$OUT/raw.csv
@@ -62,15 +62,15 @@ for step in ${STEPS:-compile noop cold cold-e0 cold-compile warm restore}; do
         for config in base current; do
           path=$BASE; [ $config = current ] && path=$CURRENT
           (cd swift-site && rm -rf .build-phase2-$config.noindex
-           export SWIFT_ASTRO_PATH=$path
+           export SKERRY_PATH=$path
            unset BLOG_IMAGES
            swift package --scratch-path .build-phase2-$config.noindex resolve > /dev/null 2>&1
            measure "noimages-$config" cold "$i" compile -- swift build -c release --scratch-path .build-phase2-$config.noindex)
         done
-        mv "$ASIDE" swift-site/Sources/BlogSite/Assets; trap - EXIT ;;
+        [ -d "$ASIDE" ] && mv "$ASIDE" swift-site/Sources/BlogSite/Assets; trap - EXIT ;;
       cold)
-        (cd swift-site && rm -rf $SCRATCH_IMG dist-images.noindex .swift-astro-build
-         export SWIFT_ASTRO_PATH=$CURRENT BLOG_IMAGES=1
+        (cd swift-site && rm -rf $SCRATCH_IMG dist-images.noindex .skerry-build
+         export SKERRY_PATH=$CURRENT BLOG_IMAGES=1
          swift package --scratch-path $SCRATCH_IMG resolve > /dev/null 2>&1
          measure images cold "$i" compile -- swift build -c release --scratch-path $SCRATCH_IMG
          measure images cold "$i" site -- env BLOG_CONTENT=$CONTENT $SCRATCH_IMG/release/BlogSite build --out dist-images.noindex) ;;
@@ -80,31 +80,31 @@ for step in ${STEPS:-compile noop cold cold-e0 cold-compile warm restore}; do
         trap '[ -d "$ASIDE" ] && mv "$ASIDE" swift-site/Sources/BlogSite/Assets' EXIT
         for config in base current; do
           path=$BASE; [ $config = current ] && path=$CURRENT
-          (cd swift-site && export SWIFT_ASTRO_PATH=$path && unset BLOG_IMAGES
+          (cd swift-site && export SKERRY_PATH=$path && unset BLOG_IMAGES
            swift build -c release --scratch-path .build-phase2-$config.noindex > /dev/null 2>&1
            measure "noimages-$config" noop "$i" compile -- swift build -c release --scratch-path .build-phase2-$config.noindex)
         done
-        mv "$ASIDE" swift-site/Sources/BlogSite/Assets; trap - EXIT ;;
+        [ -d "$ASIDE" ] && mv "$ASIDE" swift-site/Sources/BlogSite/Assets; trap - EXIT ;;
       cold-compile)
         (cd swift-site && rm -rf $SCRATCH_IMG
-         export SWIFT_ASTRO_PATH=$CURRENT BLOG_IMAGES=1
+         export SKERRY_PATH=$CURRENT BLOG_IMAGES=1
          swift package --scratch-path $SCRATCH_IMG resolve > /dev/null 2>&1
          measure images cold-compile "$i" compile -- swift build -c release --scratch-path $SCRATCH_IMG) ;;
       cold-e0)
-        (cd swift-site && rm -rf dist-images-e0.noindex .swift-astro-build-e0
-         export SWIFT_ASTRO_PATH=$CURRENT BLOG_IMAGES=1
+        (cd swift-site && rm -rf dist-images-e0.noindex .skerry-build-e0
+         export SKERRY_PATH=$CURRENT BLOG_IMAGES=1
          [ -x $SCRATCH_IMG/release/BlogSite ] || swift build -c release --scratch-path $SCRATCH_IMG > /dev/null 2>&1
-         measure images-effort0 cold "$i" site -- env BLOG_CONTENT=$CONTENT BLOG_AVIF_EFFORT=0 $SCRATCH_IMG/release/BlogSite build --out dist-images-e0.noindex --image-cache .swift-astro-build-e0) ;;
+         measure images-effort0 cold "$i" site -- env BLOG_CONTENT=$CONTENT BLOG_AVIF_EFFORT=0 $SCRATCH_IMG/release/BlogSite build --out dist-images-e0.noindex --image-cache .skerry-build-e0) ;;
       warm)
         (cd swift-site
-         export SWIFT_ASTRO_PATH=$CURRENT BLOG_IMAGES=1
+         export SKERRY_PATH=$CURRENT BLOG_IMAGES=1
          [ -x $SCRATCH_IMG/release/BlogSite ] || swift build -c release --scratch-path $SCRATCH_IMG > /dev/null 2>&1
          [ -d dist-images.noindex ] || env BLOG_CONTENT=$CONTENT $SCRATCH_IMG/release/BlogSite build --out dist-images.noindex > /dev/null 2>&1
          measure images warm "$i" compile -- swift build -c release --scratch-path $SCRATCH_IMG
          measure images warm "$i" site -- env BLOG_CONTENT=$CONTENT $SCRATCH_IMG/release/BlogSite build --out dist-images.noindex) ;;
       restore)
         (cd swift-site && rm -rf dist-images.noindex
-         export SWIFT_ASTRO_PATH=$CURRENT BLOG_IMAGES=1
+         export SKERRY_PATH=$CURRENT BLOG_IMAGES=1
          measure images restore "$i" site -- env BLOG_CONTENT=$CONTENT $SCRATCH_IMG/release/BlogSite build --out dist-images.noindex) ;;
     esac
   done

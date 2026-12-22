@@ -1,4 +1,4 @@
-import SwiftAstro
+import Skerry
 
 struct LandingLayout: SiteLayout {
     var pageHeader: some HTML {
@@ -6,7 +6,7 @@ struct LandingLayout: SiteLayout {
             div(.class("container bar")) {
                 Link(to: .home) {
                     Img(decorative: .logoSvg, width: 28, height: 28, loading: .eager)
-                    span { "swift-astro" }
+                    span { "skerry" }
                 }
                 .attributes(.class("brand"))
                 Nav(label: "Main") {
@@ -26,7 +26,7 @@ struct LandingLayout: SiteLayout {
                 div(.class("footer-brand")) {
                     p(.class("brand")) {
                         Img(decorative: .logoSvg, width: 24, height: 24)
-                        span { "swift-astro" }
+                        span { "skerry" }
                     }
                     p(.class("muted")) { "HTML-first websites, typed end to end in Swift." }
                 }
@@ -39,7 +39,7 @@ struct LandingLayout: SiteLayout {
                     }
                 }
                 p(.class("muted small legal")) {
-                    "© 2026 the swift-astro contributors. Built with swift-astro; this page ships no JavaScript."
+                    "© 2026 the Skerry contributors. Built with Skerry; this page ships no JavaScript."
                 }
             }
         }

@@ -2,7 +2,7 @@
 # Runs every benchmark measurement and appends one CSV row per run to results/raw.csv.
 #
 #   ./bench.sh [runs]        # default 5
-#   SWIFT_ASTRO_PATH=../swift-astro ./bench.sh 5
+#   SKERRY_PATH=../skerry ./bench.sh 5
 #                            # re-run against a fixed package: Swift configurations use that
 #                            # checkout instead of patched/ and patched-fast/, and rows go to
 #                            # results-after-fixes/raw.csv so the original results stay intact
@@ -15,8 +15,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 BENCH=$PWD
 RUNS=${1:-5}
-if [ -n "${SWIFT_ASTRO_PATH:-}" ]; then
-  FIXED=$(cd "$SWIFT_ASTRO_PATH" && pwd)
+if [ -n "${SKERRY_PATH:-}" ]; then
+  FIXED=$(cd "$SKERRY_PATH" && pwd)
   OUT=$BENCH/results-after-fixes
 else
   FIXED=""
@@ -25,8 +25,8 @@ fi
 mkdir -p "$OUT/logs"
 CSV=$OUT/raw.csv
 [ -f "$CSV" ] || echo "config,kind,run,phase,seconds,max_rss_bytes,load1,power" > "$CSV"
-PATCHED=../patched/swift-astro
-FAST=../patched-fast/swift-astro
+PATCHED=../patched/skerry
+FAST=../patched-fast/skerry
 ASTRO="node node_modules/astro/bin/astro.mjs"
 
 # measure CONFIG KIND RUN PHASE -- command...
@@ -53,7 +53,7 @@ measure() {
 swift_cold() { # CONFIG RUN ASTROPATH SCRATCH CONTENT [env...]
   local config=$1 i=$2 path=$3 scratch=$4 content=$5; shift 5
   (cd swift-site && rm -rf "$scratch" dist.noindex
-   export SWIFT_ASTRO_PATH=$path
+   export SKERRY_PATH=$path
    measure "$config" cold "$i" resolve -- swift package --scratch-path "$scratch" resolve
    measure "$config" cold "$i" compile -- swift build -c release --scratch-path "$scratch"
    measure "$config" cold "$i" site -- env BLOG_CONTENT="$content" "$@" "$scratch/release/BlogSite" build --out dist.noindex)
@@ -61,14 +61,14 @@ swift_cold() { # CONFIG RUN ASTROPATH SCRATCH CONTENT [env...]
 
 prime_swift() { # ASTROPATH SCRATCH CONTENT [env...]
   local path=$1 scratch=$2 content=$3; shift 3
-  (cd swift-site && SWIFT_ASTRO_PATH=$path swift build -c release --scratch-path "$scratch" > /dev/null 2>&1
+  (cd swift-site && SKERRY_PATH=$path swift build -c release --scratch-path "$scratch" > /dev/null 2>&1
    env BLOG_CONTENT="$content" "$@" "$scratch/release/BlogSite" build --out dist.noindex > /dev/null 2>&1)
 }
 
 swift_warm() { # CONFIG RUN ASTROPATH SCRATCH CONTENT [env...]
   local config=$1 i=$2 path=$3 scratch=$4 content=$5; shift 5
   (cd swift-site
-   export SWIFT_ASTRO_PATH=$path
+   export SKERRY_PATH=$path
    measure "$config" warm "$i" compile -- swift build -c release --scratch-path "$scratch"
    measure "$config" warm "$i" site -- env BLOG_CONTENT="$content" "$@" "$scratch/release/BlogSite" build --out dist.noindex)
 }
@@ -129,28 +129,28 @@ for step in $STEPS; do
         prime_astro "$BIG"; astro_warm astro "$i" "$BIG"
         prime_astro "$BIG" BENCH_ASTRO_DEFAULTS=1; astro_warm astro-defaults "$i" "$BIG" BENCH_ASTRO_DEFAULTS=1
         swift_warm swift "$i" "$PATCHED" .build.noindex "$BIG"
-        swift_warm swift-apple "$i" "$PATCHED" .build.noindex "$BIG" SWIFT_ASTRO_BUDGET_COMPRESSION=apple
-        swift_warm swift-fast-apple "$i" "$FAST" .build-fast.noindex "$BIG" SWIFT_ASTRO_BUDGET_COMPRESSION=apple ;;
+        swift_warm swift-apple "$i" "$PATCHED" .build.noindex "$BIG" SKERRY_BUDGET_COMPRESSION=apple
+        swift_warm swift-fast-apple "$i" "$FAST" .build-fast.noindex "$BIG" SKERRY_BUDGET_COMPRESSION=apple ;;
       fresh)
-        # Needs SWIFT_ASTRO_PATH. Astro has no build cache to keep, so its cold build is
+        # Needs SKERRY_PATH. Astro has no build cache to keep, so its cold build is
         # the counterpart; budgets on and off show what the budget pass costs.
-        [ -n "$FIXED" ] || { echo "the fresh step needs SWIFT_ASTRO_PATH"; exit 1; }
-        [ "$i" = 1 ] && (cd swift-site && SWIFT_ASTRO_PATH=$FIXED swift build -c release --scratch-path .build-fixed.noindex > /dev/null 2>&1)
+        [ -n "$FIXED" ] || { echo "the fresh step needs SKERRY_PATH"; exit 1; }
+        [ "$i" = 1 ] && (cd swift-site && SKERRY_PATH=$FIXED swift build -c release --scratch-path .build-fixed.noindex > /dev/null 2>&1)
         astro_cold astro-fresh "$i" "$BIG"
         swift_fresh swift-fixed "$i" .build-fixed.noindex "$BIG"
         swift_fresh swift-fixed-budgets-off "$i" .build-fixed.noindex "$BIG" BLOG_BUDGETS=off ;;
       tuned)
-        # Astro with build.concurrency raised, at 5,000 posts. Needs SWIFT_ASTRO_PATH.
-        [ -n "$FIXED" ] || { echo "the tuned step needs SWIFT_ASTRO_PATH"; exit 1; }
-        [ "$i" = 1 ] && (cd swift-site && SWIFT_ASTRO_PATH=$FIXED swift build -c release --scratch-path .build-fixed.noindex > /dev/null 2>&1)
+        # Astro with build.concurrency raised, at 5,000 posts. Needs SKERRY_PATH.
+        [ -n "$FIXED" ] || { echo "the tuned step needs SKERRY_PATH"; exit 1; }
+        [ "$i" = 1 ] && (cd swift-site && SKERRY_PATH=$FIXED swift build -c release --scratch-path .build-fixed.noindex > /dev/null 2>&1)
         astro_cold astro-fresh "$i" "$BIG"
         astro_cold astro-c32 "$i" "$BIG" BENCH_ASTRO_CONCURRENCY=32
         swift_fresh swift-fixed "$i" .build-fixed.noindex "$BIG" ;;
       10k)
         # 10,000 posts: Astro at defaults, with build.concurrency 32, and with experimental
-        # parallelPrerender (10 workers); swift-astro cold (with compile) and fresh. Then warm
+        # parallelPrerender (10 workers); skerry cold (with compile) and fresh. Then warm
         # rebuilds, with Astro's experimental incrementalBuild as one configuration.
-        [ -n "$FIXED" ] || { echo "the 10k step needs SWIFT_ASTRO_PATH"; exit 1; }
+        [ -n "$FIXED" ] || { echo "the 10k step needs SKERRY_PATH"; exit 1; }
         astro_cold astro-10k "$i" "$HUGE"
         astro_cold astro-10k-c32 "$i" "$HUGE" BENCH_ASTRO_CONCURRENCY=32
         astro_cold astro-10k-par10 "$i" "$HUGE" BENCH_ASTRO_PARALLEL=1 BENCH_ASTRO_WORKERS=10

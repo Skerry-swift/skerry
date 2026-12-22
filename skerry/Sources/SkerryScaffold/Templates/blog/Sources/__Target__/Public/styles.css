@@ -1,0 +1,45 @@
+/* Colors and type. Layout (rows, columns, widths, spacing) comes from the layout
+   primitives in the Swift code, which write their own small stylesheet. Light and dark
+   follow the reader's system setting through light-dark(). */
+
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#ffffff, #121115);
+  --bg-alt: light-dark(#f6f5f3, #1b1a1f);
+  --text: light-dark(#1c1b1f, #f1eff4);
+  --muted: light-dark(#5c5862, #aaa5b1);
+  --border: light-dark(#e2dfe4, #2e2b33);
+  --accent: light-dark(#b93a0c, #ff9466);
+  --button-bg: light-dark(#b93a0c, #c2410c);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.6;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; color: var(--text); background: var(--bg); }
+img { max-width: 100%; height: auto; }
+a { color: var(--accent); text-underline-offset: .2em; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+h1, h2, h3 { line-height: 1.2; text-wrap: balance; }
+h1 { font-size: clamp(2.2rem, 6vw, 3.6rem); margin: 0 0 .5rem; }
+
+/* The skip link Skerry puts first on every page: hidden until focused. */
+.skip-link { position: absolute; left: -999px; }
+.skip-link:focus { left: 1rem; top: 1rem; padding: .5rem 1rem; background: var(--bg); }
+
+.site-header { border-bottom: 1px solid var(--border); padding-block: .75rem; }
+.site-footer { border-top: 1px solid var(--border); margin-top: 3rem; color: var(--muted); }
+.brand { display: inline-flex; align-items: center; gap: .5rem; font-weight: 700; color: inherit; text-decoration: none; }
+.nav-links { display: flex; gap: 1.25rem; list-style: none; margin: 0; padding: 0; }
+
+.lede { font-size: 1.2rem; color: var(--muted); margin: 0; }
+.muted { color: var(--muted); }
+
+.post-card h2 { margin: 0; font-size: 1.4rem; }
+.post-card p { margin: .25rem 0; }
+.prose { font-size: 1.1rem; }
+.prose p { margin: 0 0 1.1em; }
+
+/* Breadcrumbs, from .breadcrumbs() and Breadcrumbs(). */
+nav[aria-label="Breadcrumb"] ol { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none; margin: 0 0 1rem; padding: 0; color: var(--muted); font-size: .9rem; }
+nav[aria-label="Breadcrumb"] li + li::before { content: "›"; margin-inline-end: .5rem; }
