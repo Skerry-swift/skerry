@@ -24,6 +24,8 @@ public struct SiteServer<Route: Routable>: Sendable {
     public let site: Site<Route>
     let renderer: SiteRenderer<Route>
     let assets: [String: PublicAsset]
+    /// The cache of on-demand pages, to invalidate from outside a request, such as a job.
+    public let cache: RouteCache
     /// Set in production: prerendered routes, assets, robots, sitemap and 404 come from
     /// the built directory, and only on-demand routes are rendered.
     let prebuilt: (directory: URL, index: DistIndex)?
@@ -32,6 +34,7 @@ public struct SiteServer<Route: Routable>: Sendable {
     public init(site: Site<Route>) {
         self.site = site
         self.renderer = SiteRenderer(site: site)
+        self.cache = RouteCache(provider: site.cacheProvider)
         self.assets = Dictionary(uniqueKeysWithValues: site.allAssets.map { ($0.href, $0) })
         self.prebuilt = nil
     }
@@ -41,6 +44,7 @@ public struct SiteServer<Route: Routable>: Sendable {
     public init(site: Site<Route>, prebuilt directory: URL) throws {
         self.site = site
         self.renderer = SiteRenderer(site: site)
+        self.cache = RouteCache(provider: site.cacheProvider)
         self.assets = Dictionary(uniqueKeysWithValues: site.allAssets.map { ($0.href, $0) })
         let problems = site.extensions.flatMap { $0.problems(stage: site.stage, serving: true) }
         if !problems.isEmpty { throw SiteBuildError(problems) }
@@ -116,7 +120,7 @@ public struct SiteServer<Route: Routable>: Sendable {
                     return nil
                 }
             },
-            errorResponse: { await errorResponse() }, log: { log($0) }
+            errorResponse: { await errorResponse() }, cache: cache, log: { log($0) }, extensions: site.extensions
         )
         for siteExtension in site.extensions {
             guard var response = await siteExtension.respond(toPost: request, context: context) else { continue }
@@ -134,15 +138,21 @@ public struct SiteServer<Route: Routable>: Sendable {
             guard method == "POST" else { return plain(405, "Method Not Allowed") }
             return ServedResponse(status: 204, headers: [("Cache-Control", "no-store")], body: Data())
         }
-        if method == "POST", let response = await postResponse(request, path: path) { return response }
+        let context = ExtensionServeContext(
+            prebuiltDirectory: prebuilt?.directory, assetHeaders: site.security.assetHeaders(stage: site.stage), stage: site.stage,
+            siteName: site.name, baseURL: site.baseURL, cache: cache, log: { log($0) }, extensions: site.extensions
+        )
+        if method == "POST" {
+            for siteExtension in site.extensions {
+                if let response = await siteExtension.respond(toPost: request, at: path, context: context) { return response }
+            }
+            if let response = await postResponse(request, path: path) { return response }
+        }
         guard method == "GET" || isHead else { return plain(405, "Method Not Allowed") }
 
-        if !site.extensions.isEmpty {
-            let context = ExtensionServeContext(prebuiltDirectory: prebuilt?.directory, assetHeaders: site.security.assetHeaders(stage: site.stage), stage: site.stage)
-            for siteExtension in site.extensions {
-                if let response = await siteExtension.respond(to: path, request: request, context: context) {
-                    return finish(response, head: isHead)
-                }
+        for siteExtension in site.extensions {
+            if let response = await siteExtension.respond(to: path, request: request, context: context) {
+                return finish(response, head: isHead)
             }
         }
         if let asset = assets[path], let data = prebuiltFile(String(path.dropFirst())) ?? (try? asset.data()) {
@@ -206,14 +216,57 @@ public struct SiteServer<Route: Routable>: Sendable {
         if let prebuilt, site.rendering(of: route) == .prerender {
             return finish(servePrebuilt(route, from: prebuilt, request: request), head: isHead)
         }
+        if let cached = await cachedResponse(for: route, request: request) { return finish(cached, head: isHead) }
+        return finish(await rendered(route, request: request), head: isHead)
+    }
+
+    /// A stored copy of the page. One past its `maxAge` is still sent within its
+    /// stale-while-revalidate time, while one request renders its replacement.
+    private func cachedResponse(for route: Route, request: RequestInfo) async -> ServedResponse? {
+        guard site.stage != .development else { return nil }
+        let key = route.path
+        let page: CachedPage
         do {
-            switch try await renderer.render(route, request: request) {
+            guard let found = try await cache.provider.page(for: key) else { return nil }
+            page = found
+        } catch {
+            // Without its cache the site is slower, not down.
+            log("the route cache failed: \(error)")
+            return nil
+        }
+        let age = Int(Date().timeIntervalSince(page.stored))
+        guard age < page.maxAge + page.staleWhileRevalidate else { return nil }
+        if age >= page.maxAge, cache.beginRefresh(key) {
+            let plain = RequestInfo(method: "GET", headers: [:])
+            Task {
+                _ = await rendered(route, request: plain)
+                cache.endRefresh(key)
+            }
+        }
+        return conditional(page.headers + [("Cache-Status", "skerry; hit; ttl=\(page.maxAge - age)")], page.body, lastModified: page.lastModified, request: request)
+    }
+
+    private func conditional(_ headers: [(String, String)], _ body: Data, lastModified: Date?, request: RequestInfo) -> ServedResponse {
+        let etag = headers.first { $0.0 == "ETag" }?.1 ?? ""
+        if Self.notModified(request: request, etag: etag, lastModified: lastModified) {
+            return ServedResponse(status: 304, headers: headers.filter { $0.0 != "Content-Type" }, body: Data())
+        }
+        return ServedResponse(status: 200, headers: headers, body: body)
+    }
+
+    private func rendered(_ route: Route, request: RequestInfo) async -> ServedResponse {
+        let path = route.path
+        let invalidations = cache.invalidations
+        let reads = RequestReads()
+        let pageCache = PageCache(routes: cache)
+        do {
+            switch try await renderer.render(route, request: request.noting(reads), cache: pageCache) {
             case .redirect(let target, let permanent):
                 return ServedResponse(status: permanent ? 308 : 307, headers: [("Location", locationHeader(target))], body: Data())
             case .page(let page):
                 if SecretRegistry.leaks(in: page.html) > 0 {
                     log("\(path) contains the value of a Secret from Env; refusing to send it")
-                    return finish(await errorResponse(), head: isHead)
+                    return await errorResponse()
                 }
                 if !page.contentModelProblems.isEmpty {
                     log("\(path): " + page.contentModelProblems.joined(separator: "; "))
@@ -224,24 +277,35 @@ public struct SiteServer<Route: Routable>: Sendable {
                 if let modified = page.lastModified { headers.append(("Last-Modified", HTTPDate.string(modified))) }
                 headers += site.security.pageHeaders(stage: site.stage, target: .server, basePath: site.basePath, scripts: page.scripts)
                 headers = withPageSecurity(headers, for: route) + page.responseHeaders
+                if let rule = pageCache.rule ?? site.cacheRules(route), rule.maxAge.seconds > 0 {
+                    let refusal = page.isPersonal ? "it sets a cookie or holds a form" : reads.all.isEmpty ? nil : "it read \(reads.all.joined(separator: ", ")) of the request"
+                    if let refusal {
+                        log("\(path) asked to be cached, but \(refusal), so other visitors must not get it; it was not stored")
+                    } else if site.stage == .development {
+                        log("\(path) would be cached for \(rule.maxAge.seconds) s\(rule.tags.isEmpty ? "" : ", until " + rule.tags.map { "\($0)" }.joined(separator: " or ") + " is invalidated")")
+                    } else {
+                        let stored = CachedPage(
+                            headers: headers, body: body, lastModified: page.lastModified, stored: Date(), maxAge: rule.maxAge.seconds,
+                            staleWhileRevalidate: rule.staleWhileRevalidate.seconds, tags: Set(rule.tags.map(\.cacheKey))
+                        )
+                        do { try await cache.store(stored, for: path, ifStill: invalidations) } catch { log("the route cache failed: \(error)") }
+                    }
+                }
                 if page.isPersonal {
                     // Never stored, so no validator to answer a 304 with.
                     headers.removeAll { $0.0 == "ETag" || $0.0 == "Last-Modified" }
-                    return finish(ServedResponse(status: 200, headers: headers, body: body), head: isHead)
+                    return ServedResponse(status: 200, headers: headers, body: body)
                 }
-                if Self.notModified(request: request, etag: etag, lastModified: page.lastModified) {
-                    return ServedResponse(status: 304, headers: headers.filter { $0.0 != "Content-Type" }, body: Data())
-                }
-                return finish(ServedResponse(status: 200, headers: headers, body: body), head: isHead)
+                return conditional(headers, body, lastModified: page.lastModified, request: request)
             }
         } catch PageError.notFound {
-            return finish(await notFound(), head: isHead)
+            return await notFound()
         } catch PageError.unauthorized {
             return plain(401, "Unauthorized")
         } catch {
             // Details are logged, never shown.
             log("\(path) failed: \(error)")
-            return finish(await errorResponse(), head: isHead)
+            return await errorResponse()
         }
     }
 

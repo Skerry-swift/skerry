@@ -1,4 +1,4 @@
-# Skerry: phases 1, 2 and 3a (page core, assets, forms and actions)
+# Skerry: phases 1, 2 and 3 (page core, assets, forms and actions, server data)
 
 ## Getting started
 
@@ -172,7 +172,7 @@ SKERRY_STAGE=production SESSION_KEY="$(openssl rand -base64 32)" swift run --pac
 - `build --out <dir>` writes to another directory. The builder only touches directories it created, which it recognises by the `.skerry-build` marker file. It updates them in place: unchanged files are left alone, and files a previous build wrote that this one did not are removed.
 - `build --previous <dir>` points at the last deploy's output, so the build can warn about URLs that left the sitemap. Without it, the build reads the `sitemap.xml` already in the output directory before replacing it.
 - The build prints each route's weight (compressed HTML, CSS, JS, Wasm, images, request count, largest contributors), how it was compressed, the redirects, the headers, and any warnings.
-- The sample reads its configuration through `Env` at startup (`SampleEnv`): `SKERRY_STAGE`, `SITE_URL` (default `https://fieldnotes.example`) and the optional secrets `NEWSLETTER_API_KEY` and `SESSION_KEY`. A production `serve` needs `SESSION_KEY`, at least 32 characters (`openssl rand -base64 32`), because the sample has a form. A malformed value stops the process with exit code 78 and lists every problem.
+- The sample reads its configuration through `Env` at startup (`SampleEnv`): `SKERRY_STAGE`, `SITE_URL` (default `https://fieldnotes.example`) and the optional secrets `NEWSLETTER_API_KEY`, `SESSION_KEY` and `API_KEY`, which turns on the JSON API. A production `serve` needs `SESSION_KEY`, at least 32 characters (`openssl rand -base64 32`), because the sample has a form. A malformed value stops the process with exit code 78 and lists every problem.
 - `SKERRY_STAGE=production|staging|development` sets the stage. Outside production, every response (pages, assets, `robots.txt`, redirects, errors) carries `X-Robots-Tag: noindex`, and `robots.txt` allows crawling, because a crawler that may not fetch a URL never sees its noindex and can still index it when something links to it (FACT-CHECK.md row 1). With `.metaFallback`, pages also get `<meta name="robots" content="noindex">`. Neither HSTS nor `upgrade-insecure-requests` is sent outside production. **Put staging behind authentication too**: noindex keeps pages out of search results, not out of reach. `serve` defaults to `development` so plain-http localhost works; only `production` serves from `dist/`.
 - Snapshot tests compare against `Tests/SampleSiteTests/__Snapshots__/`. If a snapshot is missing, the test writes it and fails once. To accept changes, run `SNAPSHOT_RECORD=1 swift test`.
 - To build with a specific toolchain, run `~/Library/Developer/Toolchains/swift-6.4.1-RELEASE.xctoolchain/usr/bin/swift build`.
@@ -243,13 +243,14 @@ Three packages. A static-only site depends on this one, `skerry`, uses the `Sker
 | `CZlib` | System zlib, for budget measurement where brotli is unavailable |
 | `SkerryAssets` | `Image`, `ImageAsset`, `FontFamily`, `FontFile`, the encoded-variant cache and the asset build and server steps, plugged into the core as a `SiteExtension`. Only sites with an `Assets/` folder depend on it. Also `PlaceholderImageEncoder`, for building sites with images in tests without libvips |
 | `SkerryActions` | `Form`, `Action`, `FormInput`, `FormError`, `Session`, the CSRF and spam checks and the form enhancer, plugged into the core as a `SiteExtension`. Only sites whose on-demand pages take form posts depend on it |
+| `SkerryDatabase` (package `../skerry-database`) | `context.db`: SQLite and Postgres, migrations and temporary databases for tests, in its own package so only sites with a database resolve the drivers and SwiftNIO |
 | `SkerryImages` + `CVips` (package `../skerry-images`) | The libvips encoder (`site.imageEncoder = .libvips`), in its own package so only sites with images link libvips or evaluate its pkg-config. `CVips` is the system library through pkg-config, with a header of small inline C functions, because libvips takes its options as variadic arguments that Swift cannot pass |
 | `SkerryTesting` | `render(_:at:in:)`, `checkEveryRoute(_:)`, `SchemaOrgValidator`, `snapshotMismatch(_:named:)` |
 | `SkerryHTTP` | A dependency-free HTTP/1.1 server on POSIX sockets for localhost, and `StaticSitePreview`, which serves a built folder with its `_headers` and `_redirects` applied as Cloudflare Pages does. Only the `skerry` tool depends on it; `Skerry` does not, so sites never compile it |
 | `SkerryScaffold` + `SkerryCLI` (product `skerry`) | The project templates and the `skerry` tool: `new <name> --template landing\|blog\|docs\|app`, and in a project `dev`, `build` and `preview`, plus `templates`. It does not depend on `Skerry`, so it builds in seconds |
 | `SkerryPlugin` + `SkerryCodegen` + `SkerryCodegenCore` | Build-tool plugin, no macros and no swift-syntax. Per target it generates the route enum from `routes.manifest`, `PublicAsset` symbols (content hash, SRI `integrity`, hashed `/_skerry/` URL) from `Public/`, `ImageAsset` and `FontFile` symbols from `Assets/` (dimensions and font metrics read in Swift), and the `Link`/`PageMeta` typealiases; it fails the build on a disallowed `import Elementary` |
 | `Examples/SampleShared` | The sample's `routes.manifest` (the generated `Route` enum), route history and posts, which a future client target can share |
-| `Examples/SampleSiteKit`, `../skerry-server/Examples/SampleSite` | The sample site: home (collection), three posts (articles), about (profile), search and subscribe (on-demand), the thanks page, not-found. The kit is a library product here so the executable in the server package can use it |
+| `Examples/SampleSiteKit`, `../skerry-server/Examples/SampleSite` | The sample site: home (collection), three posts (articles), about (profile), search, subscribe and readers (on-demand), the thanks page, not-found. The kit is a library product here so the executable in the server package can use it |
 
 ## Authoring in brief
 
@@ -745,6 +746,73 @@ Form(subscribe) { form in form.field(\.email); SubmitButton("Subscribe") }   // 
 
 No test runs the enhancer's JavaScript, and it has not been tried in Safari or Firefox, or with a screen reader.
 
+## Actions as an API (phase 3b)
+
+Off unless the site sets it. Each action then also answers JSON, with the same handler, validation and rate limit as its form:
+
+```swift
+site.actionsAPI = ActionsAPI(keys: ["ios-app": env.appKey])          // or ActionsAPI { token in … }, returning an AccessToken or nil
+```
+
+```bash
+curl https://example.com/api/subscribe -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d '{"email": "ada@example.com"}'
+```
+
+- **Answers.** Success is `{"next": "<URL>"}`, with `data` when the handler returned `.redirect(to:returning:)`. Errors are `application/problem+json` with a `code` and `field`: the codes a form uses, such as `alreadySubscribed` or `email.malformed`. An unknown field is an error, not ignored.
+- **The credential decides CSRF, nothing else.** A bearer token needs no CSRF token, and cookies sent with it are ignored. A call with the site's cookies needs `X-CSRF-Token` (`ActionToken.current(for:)` in an on-demand page) and passes the origin checks. A wrong bearer token is a 401 and never falls back to the cookie. `context.auth` tells the handler which it was.
+- **Who may call.** `Action(…, api: .bearer)` is the default; `.anonymous` also takes calls without a credential, limited per address, and `.none` leaves the action out. The honeypot and fill time apply only where a form was made for a visitor.
+- **`/api/openapi.json`** is an OpenAPI 3.1 description made from the fields and error enums. It is public once the API is on.
+
+## Caching on-demand pages (phase 3b)
+
+```swift
+enum Tag: CacheTag { case product(String), catalog }
+
+// In an on-demand page's load:
+context.cache.set(maxAge: .minutes(5), staleWhileRevalidate: .hours(1), tags: [Tag.product(id), Tag.catalog])
+
+// In an action, once the change is saved:
+try await context.cache.invalidate(Tag.product(id))
+```
+
+- `site.cacheRules = { route in … }` sets it by route; a page's own `set` wins. Elsewhere, such as in a job, use `SiteServer.cache`.
+- **No visitor's page reaches another.** A page that reads the request in `load` or while rendering (a header, a cookie, the session, the address, the raw query), sets a cookie or holds a form is never stored, whatever it asks for, and the server logs why. There is no way to override this.
+- One copy per route: parameters the route does not have, such as `utm_source`, share it. Cached responses carry `Cache-Status: skerry; hit`, and keep their ETag and security headers.
+- A page that was rendering while a tag was invalidated is not stored, since it may have read the old data. After `maxAge`, one request renders the replacement while others get the old page.
+- Development renders every time and logs what it would have kept.
+- The cache is 64 MB of this process's memory, least recently used first out. **With several servers, each has its own**, and invalidating on one does not reach the others: set `site.cacheProvider` to a shared `RouteCacheProvider`.
+
+## Databases (phase 3b)
+
+Add the `skerry-database` package. It is not an ORM: you write SQL.
+
+```swift
+import SkerryDatabase
+
+site.database = Database(url: env.databaseURL, migrations: [
+    Migration("0001-orders", "CREATE TABLE orders (id TEXT PRIMARY KEY, customer TEXT NOT NULL, placed_at TIMESTAMP NOT NULL)"),
+])
+
+let orders = try await context.db.query("SELECT id, placed_at FROM orders WHERE customer = \(id)", as: Order.self)
+try await context.db.transaction { … }                     // queries inside join it; a throw undoes them
+```
+
+- **Interpolated values are parameters**, sent apart from the SQL. `\(list: ids)` is for `IN (…)`; `\(unsafe: text)` is the only way to write text into the statement.
+- **Rows** decode into flat `Codable` types by column name, `placed_at` to `placedAt`. A nested struct or array is read from a JSON column.
+- **URLs.** `postgres://user:password@host/name` or `sqlite:path`. Without one, development uses `.skerry/development.sqlite` and production refuses to start. Postgres uses TLS and checks the certificate, except to this machine; add `?sslmode=disable` on a private network without it.
+- **Migrations** run by themselves in development. Elsewhere run `<site> db migrate` when you deploy (`db status` lists what is waiting); until then queries fail and say so. Each runs once, in a transaction, under a lock, and an edited one is refused. Write one statement per string.
+- **Errors** are `DatabaseError`, with a `kind` such as `.uniqueViolation`, and never repeat the query's values.
+- **Tests.** `Database.temporary(migrations:)` is a new SQLite database in memory; `Database.withTemporaryPostgres(on:)` makes a Postgres one and drops it.
+- `context.db` also works in a prerendered page's `load`, so a static build can read a database.
+
+### Phase 3b gate
+
+| Gate | Held by |
+| --- | --- |
+| A JSON call and a form post reach one handler with the same checks | `GateTests` in `../skerry-database`, `ActionsAPITests`, and `SubscribeFormTests.theAPIAndTheCache` through Hummingbird |
+| A bearer call skips CSRF and a cookie call does not | `GateTests`, `ActionsAPITests` |
+| An on-demand page reads a database and is invalidated by tag | `GateTests`, on SQLite and, in CI's `linux-database` job, on Postgres |
+
 ## Decisions from phase 1 (2026-10-16)
 
 DESIGN.md records eight decisions on the questions this package raised. Here is what was built for each, and the test that holds it.
@@ -954,3 +1022,10 @@ The first-hour path in Getting started rests on four commands (DESIGN.md, Develo
     - *Fields are declared in `FormInput.fields`* with key paths, since the core has no macros to read them from the type.
     - *The enhancer is inline*, allowed by its hash, because browsers do not reliably match a CSP hash to an external script. It parses answers with `DOMParser`, not `setHTML`.
     - *A refusal without JavaScript is a plain page* unless the error enum has a case for it (`error(for: Refusal)`), which then shows in the form.
+44. **Phase 3b, where it differs from DESIGN's sketches.**
+    - *JSON calls have their own URL*, `/api/<action>`, instead of content negotiation on the page's: a program has no page, and OpenAPI needs one path per action. The API is off until `site.actionsAPI` is set.
+    - *Cache tags are written with their type* (`Tag.product(id)`), since a context generic over the route cannot infer a site's tag enum from `.product(id)`. Route rules are a closure, because route cases with values cannot be dictionary keys.
+    - *There is no `.private` or per-user caching.* A page that depends on its visitor is not stored. The key is the route's path rather than following `No-Vary-Search`, which comes to the same thing for parameters the route does not have.
+    - *The database is a package, not a target*, and `db migrate` a command of the site's executable, not a SwiftPM plugin, for the reason `skerry-server` is separate.
+    - *Dates in SQLite* are ISO 8601 text, to the millisecond.
+    - *Not done:* CDN cache providers, the `.sql(…)` collection loader (phase 4 has collections), typed `data` in OpenAPI, `Idempotency-Key`, issuing and refreshing access tokens, the MCP tool, and file uploads, which the API table lists under 3b but the phase's scope row does not.

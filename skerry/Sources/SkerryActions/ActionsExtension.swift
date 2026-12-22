@@ -13,6 +13,7 @@ public struct ActionsExtension: SiteExtension {
     public var sessionKey: Secret?
     public var sessionLifetime: Duration = .seconds(12 * 3600)
     public var trustedProxies = 0
+    public var api: ActionsAPI?
     /// Shared by every copy of the site.
     let state = ActionsState()
 
@@ -28,7 +29,7 @@ public struct ActionsExtension: SiteExtension {
     }
 
     public func problems(stage: Stage, serving: Bool) -> [String] {
-        var problems = actions.flatMap(\.problems)
+        var problems = actions.flatMap(\.problems) + (api?.problems ?? [])
         for (name, count) in Dictionary(grouping: actions, by: \.name).mapValues(\.count) where count > 1 {
             problems.append("site.actions has \(count) actions named \(name)")
         }
@@ -53,28 +54,19 @@ public struct ActionsExtension: SiteExtension {
         let cookies = cookies(stage: context.stage)
         let now = state.now()
         let known = cookies.session(in: request, now: now)
-        let actionContext = ActionContext(request: request, route: context.route, session: known ?? Session(now: now))
+        let actionContext = ActionContext(request: request, route: context.route, session: known ?? Session(now: now), credential: .session, cache: context.cache, site: context)
         let path = context.route.path
-        let outcome = await action.run(ActionPost(fields: fields, context: actionContext, path: path, settings: self, sessionIsValid: known != nil, log: context.log))
+        let outcome = await action.run(ActionPost(
+            fields: fields, context: actionContext, gate: .token(fields["_token"], path: path, sessionIsValid: known != nil), settings: self, log: context.log
+        ))
 
-        if trustedProxies == 0, request.header("x-forwarded-for") != nil, state.warnsAboutProxies() {
-            context.log("a post came with X-Forwarded-For, which site.trustedProxies = 0 ignores; if a proxy adds it, every visitor shares one rate limit until you set site.trustedProxies")
-        }
+        warnAboutProxies(request, log: context.log)
 
-        // The session as the handler left it.
-        var session = actionContext.session
-        var headers: [(String, String)] = [("Cache-Control", "no-store")]
-        if session.signedOut {
-            headers.append(cookies.setCookie(cookies.sessionName, "", maxAge: 0))
-            headers.append(("Clear-Site-Data", "\"cache\", \"cookies\", \"storage\""))
-        } else if session != known {
-            if session.id != known?.id { session.created = now }
-            guard let sealed = cookies.sealed(session) else {
-                context.log("action \(action.name) put more in the session than a cookie holds; keep an id in it and the rest on the server")
-                return await context.errorResponse()
-            }
-            headers.append(cookies.setCookie(cookies.sessionName, sealed, maxAge: cookies.sessionLifetime))
+        guard let (session, sessionHeaders) = cookies.headers(for: actionContext.session, known: known, now: now) else {
+            context.log("action \(action.name) put more in the session than a cookie holds; keep an id in it and the rest on the server")
+            return await context.errorResponse()
         }
+        var headers = [("Cache-Control", "no-store")] + sessionHeaders
 
         let enhanced = request.header("x-enhanced") == "1"
         /// 303 for a form post. The enhancer navigates itself: a `fetch` would follow the
@@ -88,8 +80,8 @@ public struct ActionsExtension: SiteExtension {
         let retry = outcome.retryAfter.map { [("Retry-After", String($0))] } ?? []
         let code: String, status: Int
         switch outcome.kind {
-        case .success(let route):
-            return go(to: route.path)
+        case .success(let result):
+            return go(to: result.route.path)
         case .page(.redirect(let route, _)):
             return go(to: route.path)
         case .page(.unauthorized):
@@ -114,6 +106,12 @@ public struct ActionsExtension: SiteExtension {
         }
         headers.append(cookies.setCookie(cookies.flashName, cookies.sealed(flash, session: session, limited: true), maxAge: ActionCookies.flashLifetime))
         return go(to: String(path.prefix { $0 != "?" }) + "?" + query)
+    }
+
+    func warnAboutProxies(_ request: RequestInfo, log: (String) -> Void) {
+        if trustedProxies == 0, request.header("x-forwarded-for") != nil, state.warnsAboutProxies() {
+            log("a post came with X-Forwarded-For, which site.trustedProxies = 0 ignores; if a proxy adds it, every visitor shares one rate limit until you set site.trustedProxies")
+        }
     }
 
     /// The form as the page shows it after the error, taken from the page itself, so the
@@ -185,6 +183,13 @@ extension Site {
     public var actions: [any SiteAction] {
         get { actionsExtension.actions }
         set { var value = actionsExtension; value.actions = newValue; setSiteExtension(value) }
+    }
+
+    /// Lets programs call the site's actions with JSON, and describes them with OpenAPI. Off
+    /// unless set.
+    public var actionsAPI: ActionsAPI? {
+        get { actionsExtension.api }
+        set { var value = actionsExtension; value.api = newValue; setSiteExtension(value) }
     }
 
     /// The secret that signs sessions and forms, at least 32 characters. Every server instance

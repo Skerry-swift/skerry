@@ -152,6 +152,19 @@ struct ActionCookies: Sendable {
         return sealed.utf8.count <= Self.maxValueSize ? sealed : nil
     }
 
+    /// The headers that bring the browser's cookie in line with the session a handler left;
+    /// nil when it no longer fits in one.
+    func headers(for session: Session, known: Session?, now: Date) -> (Session, [(String, String)])? {
+        var session = session
+        if session.signedOut {
+            return (session, [setCookie(sessionName, "", maxAge: 0), ("Clear-Site-Data", "\"cache\", \"cookies\", \"storage\"")])
+        }
+        guard session != known else { return (session, []) }
+        if session.id != known?.id { session.created = now }
+        guard let sealed = sealed(session) else { return nil }
+        return (session, [setCookie(sessionName, sealed, maxAge: sessionLifetime)])
+    }
+
     func flash(in request: RequestInfo?, session: Session, now: Date) -> Flash? {
         guard let sealed = request?.cookie(flashName), let flash = signer.open(Flash.self, sealed, purpose: "flash", bound: session.id),
               Int(now.timeIntervalSince1970) - flash.sent < Self.flashLifetime else { return nil }

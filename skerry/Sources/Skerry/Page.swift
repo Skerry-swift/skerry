@@ -67,6 +67,15 @@ public struct RequestContext<Route: Routable>: Sendable {
     public let site: Site<Route>
     public let route: Route
     public let request: RequestInfo
+    /// Lets the server reuse the page for other visitors, and drops pages by tag.
+    public let cache: PageCache
+
+    init(site: Site<Route>, route: Route, request: RequestInfo, cache: PageCache = PageCache(routes: nil)) {
+        self.site = site
+        self.route = route
+        self.request = request
+        self.cache = cache
+    }
 
     /// True when the browser is prefetching (`Sec-Purpose: prefetch`), so side effects can wait.
     public var isPrefetch: Bool {
@@ -77,26 +86,42 @@ public struct RequestContext<Route: Routable>: Sendable {
 /// The parts of an HTTP request an on-demand page may read.
 public struct RequestInfo: Sendable {
     public let method: String
-    public let headers: [String: String]
+    /// By lowercase name.
+    public var headers: [String: String] { read("headers"); return allHeaders }
     /// The request body, empty for GET and HEAD. Servers refuse bodies over
     /// ``SiteServer/maxBodySize`` before they get here.
     public let body: Data
     /// The query string without its `?`, still percent-encoded.
-    public let query: String?
+    public var query: String? { read("the raw query"); return rawQuery }
     /// The IP address of the connection, when the server knows it. Behind a proxy it is the
     /// proxy's; see `Site.trustedProxies` in SkerryActions.
-    public let clientAddress: String?
+    public var clientAddress: String? { read("the client's address"); return address }
+
+    private let allHeaders: [String: String]
+    private let rawQuery: String?
+    private let address: String?
+    /// Set while a page renders, to learn whether it depends on who asked.
+    private var reads: RequestReads?
+
+    private func read(_ name: String) { reads?.note(name) }
+
+    func noting(_ reads: RequestReads) -> RequestInfo {
+        var copy = self
+        copy.reads = reads
+        return copy
+    }
 
     public init(method: String, headers: [String: String], body: Data = Data(), query: String? = nil, clientAddress: String? = nil) {
-        self.query = query
-        self.clientAddress = clientAddress
+        self.rawQuery = query
+        self.address = clientAddress
         self.method = method
-        self.headers = Dictionary(headers.map { ($0.key.lowercased(), $0.value) }, uniquingKeysWith: { $1 })
+        self.allHeaders = Dictionary(headers.map { ($0.key.lowercased(), $0.value) }, uniquingKeysWith: { $1 })
         self.body = body
     }
 
     public func header(_ name: String) -> String? {
-        headers[name.lowercased()]
+        read("the \(name.lowercased()) header")
+        return allHeaders[name.lowercased()]
     }
 
     /// The value of a cookie the browser sent; the first when a name repeats.

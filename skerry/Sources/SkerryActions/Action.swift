@@ -54,11 +54,14 @@ public struct Action<Input: FormInput, Failure: FormError>: Sendable {
     /// Unique on the site; it names the form's id, its token and its rate limit.
     public let name: String
     let protection: Protection
+    let access: APIAccess
     let handler: Handler
 
-    public init(_ name: String, protection: Protection = .standard, handler: @escaping Handler) {
+    /// `api` says who may call the action with JSON, on a site that sets `site.actionsAPI`.
+    public init(_ name: String, protection: Protection = .standard, api access: APIAccess = .bearer, handler: @escaping Handler) {
         self.name = name
         self.protection = protection
+        self.access = access
         self.handler = handler
     }
 
@@ -72,25 +75,53 @@ public struct Action<Input: FormInput, Failure: FormError>: Sendable {
 /// Where a visitor goes after an action succeeds.
 public struct ActionResult: Sendable {
     let route: any Routable
+    var data: (any Encodable & Sendable)?
 
     /// Sends the visitor to a page with 303, so reloading it does not post again.
     public static func redirect(to route: any Routable) -> Self { ActionResult(route: route) }
+
+    /// The same, with a value that JSON calls get as `data`. Forms ignore it.
+    public static func redirect(to route: any Routable, returning data: some Encodable & Sendable) -> Self {
+        ActionResult(route: route, data: data)
+    }
 }
 
 /// What an action's handler can see and change.
-public final class ActionContext: Sendable {
+public final class ActionContext: SiteContext {
     public let request: RequestInfo
-    /// The page the form was on.
-    public let route: any Routable
+    /// The page the form was on; nil for a JSON call.
+    public let route: (any Routable)?
+    /// Drops cached pages by tag once a change is saved.
+    public let cache: RouteCache
+    private let credential: Credential
+    private let site: any SiteContext
     private let current: Mutex<Session>
 
-    init(request: RequestInfo, route: any Routable, session: Session) {
+    enum Credential: Sendable { case anonymous, session, bearer(AccessToken) }
+
+    init(request: RequestInfo, route: (any Routable)?, session: Session, credential: Credential, cache: RouteCache, site: any SiteContext) {
         self.request = request
         self.route = route
+        self.cache = cache
+        self.credential = credential
+        self.site = site
         self.current = Mutex(session)
     }
 
-    /// The visitor's session. Changes are sent when the action succeeds or throws a typed error.
+    /// Who is asking. A handler only runs with a session after its CSRF token was checked.
+    public var auth: Auth {
+        switch credential {
+        case .anonymous: .anonymous
+        case .session: .session(session, csrf: CSRFVerified())
+        case .bearer(let token): .bearer(token)
+        }
+    }
+
+    public var stage: Stage { site.stage }
+    public func siteExtension<T: SiteExtension>(_ type: T.Type) -> T? { site.siteExtension(type) }
+
+    /// The visitor's session. Changes are sent when the action succeeds or throws a typed
+    /// error. A JSON call without the site's cookies has an empty one, and its changes are lost.
     public var session: Session {
         get { current.withLock { $0 } }
         set { current.withLock { $0 = newValue } }
@@ -102,6 +133,9 @@ public protocol SiteAction: Sendable {
     var name: String { get }
     /// Mistakes in the action's declaration.
     var problems: [String] { get }
+    var description: ActionDescription { get }
+    /// The message and field of an error code the action can produce.
+    func message(for code: String) -> (message: String, field: String?)?
     /// Checks a post's fields and runs the handler.
     func run(_ post: ActionPost) async -> ActionOutcome
 }
@@ -110,16 +144,24 @@ public protocol SiteAction: Sendable {
 public struct ActionPost: Sendable {
     let fields: [String: String]
     let context: ActionContext
-    let path: String
+    /// Fields a JSON call gave the wrong type of value.
+    var mistyped: Set<String> = []
+    let gate: Gate
     let settings: ActionsExtension
-    let sessionIsValid: Bool
     let log: @Sendable (String) -> Void
+
+    enum Gate: Sendable {
+        /// Sent with the site's cookies: needs the token made for this path and session.
+        case token(String?, path: String, sessionIsValid: Bool)
+        /// Sent without them, so there is nothing for another site to abuse.
+        case open(rateKey: String)
+    }
 }
 
 /// How a post ended, before it becomes a response.
 public struct ActionOutcome: Sendable {
     enum Kind {
-        case success(any Routable)
+        case success(ActionResult)
         /// Shown by the form; `status` is what an enhanced request gets.
         case failure(code: String, status: Int)
         case refused(Refusal)
@@ -135,6 +177,10 @@ public struct ActionOutcome: Sendable {
 }
 
 extension Action: SiteAction {
+    public func message(for code: String) -> (message: String, field: String?)? {
+        FormMarkup.problem(code, for: self).map { ($0.message, $0.field) }
+    }
+
     public var problems: [String] {
         var problems: [String] = []
         if name.isEmpty || !name.utf8.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) || $0 == 45 }) {
@@ -161,7 +207,10 @@ extension Action: SiteAction {
 
     public func run(_ post: ActionPost) async -> ActionOutcome {
         let now = post.settings.state.now()
-        let client = RateLimiter.client(post.context.request, trustedProxies: post.settings.trustedProxies)
+        let client = switch post.gate {
+        case .token: RateLimiter.client(post.context.request, trustedProxies: post.settings.trustedProxies)
+        case .open(let key): key
+        }
         let kept = Input.fields.filter { !$0.isSecret }.reduce(into: [String: String]()) { $0[$1.name] = post.fields[$1.name] }
 
         func refuse(_ refusal: Refusal, issued: Int? = nil) -> ActionOutcome {
@@ -174,23 +223,27 @@ extension Action: SiteAction {
             outcome.retryAfter = protection.window
             return outcome
         }
-        guard post.sessionIsValid,
-              let issued = FormToken(action: name, path: post.path, session: post.context.session).issued(post.fields["_token"], signer: post.settings.signer, now: now)
-        else { return refuse(.expired) }
-        guard post.fields[honeypot]?.isEmpty ?? true else { return refuse(.honeypot) }
-        guard Int(now.timeIntervalSince1970) - issued >= protection.minimumFillTime else { return refuse(.tooFast, issued: issued) }
+        var issued: Int?
+        if case .token(let token, let path, let sessionIsValid) = post.gate {
+            guard sessionIsValid,
+                  let made = FormToken(action: name, path: path, session: post.context.session).issued(token, signer: post.settings.signer, now: now)
+            else { return refuse(.expired) }
+            guard post.fields[honeypot]?.isEmpty ?? true else { return refuse(.honeypot) }
+            guard Int(now.timeIntervalSince1970) - made >= protection.minimumFillTime else { return refuse(.tooFast, issued: made) }
+            issued = made
+        }
 
         var input = Input()
         for field in Input.fields {
             let value = field.normalized(post.fields[field.name] ?? "")
-            if let violation = field.violation(of: value) {
+            if let violation = post.mistyped.contains(field.name) ? .malformed : field.violation(of: value) {
                 let code = Failure.error(for: violation, in: field.name)?.rawValue ?? field.name + "." + violation.code
                 return ActionOutcome(kind: .failure(code: code, status: 422), values: kept, issued: issued)
             }
             field.store(&input, value)
         }
         do {
-            return ActionOutcome(kind: .success(try await handler(input, post.context).route))
+            return ActionOutcome(kind: .success(try await handler(input, post.context)))
         } catch let failure as Failure {
             return ActionOutcome(kind: .failure(code: failure.rawValue, status: 422), values: kept, issued: issued)
         } catch let error as PageError {
