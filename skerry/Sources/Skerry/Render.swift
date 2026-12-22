@@ -87,6 +87,10 @@ public struct SiteRenderer<Route: Routable>: Sendable {
     /// Loads and renders one route. `PageError.redirect` becomes `.redirect`; other errors,
     /// including `PageError.notFound`, are thrown for the caller to map.
     public func render(_ route: Route, request: RequestInfo? = nil) async throws -> RenderResult {
+        try await render(route, request: request, cache: PageCache(routes: nil))
+    }
+
+    func render(_ route: Route, request: RequestInfo?, cache: PageCache) async throws -> RenderResult {
         let pageType = site.page(route)
         do {
             let page: any PageContent<Route>
@@ -95,7 +99,7 @@ public struct SiteRenderer<Route: Routable>: Sendable {
                 page = try await prerendered.load(route, in: PrerenderContext(site: site, route: route))
             case let onDemand as any OnDemandPage<Route>.Type:
                 let request = request ?? RequestInfo(method: "GET", headers: [:])
-                page = try await onDemand.load(route, in: RequestContext(site: site, route: route, request: request))
+                page = try await onDemand.load(route, in: RequestContext(site: site, route: route, request: request, cache: cache))
             default:
                 throw SiteBuildError([PageKindCheck.neitherKind(route: route, pageType: pageType)])
             }

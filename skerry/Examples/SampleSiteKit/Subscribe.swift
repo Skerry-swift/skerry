@@ -45,11 +45,37 @@ final class Subscribers: Sendable {
     func add(_ address: String) -> Bool {
         addresses.withLock { $0.insert(address.lowercased()).inserted }
     }
+
+    var count: Int { addresses.withLock { $0.count } }
 }
 
-let subscribe = Action<SubscribeInput, SubscribeError>("subscribe") { input, _ in
+/// What the sample's cached pages depend on.
+enum Tag: CacheTag { case subscribers }
+
+let subscribe = Action<SubscribeInput, SubscribeError>("subscribe") { input, context in
     guard Subscribers.shared.add(input.email) else { throw SubscribeError.alreadySubscribed }
+    try await context.cache.invalidate(Tag.subscribers)
     return .redirect(to: Route.thanks)
+}
+
+/// The server keeps this page until someone subscribes, or for five minutes.
+struct ReadersPage: OnDemandPage {
+    let count: Int
+
+    var meta: PageMeta {
+        PageMeta(title: "Readers", description: "How many people read Field Notes by email.")
+    }
+
+    var content: some HTML {
+        Heading("Readers")
+        p { "\(count) \(count == 1 ? "person reads" : "people read") Field Notes by email." }
+        p { Link(to: .subscribe) { "Join them" } }
+    }
+
+    static func load(_ route: Route, in context: RequestContext<Route>) -> ReadersPage {
+        context.cache.set(maxAge: .minutes(5), staleWhileRevalidate: .hours(1), tags: [Tag.subscribers])
+        return ReadersPage(count: Subscribers.shared.count)
+    }
 }
 
 /// Rendered on demand, since every visitor's form carries its own token.
@@ -62,6 +88,7 @@ struct SubscribePage: OnDemandPage {
         Heading("Subscribe")
         p { "New posts by email, about once a month." }
         Form(subscribe, submit: "Subscribe")
+        p { Link(to: .readers) { "How many read it?" } }
     }
 
     static func load(_ route: Route, in context: RequestContext<Route>) -> SubscribePage { SubscribePage() }

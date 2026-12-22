@@ -183,20 +183,8 @@ enum FormMarkup {
         let flash: ActionCookies.Flash?
     }
 
-    static func state<Input, Failure>(for action: Action<Input, Failure>) -> FormState {
-        let id = id(action.name)
-        var state = FormState(id: id)
-        guard let request = PageRendering.request, let path = PageRendering.currentPath else {
-            PageRendering.problem("Form(\(action.name)) is on a prerendered page, but its token is made for each visitor; make the page an OnDemandPage")
-            return state
-        }
-        guard let settings = PageRendering.siteExtension(ActionsExtension.self), settings.actions.contains(where: { $0.name == action.name }) else {
-            PageRendering.problem("Form(\(action.name)) posts to an action that site.actions does not list")
-            return state
-        }
-        if PageRendering.uniqueID(id) != id {
-            PageRendering.problem("the page has two forms for the action \(action.name); a page can have one of each")
-        }
+    /// Starts or renews the visitor's session, and takes the flash, once per page.
+    private static func pageSession(_ settings: ActionsExtension, request: RequestInfo) -> (PageSession, Date) {
         PageRendering.preventCaching()
         let cookies = settings.cookies(stage: PageRendering.stage ?? .production)
         let now = settings.state.now()
@@ -215,6 +203,31 @@ enum FormMarkup {
             }
             return PageSession(session: session, flash: known.flatMap { cookies.flash(in: request, session: $0, now: now) })
         }
+        return (page, now)
+    }
+
+    /// The token a script on this page sends with a JSON call to the action.
+    static func apiToken(for action: String) -> String? {
+        guard let request = PageRendering.request, let settings = PageRendering.siteExtension(ActionsExtension.self), let api = settings.api else { return nil }
+        let (page, now) = pageSession(settings, request: request)
+        return FormToken(action: action, path: api.path(of: action), session: page.session).make(issued: Int(now.timeIntervalSince1970), signer: settings.signer)
+    }
+
+    static func state<Input, Failure>(for action: Action<Input, Failure>) -> FormState {
+        let id = id(action.name)
+        var state = FormState(id: id)
+        guard let request = PageRendering.request, let path = PageRendering.currentPath else {
+            PageRendering.problem("Form(\(action.name)) is on a prerendered page, but its token is made for each visitor; make the page an OnDemandPage")
+            return state
+        }
+        guard let settings = PageRendering.siteExtension(ActionsExtension.self), settings.actions.contains(where: { $0.name == action.name }) else {
+            PageRendering.problem("Form(\(action.name)) posts to an action that site.actions does not list")
+            return state
+        }
+        if PageRendering.uniqueID(id) != id {
+            PageRendering.problem("the page has two forms for the action \(action.name); a page can have one of each")
+        }
+        let (page, now) = pageSession(settings, request: request)
 
         var issued = Int(now.timeIntervalSince1970)
         let query = RouteLocation(path: "/", query: request.query)?.query ?? [:]
