@@ -16,7 +16,7 @@ struct SubscribeFormTests {
     enum Mode: String, CaseIterable { case development, production }
 
     static func environment() throws -> SampleEnv {
-        try Env.load(SampleEnv.self, from: ["SESSION_KEY": String(repeating: "k", count: 40)])
+        try Env.load(SampleEnv.self, from: ["SESSION_KEY": String(repeating: "k", count: 40), "API_KEY": String(repeating: "a", count: 40)])
     }
 
     static func withServer(_ mode: Mode, _ body: @Sendable (Browser) async throws -> Void) async throws {
@@ -54,7 +54,7 @@ struct SubscribeFormTests {
             if !cookies.isEmpty { headers[.cookie] = cookies.map { "\($0.key)=\($0.value)" }.joined(separator: "; ") }
             if body != nil {
                 // What a browser adds to a form post; the test client's Host is `localhost`.
-                headers[.contentType] = "application/x-www-form-urlencoded"
+                headers[.contentType] = extra["Content-Type"] ?? "application/x-www-form-urlencoded"
                 headers[.origin] = "http://localhost"
             }
             for (name, value) in extra { headers[HTTPField.Name(name)!] = value }
@@ -113,6 +113,37 @@ struct SubscribeFormTests {
             var last = 0
             for _ in 0..<4 { last = try await browser.send(.post, "/subscribe/", body: ok, headers: enhanced).status }
             #expect(last == 429)
+        }
+    }
+
+    /// The JSON door to the same handler, and the page its change drops from the cache.
+    @Test(arguments: Mode.allCases)
+    func theAPIAndTheCache(mode: Mode) async throws {
+        try await Self.withServer(mode) { browser in
+            let json = ["Content-Type": "application/json"], key = ["Authorization": "Bearer " + String(repeating: "a", count: 40)]
+            func readers() async throws -> (body: String, cache: String?) {
+                let page = try await browser.send(.get, "/readers/")
+                #expect(page.status == 200)
+                return (page.body, page.headers[HTTPField.Name("Cache-Status")!])
+            }
+            let first = try await readers()
+            #expect(first.cache == nil)
+            // Development renders every time and only logs what it would keep. Tests that run
+            // meanwhile may subscribe people too, so the hit is looked for a few times.
+            if mode == .production {
+                var hit = false
+                for _ in 0..<5 where !hit { hit = try await readers().cache?.hasPrefix("skerry; hit") == true }
+                #expect(hit)
+            }
+            let email = "\(mode)-\(UUID().uuidString.lowercased())@example.com"
+            #expect(try await browser.send(.post, "/api/subscribe", body: #"{"email":"\#(email)"}"#, headers: json).status == 401)
+            let done = try await browser.send(.post, "/api/subscribe", body: #"{"email":"\#(email)"}"#, headers: json.merging(key) { $1 })
+            #expect(done.status == 200 && done.body == #"{"next":"https://fieldnotes.example/subscribe/thanks/"}"#)
+            #expect(try await readers().body != first.body)
+            let again = try await browser.send(.post, "/api/subscribe", body: #"{"email":"\#(email)"}"#, headers: json.merging(key) { $1 })
+            #expect(again.status == 422 && again.body.contains(#""code":"alreadySubscribed","field":"email""#))
+            let description = try await browser.send(.get, "/api/openapi.json")
+            #expect(description.status == 200 && description.body.contains(#""/api/subscribe""#))
         }
     }
 

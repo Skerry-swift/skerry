@@ -28,12 +28,15 @@ public struct SampleEnv: EnvConfig {
     public let newsletterKey: Secret?
     /// Signs sessions and forms; a production server needs it.
     public let sessionKey: Secret?
+    /// Lets a program subscribe people with JSON; without it there is no API.
+    public let apiKey: Secret?
 
     public init(from env: EnvReader) throws {
         stage = try env.stage()
         siteURL = try env.url("SITE_URL", default: "https://fieldnotes.example")
         newsletterKey = try env.optionalSecret("NEWSLETTER_API_KEY")
         sessionKey = try env.optionalSecret("SESSION_KEY")
+        apiKey = try env.optionalSecret("API_KEY")
     }
 }
 
@@ -41,6 +44,7 @@ public struct SampleEnv: EnvConfig {
 public func makeSampleSite(env: SampleEnv) -> Site<Route> {
     var site = makeSampleSite(stage: env.stage, url: env.siteURL)
     site.sessionKey = env.sessionKey
+    if let key = env.apiKey { site.actionsAPI = ActionsAPI(keys: ["sample-app": key]) }
     return site
 }
 
@@ -52,7 +56,7 @@ public func makeSampleSite(stage: Stage = .fromEnvironment(), url: String = "htt
         description: "Notes on building a zero-JavaScript Swift web framework.",
         language: "en-US",
         publisher: .person(author),
-        pages: [HomePage.self, PostPage.self, AboutPage.self, SearchPage.self, SubscribePage.self, ThanksPage.self],
+        pages: [HomePage.self, PostPage.self, AboutPage.self, SearchPage.self, SubscribePage.self, ThanksPage.self, ReadersPage.self],
         page: { route in
             switch route {
             case .home: HomePage.self
@@ -61,6 +65,7 @@ public func makeSampleSite(stage: Stage = .fromEnvironment(), url: String = "htt
             case .search: SearchPage.self
             case .subscribe: SubscribePage.self
             case .thanks: ThanksPage.self
+            case .readers: ReadersPage.self
             }
         },
         layout: SampleLayout(),

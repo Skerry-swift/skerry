@@ -27,6 +27,14 @@ public enum SiteCommand {
             return arguments[index + 1]
         }
         let command = arguments.first ?? "build"
+        let status = await run(command, site, arguments: arguments, option: option, serve: serve)
+        for siteExtension in site.extensions { await siteExtension.shutdown() }
+        return status
+    }
+
+    private static func run<Route: Routable>(
+        _ command: String, _ site: Site<Route>, arguments: [String], option: (String) -> String?, serve: Serve<Route>?
+    ) async -> Int32 {
         do {
             switch command {
             case "build":
@@ -88,6 +96,7 @@ public enum SiteCommand {
                 }
                 return 0
             default:
+                for siteExtension in site.extensions where try await siteExtension.run(command: arguments, stage: site.stage) { return 0 }
                 FileHandle.standardError.write(Data("usage: build [--out dir] [--previous dir] [extension options] | serve [--host h] [--port n] [--dist dir] | dev [--host h] [--port n] (with a server)\n".utf8))
                 return 64
             }

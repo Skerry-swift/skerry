@@ -18,19 +18,19 @@ public protocol FormInput: Sendable {
     static var fields: [FormField<Self>] { get }
 }
 
+enum FieldKind: Sendable, Equatable {
+    /// `<input type="…">`.
+    case text(String)
+    case multiline
+    case checkbox
+}
+
 /// One field of a ``FormInput``.
 public struct FormField<Input: FormInput>: Sendable {
-    enum Kind: Sendable, Equatable {
-        /// `<input type="…">`.
-        case text(String)
-        case multiline
-        case checkbox
-    }
-
     public let label: String
     /// The name in the posted form. Names starting with `_` are the framework's.
     public let name: String
-    let kind: Kind
+    let kind: FieldKind
     let required: Bool
     let minLength: Int
     let maxLength: Int
@@ -42,7 +42,7 @@ public struct FormField<Input: FormInput>: Sendable {
     var isSecret: Bool { kind == .text("password") }
 
     private init(
-        _ label: String, name: String, kind: Kind, required: Bool, minLength: Int, maxLength: Int, autocomplete: String?,
+        _ label: String, name: String, kind: FieldKind, required: Bool, minLength: Int, maxLength: Int, autocomplete: String?,
         key: WritableKeyPath<Input, String> & Sendable
     ) {
         self.label = label

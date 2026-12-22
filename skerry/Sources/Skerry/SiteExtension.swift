@@ -23,6 +23,13 @@ public protocol SiteExtension: Sendable {
     /// Answers a `POST` to an on-demand route, or returns nil. A root-relative `Location` gets
     /// the site's base path. Prerendered routes never receive one.
     func respond(toPost request: RequestInfo, context: ExtensionPostContext) async -> ServedResponse?
+    /// Answers a `POST` to a path the extension owns, or returns nil.
+    func respond(toPost request: RequestInfo, at path: String, context: ExtensionServeContext) async -> ServedResponse?
+    /// Runs a command the extension adds to the site's executable, such as `db migrate`, or
+    /// returns false.
+    func run(command arguments: [String], stage: Stage) async throws -> Bool
+    /// Called once when the site's command ends, to close connections.
+    func shutdown() async
     /// Configuration mistakes: errors in the static build, and, with `serving`, reasons a
     /// production server refuses to start.
     func problems(stage: Stage, serving: Bool) -> [String]
@@ -38,6 +45,9 @@ public extension SiteExtension {
     }
     func respond(to path: String, request: RequestInfo, context: ExtensionServeContext) async -> ServedResponse? { nil }
     func respond(toPost request: RequestInfo, context: ExtensionPostContext) async -> ServedResponse? { nil }
+    func respond(toPost request: RequestInfo, at path: String, context: ExtensionServeContext) async -> ServedResponse? { nil }
+    func run(command arguments: [String], stage: Stage) async throws -> Bool { false }
+    func shutdown() async {}
     func problems(stage: Stage, serving: Bool) -> [String] { [] }
 }
 
@@ -108,7 +118,25 @@ public struct ExtensionBuildResult: Sendable {
     }
 }
 
-public struct ExtensionServeContext: Sendable {
+/// Something that belongs to a site and can reach its extensions: the contexts that a page's
+/// `load` and an action's handler get. Extension modules add their own properties to it, as
+/// skerry-database adds `context.db`.
+public protocol SiteContext: Sendable {
+    var stage: Stage { get }
+    func siteExtension<T: SiteExtension>(_ type: T.Type) -> T?
+}
+
+extension PrerenderContext: SiteContext {
+    public var stage: Stage { site.stage }
+    public func siteExtension<T: SiteExtension>(_ type: T.Type) -> T? { site.siteExtension(type) }
+}
+
+extension RequestContext: SiteContext {
+    public var stage: Stage { site.stage }
+    public func siteExtension<T: SiteExtension>(_ type: T.Type) -> T? { site.siteExtension(type) }
+}
+
+public struct ExtensionServeContext: SiteContext {
     /// The built directory in production; nil in development, where the extension may
     /// produce the response itself.
     public let prebuiltDirectory: URL?
@@ -116,10 +144,18 @@ public struct ExtensionServeContext: Sendable {
     public let assetHeaders: [(String, String)]
     /// The site's stage.
     public let stage: Stage
+    public let siteName: String
+    /// The site's URL, without a trailing slash.
+    public let baseURL: String
+    public let cache: RouteCache
+    public let log: @Sendable (String) -> Void
+    let extensions: [any SiteExtension]
+
+    public func siteExtension<T: SiteExtension>(_ type: T.Type) -> T? { extensions.lazy.compactMap { $0 as? T }.first }
 }
 
 /// What an extension sees when a form posts to an on-demand route.
-public struct ExtensionPostContext: Sendable {
+public struct ExtensionPostContext: SiteContext {
     /// The route posted to.
     public let route: any Routable
     public let stage: Stage
@@ -132,7 +168,11 @@ public struct ExtensionPostContext: Sendable {
     public let render: @Sendable (_ request: RequestInfo) async -> RenderedPage?
     /// The site's error page, with status 500.
     public let errorResponse: @Sendable () async -> ServedResponse
+    public let cache: RouteCache
     public let log: @Sendable (String) -> Void
+    let extensions: [any SiteExtension]
+
+    public func siteExtension<T: SiteExtension>(_ type: T.Type) -> T? { extensions.lazy.compactMap { $0 as? T }.first }
 }
 
 /// What the page being rendered can reach: its site's extensions and stage, and a place to

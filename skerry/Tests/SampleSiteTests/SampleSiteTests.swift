@@ -45,7 +45,7 @@ struct SampleRouteTests {
         let check = try await checkEveryRoute(site)
         #expect(Set(check.prerendered) == ["/", "/about/", "/posts/escaping-by-default/", "/posts/typed-routes/", "/posts/hello-world/", "/subscribe/thanks/"])
         // Reached only through links: the home page's topics, the search form's action and the about page.
-        #expect(Set(check.onDemand) == ["/search/?q=swift", "/search/?q=security", "/search/", "/subscribe/"])
+        #expect(Set(check.onDemand) == ["/search/?q=swift", "/search/?q=security", "/search/", "/subscribe/", "/readers/"])
     }
 
     @Test func fragmentLinkLandsOnAHeading() async throws {
