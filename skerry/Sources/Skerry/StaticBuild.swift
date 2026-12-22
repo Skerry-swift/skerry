@@ -93,7 +93,8 @@ public struct BuildReport: Sendable {
 }
 
 /// Renders every prerendered route to `outputDirectory`, plus `404.html`, hashed assets,
-/// fixed files, `sitemap.xml`, `robots.txt`, and `_headers` and `_redirects` files for static hosts.
+/// fixed files, `sitemap.xml`, `robots.txt`, the site's generated files, and `_headers` and
+/// `_redirects` files for static hosts.
 public struct StaticBuilder<Route: Routable>: Sendable {
     public let site: Site<Route>
     public let outputDirectory: URL
@@ -157,7 +158,7 @@ public struct StaticBuilder<Route: Routable>: Sendable {
         let plannedPaths = planned.map(\.route.path)
         let builtPaths = Set(plannedPaths)
         var problems = HistoryCheck.problems(site: site, built: planned.map(\.route)) + SiteRedirectCheck.problems(site: site, built: planned.map(\.route))
-            + FixedFileCheck.problems(site: site)
+            + FixedFileCheck.problems(site: site) + GeneratedFileCheck.problems(site: site, built: planned.map(\.route))
         var report = BuildReport()
         var sitemap: [SitemapEntry] = []
         for pageType in site.pages {
@@ -302,6 +303,27 @@ public struct StaticBuilder<Route: Routable>: Sendable {
             case .off: break
             }
         }
+
+        // Generated files, such as feeds, once every page is known: their links are checked
+        // like a page's.
+        var generated: [(file: String, data: Data)] = []
+        for file in site.generatedFiles {
+            let output: GeneratedFile<Route>.Output
+            do {
+                output = try await file.generate(site)
+            } catch {
+                problems.append("generated file \(file.path) failed: \(error)")
+                continue
+            }
+            problems += output.problems
+            for route in output.links where site.rendering(of: route) == .prerender && !builtPaths.contains(route.path) {
+                problems.append("\(file.path) links to \(route.path), which no page builds")
+            }
+            if SecretRegistry.leaks(in: String(decoding: output.data, as: UTF8.self)) > 0 {
+                problems.append("\(file.path) contains the value of a Secret from Env; secrets must stay server-side")
+            }
+            generated.append((file.file, output.data))
+        }
         if !problems.isEmpty { throw SiteBuildError(problems) }
 
         // Redirects: page redirects, route history and the site's own, one hop each.
@@ -359,6 +381,9 @@ public struct StaticBuilder<Route: Routable>: Sendable {
         try writer.write(Data(site.robots.render(sitemapURL: site.baseURL + "/sitemap.xml", basePath: site.basePath, stage: site.stage).utf8), to: "robots.txt")
         if !site.basePath.isEmpty && !site.robots.rules.isEmpty {
             report.warnings.append("robots.txt only takes effect at the root of an origin; copy its rules into the robots.txt served at \(site.baseURL.dropLast(site.basePath.count))/robots.txt")
+        }
+        for (file, data) in generated {
+            try writer.write(data, to: file)
         }
         // Fixed files go last, so they are checked against every other file the build writes,
         // including the host files written below.
@@ -513,7 +538,7 @@ public struct StaticBuilder<Route: Routable>: Sendable {
         out += "\n\(site.href("/_skerry/*"))\n"
         for (name, value) in site.security.assetHeaders(stage: site.stage) { out += "  \(name): \(value)\n" }
         for file in site.fixedFiles {
-            out += "\n\(file.path)\n  Content-Type: \(file.contentType)\n  Cache-Control: \(FixedFile.cacheControl)\n"
+            out += "\n\(site.href(file.path))\n  Content-Type: \(file.contentType)\n  Cache-Control: \(FixedFile.cacheControl)\n"
         }
         // Cache-Control is set per page rather than on /*, since hosts combine the values
         // of every matching rule. Hosts add ETags themselves; Last-Modified comes from each

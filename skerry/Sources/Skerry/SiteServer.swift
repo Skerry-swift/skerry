@@ -148,6 +148,9 @@ public struct SiteServer<Route: Routable>: Sendable {
         if path == "/sitemap.xml" {
             return finish(await sitemapResponse(), head: isHead)
         }
+        if let file = site.generatedFiles.first(where: { $0.path == path }), let type = file.contentType {
+            return finish(await generatedResponse(file, type: type), head: isHead)
+        }
 
         guard let location = RouteLocation(path: path, query: query) else {
             return finish(await notFound(), head: isHead)
@@ -281,6 +284,27 @@ public struct SiteServer<Route: Routable>: Sendable {
         }
         let file = Sitemap.files(for: entries, baseURL: site.baseURL)[0]
         return textResponse(file.contents, type: "application/xml; charset=utf-8")
+    }
+
+    /// A generated file: the built one in production, generated per request in development.
+    private func generatedResponse(_ file: GeneratedFile<Route>, type: String) async -> ServedResponse {
+        let data: Data
+        if prebuilt != nil {
+            guard let built = prebuiltFile(file.file) else { return prebuiltNotFound() }
+            data = built
+        } else {
+            do {
+                data = try await file.generate(site).data
+            } catch {
+                log("\(file.path) failed: \(error)")
+                return await errorResponse()
+            }
+            if SecretRegistry.leaks(in: String(decoding: data, as: UTF8.self)) > 0 {
+                log("\(file.path) contains the value of a Secret from Env; refusing to send it")
+                return await errorResponse()
+            }
+        }
+        return ServedResponse(status: 200, headers: [("Content-Type", type), ("Cache-Control", "public, max-age=0, must-revalidate")], body: data)
     }
 
     private func textResponse(_ text: String, type: String) -> ServedResponse {

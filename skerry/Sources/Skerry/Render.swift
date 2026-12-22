@@ -239,6 +239,15 @@ struct Document<Route: Routable, L: SiteLayout, P: PageContent<Route>>: HTML {
                 if let favicon = site.favicon {
                     link(.rel(.icon), .href(site.href(favicon.href)), .custom(name: "type", value: favicon.contentType))
                 }
+                // Feed autodiscovery.
+                for file in site.generatedFiles {
+                    if let feed = file.feed {
+                        link(
+                            .custom(name: "rel", value: "alternate"), .custom(name: "type", value: feed.format.mediaType),
+                            .custom(name: "title", value: feed.title ?? site.name), .href(site.href(file.path))
+                        )
+                    }
+                }
                 // The layout primitives' stylesheet, once the body has rendered and its rules are known.
                 HTMLRaw(RenderContext.layoutStylesheetPlaceholder)
                 // Extension stylesheets (such as fonts) go first, so site styles can use them.

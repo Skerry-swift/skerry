@@ -93,6 +93,29 @@ struct BasePathTests {
         #expect(await prebuilt.respond(method: "GET", path: "/").status == 404)
     }
 
+    @Test func fixedAndGeneratedFilesUnderTheBasePath() async throws {
+        let out = scratch()
+        defer { try? FileManager.default.removeItem(at: out) }
+        var site = basePathSite()
+        site.assets.append(.testAdsTxt)
+        site.fixedFiles = [.at("/ads.txt", .testAdsTxt)]
+        site.generatedFiles = [.feed(items: GeneratedFileTests.items)]
+        try await StaticBuilder(site: site, outputDirectory: out).build()
+        let headers = try String(contentsOf: out.appending(path: "_headers"), encoding: .utf8)
+        #expect(headers.contains("\n/repo/ads.txt\n  Content-Type:") && !headers.contains("\n/ads.txt\n"))
+        let html = try String(contentsOf: out.appending(path: "index.html"), encoding: .utf8)
+        #expect(html.contains(#"<link rel="alternate" type="application/atom+xml" title="Test Site" href="/repo/feed.xml">"#))
+        let feed = try String(contentsOf: out.appending(path: "feed.xml"), encoding: .utf8)
+        #expect(feed.contains("<id>https://user.github.io/repo/feed.xml</id>"))
+        #expect(feed.contains("<id>https://user.github.io/repo/items/a%20b/</id>"))
+
+        for server in [SiteServer(site: site), try SiteServer(site: site, prebuilt: out)] {
+            #expect(await server.respond(method: "GET", path: "/repo/feed.xml").status == 200)
+            #expect(await server.respond(method: "GET", path: "/repo/ads.txt").status == 200)
+            #expect(await server.respond(method: "GET", path: "/feed.xml").status == 404)
+        }
+    }
+
     @Test func rootSitesAreUnchanged() async throws {
         let out = scratch()
         defer { try? FileManager.default.removeItem(at: out) }
