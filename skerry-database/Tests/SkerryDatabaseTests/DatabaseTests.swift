@@ -1,4 +1,5 @@
 import Foundation
+import NIOCore
 import Skerry
 @testable import SkerryDatabase
 import Testing
@@ -27,8 +28,12 @@ struct Human: Codable, Equatable {
 enum Engine: String, CaseIterable {
     case sqlite, postgres
 
+    /// Two threads for SQLite, as on a small server, where a writer that blocks one while it
+    /// waits can keep the lock's holder from ever finishing.
+    static let fewThreads: Void = { NIOSingletons.blockingPoolThreadCountSuggestion = 2 }()
+
     static let server = ProcessInfo.processInfo.environment["SKERRY_TEST_POSTGRES"]
-    static var available: [Engine] { server == nil ? [.sqlite] : [.sqlite, .postgres] }
+    static var available: [Engine] { fewThreads; return server == nil ? [.sqlite] : [.sqlite, .postgres] }
 
     func run(_ migrations: [Migration] = migrations, _ body: @Sendable (Database) async throws -> Void) async throws {
         switch self {
@@ -174,7 +179,33 @@ struct DatabaseTests {
         }
     }
 
+    @Test(.enabled(if: Engine.server != nil)) func postgresTypes() async throws {
+        struct Types: Codable, Equatable {
+            var small: Int, medium: Int, big: Int64, real: Double, exact: Decimal, id: UUID, day: Date, moment: Date
+            var bytes: Data, name: String, doc: [String: Int], binaryDoc: [String: Int], flag: Bool, none: String?
+        }
+        try await Engine.postgres.run([]) { db in
+            let id = UUID(), bytes = Data([0, 1, 255])
+            let row = try await db.first("""
+                SELECT 1::int2 AS small, 2::int4 AS medium, \(Int64.max) AS big, 1.5::float4 AS real, 12.30::numeric AS exact, \(id) AS id,
+                  DATE '2026-12-22' AS day, TIMESTAMP '2026-12-22 10:00:00' AS moment, \(bytes) AS bytes, 'x'::varchar AS name,
+                  '{"a":1}'::json AS doc, '{"b":2}'::jsonb AS binary_doc, true AS flag, NULL::text AS none
+                """, as: Types.self)
+            #expect(row == Types(
+                small: 1, medium: 2, big: .max, real: 1.5, exact: Decimal(string: "12.3")!, id: id, day: SQLDate.parse("2026-12-22")!, moment: SQLDate.parse("2026-12-22T10:00:00Z")!,
+                bytes: bytes, name: "x", doc: ["a": 1], binaryDoc: ["b": 2], flag: true, none: nil
+            ))
+            await #expect { try await db.query("SELECT '1 day'::interval AS wait") } throws: { "\($0)".contains("wait::text") }
+            // Values go through the types of the columns they meet.
+            try await db.query("CREATE TABLE things (id UUID, n INT2, doc JSONB, at TIMESTAMPTZ)")
+            try await db.query("INSERT INTO things VALUES (\(id), \(7), \(#"{"a":1}"#)::jsonb, \(Date()))")
+            let found = try await db.query("SELECT n FROM things WHERE id = \(id) AND n = \(7) AND at <= \(Date().addingTimeInterval(60))", as: Int.self)
+            #expect(found == [7])
+        }
+    }
+
     @Test func concurrentWritersToAFileAllSucceed() async throws {
+        Engine.fewThreads
         let folder = scratchFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let url = secret("DATABASE_URL", "sqlite:" + folder.appending(path: "site.sqlite").path)

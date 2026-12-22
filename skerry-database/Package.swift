@@ -15,6 +15,7 @@ let package = Package(
         .package(url: "https://github.com/vapor/sqlite-nio.git", from: "1.12.0"),
         .package(url: "https://github.com/vapor/postgres-nio.git", from: "1.29.0"),
         .package(url: "https://github.com/apple/swift-nio-ssl.git", from: "2.30.0"),
+        .package(url: "https://github.com/apple/swift-nio.git", from: "2.80.0"),
         .package(url: "https://github.com/apple/swift-log.git", from: "1.6.0"),
     ],
     targets: [
@@ -32,6 +33,7 @@ let package = Package(
             name: "SkerryDatabaseTests",
             dependencies: [
                 "SkerryDatabase",
+                .product(name: "NIOCore", package: "swift-nio"),
                 .product(name: "Skerry", package: "skerry"),
                 .product(name: "SkerryActions", package: "skerry"),
             ]

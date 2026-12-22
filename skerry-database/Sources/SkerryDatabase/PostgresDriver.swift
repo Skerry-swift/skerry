@@ -140,6 +140,7 @@ private struct PostgresLoan: DatabaseConnection {
     private static func value(_ cell: PostgresCell) throws -> SQLValue {
         guard cell.bytes != nil else { return .null }
         switch cell.dataType {
+        case .void: return .null  // a function that returns nothing
         case .bool: return .bool(try cell.decode(Bool.self))
         case .int2: return .int(Int64(try cell.decode(Int16.self)))
         case .int4: return .int(Int64(try cell.decode(Int32.self)))

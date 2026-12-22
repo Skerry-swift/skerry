@@ -65,6 +65,24 @@ private final class SQLiteLoan: DatabaseConnection {
             // SQLite would run the first and ignore the rest.
             throw DatabaseError(.other, "one string holds several statements; run them one at a time")
         }
+        // Another connection's write is waited for here, not with SQLite's `busy_timeout`,
+        // which blocks a thread: on a small server the waiting writers would take every
+        // thread, and the one with the lock could not finish. A busy statement did nothing,
+        // so running it again is safe.
+        let deadline = ContinuousClock.now + .seconds(10)
+        while true {
+            do {
+                return try await attempt(sql, values)
+            } catch let error as Busy {
+                guard ContinuousClock.now < deadline else { throw DatabaseError(.unavailable, error.message) }
+                try await Task.sleep(for: .milliseconds(Int.random(in: 2...20)))
+            }
+        }
+    }
+
+    private struct Busy: Error { let message: String }
+
+    private func attempt(_ sql: String, _ values: [SQLValue]) async throws -> [SQLRow] {
         let rows = Mutex<[SQLRow]>([])
         do {
             try await connection.query(sql, values.map(Self.bind)) { row in
@@ -73,6 +91,10 @@ private final class SQLiteLoan: DatabaseConnection {
                 rows.withLock { $0.append(decoded) }
             }
         } catch let error as SQLiteError {
+            switch error.reason {
+            case .busy, .busyInRecovery, .busyTimeout: throw Busy(message: error.message)
+            default: break
+            }
             let kind: DatabaseError.Kind = switch error.reason {
             case .constraintUniqueFailed, .constraintPrimaryKeyFailed: .uniqueViolation
             case .constraintForeignKeyFailed: .foreignKeyViolation
@@ -156,26 +178,14 @@ private actor SQLitePool {
     private func connect() async throws -> SQLiteLoan {
         do {
             let loan = SQLiteLoan(try await SQLiteConnection.open(storage: storage))
-            // Another connection's write is waited for, not reported as an error.
-            _ = try await loan.run("PRAGMA busy_timeout = 5000", [])
-            if storage != .memory { try await Self.useWriteAheadLog(loan) }
+            // SQLiteNIO retries a busy statement for ever on its thread; this turns that off, and
+            // `run` waits instead.
+            _ = try await loan.run("PRAGMA busy_timeout = 0", [])
+            if storage != .memory { _ = try await loan.run("PRAGMA journal_mode = WAL", []) }
             _ = try await loan.run("PRAGMA foreign_keys = ON", [])
             return loan
         } catch let error as SQLiteError {
             throw DatabaseError(.unavailable, "cannot open the SQLite file: \(error.message)")
-        }
-    }
-
-    /// SQLite does not apply `busy_timeout` to this, so it fails at once when two servers open
-    /// a new file together.
-    private static func useWriteAheadLog(_ loan: SQLiteLoan) async throws {
-        for attempt in 1... {
-            do {
-                _ = try await loan.run("PRAGMA journal_mode = WAL", [])
-                return
-            } catch where attempt < 100 {
-                try await Task.sleep(for: .milliseconds(50))
-            }
         }
     }
 
