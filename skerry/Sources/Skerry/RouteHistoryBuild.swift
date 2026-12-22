@@ -1,6 +1,7 @@
 import Foundation
 
 /// A redirect the build or server answers: from an old path or pattern to a current path.
+/// Paths are relative to the site's root; the build adds ``Site/basePath`` in `_redirects`.
 public struct Redirect: Sendable, Hashable {
     /// A literal path (`/promo`) or a host pattern (`/blog/:slug`).
     public let from: String

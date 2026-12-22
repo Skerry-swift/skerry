@@ -8,6 +8,8 @@ final class RenderContext: Sendable {
 
     let currentPath: String?
     let language: String
+    /// The site's ``Site/basePath``, which every root-relative URL in the page starts with.
+    let basePath: String
     /// The page's breadcrumb trail, when its meta asked for one.
     let breadcrumbs: [Breadcrumb]?
     private let linked = Mutex<[any Routable]>([])
@@ -67,12 +69,18 @@ final class RenderContext: Sendable {
         modelProblems.withLock { $0 }
     }
 
-    init(currentPath: String?, language: String, breadcrumbs: [Breadcrumb]? = nil, extensions: [any SiteExtension] = [], stage: Stage? = nil) {
+    init(currentPath: String?, language: String, basePath: String = "", breadcrumbs: [Breadcrumb]? = nil, extensions: [any SiteExtension] = [], stage: Stage? = nil) {
         self.currentPath = currentPath
         self.language = language
+        self.basePath = basePath
         self.breadcrumbs = breadcrumbs
         self.extensions = extensions
         self.stage = stage
+    }
+
+    /// The URL path for a path relative to the site's root; see ``Site/href(_:)``.
+    func href(_ path: String) -> String {
+        basePath + path
     }
 
     func record(_ value: any Sendable) {

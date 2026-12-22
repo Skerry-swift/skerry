@@ -51,9 +51,9 @@ struct GalleryPage: PrerenderedPage, UsesFonts {
     static func load(_ route: TestRoute, in context: PrerenderContext<TestRoute>) -> GalleryPage { GalleryPage() }
 }
 
-func makeGallerySite(encoder: (any ImageEncoder)? = PlaceholderImageEncoder(), budgets: Budgets<TestRoute> = .standard, cache: URL? = nil) -> Site<TestRoute> {
+func makeGallerySite(encoder: (any ImageEncoder)? = PlaceholderImageEncoder(), budgets: Budgets<TestRoute> = .standard, cache: URL? = nil, url: String = "https://test.example") -> Site<TestRoute> {
     var site = Site(
-        name: "Gallery", url: "https://test.example", publisher: .organization(name: "Test Org", logo: "/logo.png"),
+        name: "Gallery", url: url, publisher: .organization(name: "Test Org", logo: "/logo.png"),
         pages: [GalleryPage.self], page: { _ in GalleryPage.self }, layout: TestLayout(), notFound: TestStatus(),
         budgets: budgets
     )
@@ -69,6 +69,14 @@ private func temporary(_ name: String) -> URL {
 
 @Suite("Image markup")
 struct ImageMarkupTests {
+    @Test func imagesAndFontsUnderABasePath() async throws {
+        let html = try await render(.home, in: makeGallerySite(url: "https://user.github.io/repo"))
+        #expect(html.contains(#"<source type="image/avif" srcset="/repo/_skerry/images/hero-640."#))
+        #expect(html.contains(#"<img src="/repo/_skerry/images/photo-one-800."#))
+        #expect(html.contains(#"<link rel="stylesheet" href="/repo/_skerry/fonts."#))
+        #expect(!html.contains(#""/_skerry/"#) && !html.contains(#" /_skerry/"#))
+    }
+
     @Test func heroLazyAndDecorative() async throws {
         let html = try await render(.home, in: makeGallerySite())
         // The hero: eager, high priority, every candidate width below its own plus its own.
@@ -122,7 +130,7 @@ struct FontTests {
         #expect(css.contains("""
         @font-face {
           font-family: "Test Serif";
-          src: url("/_skerry/fonts/Test-Regular.dddddddddd.woff2") format("woff2");
+          src: url("fonts/Test-Regular.dddddddddd.woff2") format("woff2");
           font-weight: 400;
           font-style: normal;
           font-display: swap;

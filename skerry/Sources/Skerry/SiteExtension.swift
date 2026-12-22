@@ -126,6 +126,12 @@ public enum PageRendering {
     /// The current site's stage, or nil outside rendering.
     public static var stage: Stage? { RenderContext.current?.stage }
 
+    /// The URL path for a path relative to the site's root, such as an asset's `href`,
+    /// with the site's ``Site/basePath`` in front; the path unchanged outside rendering.
+    public static func href(_ path: String) -> String {
+        RenderContext.current?.href(path) ?? path
+    }
+
     /// Reports a problem with the page: a build error, and a logged error on the server.
     public static func problem(_ message: String) {
         RenderContext.current?.contentModel(message)

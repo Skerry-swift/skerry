@@ -53,8 +53,9 @@ public struct SecurityPolicy: Sendable {
     /// The report endpoint the server serves and logs.
     public static let reportPath = "/_skerry/reports"
 
-    /// Headers for an HTML response.
-    public func pageHeaders(stage: Stage, target: Target) -> [(String, String)] {
+    /// Headers for an HTML response. `basePath` is the site's ``Site/basePath``, which the
+    /// server's report endpoint sits under.
+    public func pageHeaders(stage: Stage, target: Target, basePath: String = "") -> [(String, String)] {
         var csp = [
             "default-src 'self'",
             "script-src " + (scriptHashes.isEmpty ? "'none'" : scriptHashes.map { "'\($0)'" }.joined(separator: " ")),
@@ -68,7 +69,7 @@ public struct SecurityPolicy: Sendable {
         // Upgrading on plain-http development servers would break localhost.
         if stage == .production { csp.append("upgrade-insecure-requests") }
         // report-uri for browsers without report-to support (MDN recommends both for now).
-        if target == .server { csp += ["report-to default", "report-uri \(Self.reportPath)"] }
+        if target == .server { csp += ["report-to default", "report-uri \(basePath + Self.reportPath)"] }
 
         var headers: [(String, String)] = []
         let suffix = reportOnly ? "-Report-Only" : ""
@@ -86,7 +87,7 @@ public struct SecurityPolicy: Sendable {
             ? "blocked-destinations=(script), endpoints=(default)"
             : "blocked-destinations=(script)"))
         if target == .server {
-            headers.append(("Reporting-Endpoints", "default=\"\(Self.reportPath)\""))
+            headers.append(("Reporting-Endpoints", "default=\"\(basePath + Self.reportPath)\""))
         }
         if stage != .production {
             headers.append(("X-Robots-Tag", "noindex"))

@@ -30,7 +30,7 @@ public func serve<Route: Routable>(_ server: SiteServer<Route>, host: String = "
         responder: responder,
         configuration: ApplicationConfiguration(address: .hostname(host, port: port), serverName: "skerry")
     )
-    print("skerry: serving \(site.name) (\(server.servesPrebuilt ? "prebuilt dist, on-demand routes rendered" : "development, every route rendered")) at http://\(host):\(port)/")
+    print("skerry: serving \(site.name) (\(server.servesPrebuilt ? "prebuilt dist, on-demand routes rendered" : "development, every route rendered")) at http://\(host):\(port)\(site.href("/"))")
     try await app.runService()
 }
 

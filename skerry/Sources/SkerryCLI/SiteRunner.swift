@@ -57,7 +57,7 @@ struct SiteRunner {
         try run(executable, ["build"] + buildArguments, watched: true)
         let preview = try StaticSitePreview(directory: output)
         let server = try LocalHTTPServer(host: host, port: port)
-        print("skerry: serving \(site.product) for development at \(server.url) (built again when you save; Control-C stops)")
+        print("skerry: serving \(site.product) for development at \(preview.url(on: server)) (built again when you save; Control-C stops)")
         fflush(nil)
         server.start { preview.respond($0) }
         try await watch {
