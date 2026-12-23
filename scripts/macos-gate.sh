@@ -7,7 +7,7 @@
 #   STEPS=timing ./scripts/macos-gate.sh          # the phase 2 compile timing, AC power only
 #
 # Steps (STEPS="tests sample linux compare" by default):
-#   tests    swift test in the core package and skerry-images, with Homebrew libvips
+#   tests    swift test in the core package and in skerry-images against it, with Homebrew libvips
 #   sample   the sample site built with libvips into $OUT/macos, release, production stage
 #   linux    the same build in the swift:6.4 image (Docker Desktop), into $OUT/linux;
 #            skip it and set LINUX_DIST to compare against a build made elsewhere
@@ -56,10 +56,11 @@ for step in $STEPS; do
     case $step in
     tests)
         for package in . skerry-images; do
-            name=${package/#./skerry}
+            name=${package/#./skerry} dir=$package
+            [ $package = . ] || dir=$(./scripts/images-package.sh) || fail "cannot fetch $package"
             say "$name: swift test"
             status=0
-            (cd $package && swift test > "$OUT/test-$name.log" 2>&1) || status=$?
+            (cd "$dir" && swift test > "$OUT/test-$name.log" 2>&1) || status=$?
             cat "$OUT/test-$name.log" >> "$LOG"
             grep -E "Executed [0-9]+ tests|Test run with|error:" "$OUT/test-$name.log" >&2 || true
             [ $status = 0 ] || fail "$name tests (see $OUT/test-$name.log)"

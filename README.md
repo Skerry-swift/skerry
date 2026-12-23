@@ -74,10 +74,11 @@ Then open http://127.0.0.1:4321/. The other templates are `blog`, `docs` and `ap
 | [`Sources/`](Sources) | The framework, with the server and databases behind the `Server` and `Database` traits, and the `skerry` command |
 | [`docs/`](docs) | The guide, and a record of how each part was built |
 | [`Examples/`](Examples) | The sample site, and a CI workflow for your own site |
-| [`skerry-images/`](skerry-images) | Image encoding with libvips |
 | [`landing-page/`](landing-page) | The source of [skerry-swift.github.io](https://skerry-swift.github.io/), built with Skerry |
 | [`DESIGN.md`](DESIGN.md) | The full design, built or not |
 | [`benchmarks/`](benchmarks), [`schema-spike/`](schema-spike), [`wasm-size/`](wasm-size) | Measurements behind design decisions |
+
+Image encoding with libvips is in a repository of its own, [skerry-images](https://github.com/Skerry-swift/skerry-images).
 
 ## Taking part
 

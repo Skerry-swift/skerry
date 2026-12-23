@@ -18,14 +18,7 @@ public enum AssetsGenerator {
     }
 
     public static func source(assetsDir: URL) throws -> String {
-        var files: [String] = []
-        if let enumerator = FileManager.default.enumerator(at: assetsDir, includingPropertiesForKeys: [.isRegularFileKey]) {
-            for case let url as URL in enumerator where (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
-                let relative = String(url.standardizedFileURL.path.dropFirst(assetsDir.standardizedFileURL.path.count + 1))
-                if !relative.hasPrefix(".") && !relative.contains("/.") { files.append(relative) }
-            }
-        }
-        files.sort()
+        let files = visibleFiles(in: assetsDir)
         var images: [(name: String, line: String, row: String)] = []
         var fonts: [(name: String, line: String)] = []
         var seen: [String: String] = [:]

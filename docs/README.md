@@ -119,7 +119,7 @@ You need Swift 6.4 or later, on macOS 15+ or Linux. Three toolchains were tested
 
 On Linux, install `zlib1g-dev` (already in the `swift` images). Optionally install `brotli`, so budgets are measured with brotli instead of zlib.
 
-Image encoding with libvips is a separate package, [`skerry-images`](../skerry-images). That package and the sample site's executable need libvips; the core package, its tests, and sites that render no `Image` don't. On macOS:
+Image encoding with libvips is a separate package in its own repository, [`skerry-images`](https://github.com/Skerry-swift/skerry-images). That package and the sample site's executable need libvips; the core package, its tests, and sites that render no `Image` don't. On macOS:
 
 ```bash
 brew install vips
@@ -137,10 +137,10 @@ To run the suite in Docker without touching the macOS `.build`:
 docker run --rm -v "$PWD":/src -v skerry-linux-build:/build -w /src swift:6.4 swift test --scratch-path /build
 ```
 
-The libvips tests, from `skerry-images/`:
+The libvips encoder's tests, run against this copy of Skerry:
 
 ```bash
-docker run --rm -v "$PWD/..":/src -v skerry-images-linux-build:/build -w /src/skerry-images swift:6.4 bash -c "apt-get update -qq && apt-get install -y -qq libvips-dev libheif-plugin-aomenc && swift test --scratch-path /build"
+cd "$(./scripts/images-package.sh)" && swift test
 ```
 
 ```bash
@@ -240,7 +240,13 @@ Two packages. A static-only site depends on `skerry`, uses the `Skerry` product 
 .package(path: "../skerry", traits: ["Server", "Database"]),
 ```
 
-Without its trait, each product holds only an error saying which trait to turn on. The traits keep Hummingbird, SwiftNIO (with SSL and HTTP/2), swift-crypto and swift-certificates out of static-only builds, and also keeps SwiftPM from resolving and loading the manifests of their packages on every build (see "Where the rest of an incremental build goes"). Sites that render `Image` also depend on the second package, `skerry-images`, for the libvips encoder. A trait is not enough there, because SwiftPM evaluates a system library's pkg-config tree on every build of any package graph that declares it, used or not: with the encoder in this package, every site's no-op build took about 2 s longer, images or not. `PackageLayoutTests` checks that the package resolves only Elementary with its traits off and has no libvips target, and builds the static sample kit in its own scratch directory, failing if any server-stack module is compiled.
+Without its trait, each product holds only an error saying which trait to turn on. The traits keep Hummingbird, SwiftNIO (with SSL and HTTP/2), swift-crypto and swift-certificates out of static-only builds, and also keeps SwiftPM from resolving and loading the manifests of their packages on every build (see "Where the rest of an incremental build goes"). Sites that render `Image` also depend on the second package, `skerry-images`, for the libvips encoder:
+
+```swift
+.package(url: "https://github.com/Skerry-swift/skerry-images.git", branch: "main"),
+```
+
+It depends on Skerry by URL, and your copy stands in for that one as long as its folder is named `skerry`; SwiftPM warns that it made the swap. A trait is not enough there, because SwiftPM evaluates a system library's pkg-config tree on every build of any package graph that declares it, used or not: with the encoder in this package, every site's no-op build took about 2 s longer, images or not. `PackageLayoutTests` checks that the package resolves only Elementary with its traits off and has no libvips target, and builds the static sample kit in its own scratch directory, failing if any server-stack module is compiled.
 
 | Target | Role |
 | --- | --- |
@@ -251,7 +257,7 @@ Without its trait, each product holds only an error saying which trait to turn o
 | `SkerryAssets` | `Image`, `ImageAsset`, `FontFamily`, `FontFile`, the encoded-variant cache and the asset build and server steps, plugged into the core as a `SiteExtension`. Only sites with an `Assets/` folder depend on it. Also `PlaceholderImageEncoder`, for building sites with images in tests without libvips |
 | `SkerryActions` | `Form`, `Action`, `FormInput`, `FormError`, `Session`, the CSRF and spam checks and the form enhancer, plugged into the core as a `SiteExtension`. Only sites whose on-demand pages take form posts depend on it |
 | `SkerryDatabase` (trait `Database`) | `context.db`: SQLite and Postgres, migrations and temporary databases for tests, behind a trait so only sites with a database resolve the drivers and SwiftNIO |
-| `SkerryImages` + `CVips` (package `../skerry-images`) | The libvips encoder (`site.imageEncoder = .libvips`), in its own package so only sites with images link libvips or evaluate its pkg-config. `CVips` is the system library through pkg-config, with a header of small inline C functions, because libvips takes its options as variadic arguments that Swift cannot pass |
+| `SkerryImages` + `CVips` (package [`skerry-images`](https://github.com/Skerry-swift/skerry-images)) | The libvips encoder (`site.imageEncoder = .libvips`), in its own package so only sites with images link libvips or evaluate its pkg-config. `CVips` is the system library through pkg-config, with a header of small inline C functions, because libvips takes its options as variadic arguments that Swift cannot pass |
 | `SkerryTesting` | `render(_:at:in:)`, `checkEveryRoute(_:)`, `SchemaOrgValidator`, `snapshotMismatch(_:named:)` |
 | `SkerryHTTP` | A dependency-free HTTP/1.1 server on POSIX sockets for localhost, and `StaticSitePreview`, which serves a built folder with its `_headers` and `_redirects` applied as Cloudflare Pages does. Only the `skerry` tool depends on it; `Skerry` does not, so sites never compile it |
 | `SkerryScaffold` + `SkerryCLI` (product `skerry`) | The project templates and the `skerry` tool: `new <name> --template landing\|blog\|docs\|app`, and in a project `dev`, `build` and `preview`, plus `templates`. It does not depend on `Skerry`, so it builds in seconds |
@@ -593,7 +599,7 @@ extension FontFamily {
 }
 var site = Site(...)
 site.fonts = [.brand]
-site.imageEncoder = .libvips          // from SkerryImages, in ../skerry-images
+site.imageEncoder = .libvips          // from SkerryImages, in the skerry-images package
 struct PostPage: PrerenderedPage, UsesFonts {
     static let fonts: [FontUse] = [.brand.preload(weights: [400])]
 }
@@ -652,7 +658,7 @@ The fallback fonts' metrics were read with the same code from the macOS copies o
 - `ImageServerTests`: the development server encoding on request, with ETag and 304; the production server.
 - `AVIFEffortTests`: effort 0 in debug builds, an explicit setting winning, and the effort changing the variant name.
 - `AssetsExtensionTests`: a site that renders `Image` without the extension fails to build with the fix in the message; the properties share one extension.
-- `SkerryImagesTests` (in `../skerry-images`), which use libvips:
+- `SkerryImagesTests` (in [`skerry-images`](https://github.com/Skerry-swift/skerry-images)), which use libvips:
   - every format at the requested width, with AVIF and WebP smaller than JPEG;
   - plugin dimensions equal to libvips' for every sample image;
   - a corrupt source;
@@ -1072,7 +1078,7 @@ The first-hour path in Getting started rests on four commands (DESIGN.md, Develo
 30. **Assets are a module of their own, `SkerryAssets`, set up through properties.** DESIGN.md has `Image` and `Font` among the core built-ins and configures fonts with `Site(fonts:)`. Here they live in the `SkerryAssets` target, which the core reaches through a small `SiteExtension` point: records a page makes while rendering, head preloads per page type, a build step that writes files and returns budget contributors, sitemap images, and server responses. Sites without assets don't import the module, so they don't compile it.
     - **Settings are properties on `Site`, not initializer parameters:** `site.fonts`, `site.images`, `site.imageEncoder` and `site.imageCacheDirectory`. Another module cannot add parameters to `Site`'s initializer.
     - **Pages that preload fonts conform to `UsesFonts`:** `struct PostPage: PrerenderedPage, UsesFonts { static let fonts … }`. Another module cannot add a requirement to `PageContent`.
-    - **The libvips encoder is a package of its own, `skerry-images`.** With its system library declared in this package, SwiftPM evaluated libvips' pkg-config on every build of every site, costing about 2 s per build. `SkerryImages` re-exports `SkerryAssets`.
+    - **The libvips encoder is a package of its own, `skerry-images`.** With its system library declared in this package, SwiftPM evaluated libvips' pkg-config on every build of every site, costing about 2 s per build. On 2026-12-23 it moved to its own repository, so that a site can install it by URL. `SkerryImages` re-exports `SkerryAssets`.
     - **`PlaceholderImageEncoder` is in `SkerryAssets`,** so `SkerryTesting` stays free of asset code. The sample's pages (`SampleSiteKit`) set no encoder: the sample's executable sets `.libvips`, and the sample tests set the placeholder.
 31. **The image cache is `.skerry-build/images/` in the working directory.** The output directory's marker *file* is also named `.skerry-build`, inside `dist/`. Same name, different places. The cache stays outside `dist/`, so it survives a clean output and CI can cache it on its own.
 32. **Image budgets** count each critical-path image as its largest variant in the best format, a worst case for a wide screen, since the build cannot know the viewport. Lazy images are reported but not budgeted. Preloaded fonts count as requests, not bytes: `Budget` has no font field.

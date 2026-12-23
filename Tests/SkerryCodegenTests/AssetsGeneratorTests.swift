@@ -120,6 +120,20 @@ struct AssetsGeneratorTests {
         #expect(!source.contains("OFL"))
     }
 
+    /// A package reached through a symlink, as the sample site reaches this one through
+    /// Examples/skerry, gets the same names and files as through its real path.
+    @Test func aSymlinkInThePathChangesNothing() throws {
+        let dir = try folder(["a/b/Assets/posts/hero.jpg": try bytes("harbour.jpg")])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let link = dir.appending(path: "a-longer-link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: dir.appending(path: "a"))
+        let real = dir.appending(path: "a/b/Assets"), linked = link.appending(path: "b/Assets")
+        #expect(try AssetsGenerator.source(assetsDir: linked) == AssetsGenerator.source(assetsDir: real))
+        let source = try PublicAssetsGenerator.source(publicDir: linked)
+        #expect(source == (try PublicAssetsGenerator.source(publicDir: real)))
+        #expect(source.contains("static let postsHeroJpg = PublicAsset("))
+    }
+
     @Test func reportsEveryBadFileAtOnce() throws {
         let dir = try folder([
             "logo.svg": Array("<svg/>".utf8),

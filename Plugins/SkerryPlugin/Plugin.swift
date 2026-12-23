@@ -112,11 +112,11 @@ struct SkerryPlugin: BuildToolPlugin {
         let fm = FileManager.default
         let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]
         var lines: [String] = []
-        let base = assetsDir.standardizedFileURL.path(percentEncoded: false)
-        if let enumerator = fm.enumerator(at: assetsDir, includingPropertiesForKeys: keys) {
-            for case let url as URL in enumerator {
+        // By path, which gives relative ones even when the package is behind a symlink.
+        if let enumerator = fm.enumerator(atPath: assetsDir.path(percentEncoded: false)) {
+            for case let path as String in enumerator {
+                let url = assetsDir.appendingPathComponent(path)
                 guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { continue }
-                let path = String(url.standardizedFileURL.path(percentEncoded: false).dropFirst(base.count))
                 lines.append("\(path)\t\(values.fileSize ?? 0)\t\(values.contentModificationDate?.timeIntervalSince1970 ?? 0)")
             }
         }

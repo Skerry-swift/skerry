@@ -8,8 +8,11 @@ let package = Package(
     name: "sample-site",
     platforms: [.macOS(.v15)],
     dependencies: [
-        .package(name: "skerry", path: "../..", traits: ["Server"]),
-        .package(path: "../../skerry-images"),
+        // Examples/skerry links to the top of this repository. The path has to end in "skerry":
+        // SwiftPM names a local package after its folder, and only the same name makes this
+        // copy stand in for the one skerry-images asks for. SwiftPM warns that it did so.
+        .package(path: "../skerry", traits: ["Server"]),
+        .package(url: "https://github.com/Skerry-swift/skerry-images.git", branch: "main"),
     ],
     targets: [
         .executableTarget(

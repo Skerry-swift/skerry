@@ -1,5 +1,5 @@
 {
-  "originHash" : "eaccf711d85f22a11a8f8e8584774f49ed7b869ca8f220797cc445557abd075f",
+  "originHash" : "e936fce214289f9d2dab63cfff797130fd02eb958747ab9c78e2af6efc807e3d",
   "pins" : [
     {
       "identity" : "async-http-client",
@@ -26,6 +26,15 @@
       "state" : {
         "revision" : "e12178302dacb8226fc78157f89078a59c75dd98",
         "version" : "2.28.0"
+      }
+    },
+    {
+      "identity" : "skerry-images",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/Skerry-swift/skerry-images.git",
+      "state" : {
+        "branch" : "main",
+        "revision" : "87b85461939dd25de4ab199d909c48c4e99ddcc4"
       }
     },
     {

@@ -29,7 +29,7 @@ let package = Package(
     // Both off by default, so a static site never resolves or compiles Hummingbird, the
     // database drivers or SwiftNIO: every dependency below that needs a trait is skipped
     // while it is off. To build or test them here: `swift test --traits Server,Database`.
-    // The libvips encoder is a package of its own, skerry-images, because SwiftPM runs
+    // The libvips encoder is in a repository of its own, skerry-images, because SwiftPM runs
     // pkg-config on every build of a graph that declares a system library, trait or not.
     traits: [
         .trait(name: "Server", description: "SkerryServer: pages rendered on demand, forms and the JSON API, on Hummingbird 2"),

@@ -110,9 +110,10 @@ public struct ProjectGenerator: Sendable {
         var byPath: [String: URL] = [:]
         for layer in ["common", template.rawValue] {
             let base = root.appending(path: layer)
-            guard let enumerator = FileManager.default.enumerator(at: base, includingPropertiesForKeys: [.isRegularFileKey]) else { continue }
-            for case let url as URL in enumerator where (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
-                let relative = String(url.standardizedFileURL.path.dropFirst(base.standardizedFileURL.path.count + 1))
+            guard let enumerator = FileManager.default.enumerator(atPath: base.path) else { continue }
+            for case let relative as String in enumerator {
+                let url = base.appendingPathComponent(relative)
+                guard (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
                 byPath[relative] = url
             }
         }

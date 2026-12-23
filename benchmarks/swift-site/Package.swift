@@ -17,8 +17,10 @@ let package = Package(
     name: "swift-site",
     platforms: [.macOS(.v15)],
     dependencies: [
-        .package(name: "skerry", path: skerryPath),
-    ] + (images ? [.package(path: skerryPath + "/skerry-images")] : []) + [
+        // With images, through the checkout's Examples/skerry link: the path has to end in
+        // "skerry" to stand in for the package skerry-images asks for.
+        .package(name: "skerry", path: images ? skerryPath + "/Examples/skerry" : skerryPath),
+    ] + (images ? [.package(url: "https://github.com/Skerry-swift/skerry-images.git", branch: "main")] : []) + [
         // Markdown: cmark-gfm, the C CommonMark + GFM reference implementation (phase 1
         // has no Markdown collection loader, so the benchmark brings its own).
         .package(url: "https://github.com/swiftlang/swift-cmark.git", exact: "0.8.0"),

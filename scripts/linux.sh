@@ -4,12 +4,12 @@
 # packages from GitHub and libvips from the Ubuntu mirrors.
 #
 #   ./scripts/linux.sh                                  # the default checks below
-#   ./scripts/linux.sh skerry-images swift test --filter Libvips
+#   ./scripts/linux.sh Examples/SampleSite swift build
 #   ./scripts/linux.sh . bash                      # a shell in the core package
 #
 # Default checks, as GitHub CI runs them:
 #   .              swift test, in plain swift:6.4 (no libvips installed)
-#   skerry-images  swift test, with libvips
+#   skerry-images  swift test, with libvips, cloned from its repository and run against this checkout
 #   .              swift test --traits Server,Database, in its own build folder
 #   Examples/SampleSite  swift build, with libvips
 #
@@ -86,7 +86,11 @@ fi
 
 run "$IMAGE" . swift test
 VIPS=$(vips_image)
-run "$VIPS" skerry-images swift test
+"$ROOT/scripts/images-package.sh" >/dev/null
+# In its own build folder, where `edit` has to point the package at the mounted checkout.
+run "$VIPS" .build/skerry-images bash -c '
+    swift package --scratch-path .build-linux edit skerry --path /work || true
+    swift test --scratch-path .build-linux'
 run "$IMAGE" . swift test --traits Server,Database --scratch-path .build-traits
 run "$VIPS" Examples/SampleSite swift build
 echo "all Linux checks passed" >&2
