@@ -1,5 +1,5 @@
 #!/bin/bash
-# The macOS half of the phase 2 gate (DESIGN.md, Decisions, "Phase 2 gate"; skerry/README.md,
+# The macOS half of the phase 2 gate (DESIGN.md, Decisions, "Phase 2 gate"; docs/README.md,
 # "Phase 2 gate"), run on a Mac from the repository root or anywhere:
 #
 #   ./scripts/macos-gate.sh                       # tests, sample, linux, compare
@@ -7,7 +7,7 @@
 #   STEPS=timing ./scripts/macos-gate.sh          # the phase 2 compile timing, AC power only
 #
 # Steps (STEPS="tests sample linux compare" by default):
-#   tests    swift test in skerry and skerry-images, with Homebrew libvips
+#   tests    swift test in the core package and skerry-images, with Homebrew libvips
 #   sample   the sample site built with libvips into $OUT/macos, release, production stage
 #   linux    the same build in the swift:6.4 image (Docker Desktop), into $OUT/linux;
 #            skip it and set LINUX_DIST to compare against a build made elsewhere
@@ -55,13 +55,14 @@ build_sample() {
 for step in $STEPS; do
     case $step in
     tests)
-        for package in skerry skerry-images; do
-            say "$package: swift test"
+        for package in . skerry-images; do
+            name=${package/#./skerry}
+            say "$name: swift test"
             status=0
-            (cd $package && swift test > "$OUT/test-$package.log" 2>&1) || status=$?
-            cat "$OUT/test-$package.log" >> "$LOG"
-            grep -E "Executed [0-9]+ tests|Test run with|error:" "$OUT/test-$package.log" >&2 || true
-            [ $status = 0 ] || fail "$package tests (see $OUT/test-$package.log)"
+            (cd $package && swift test > "$OUT/test-$name.log" 2>&1) || status=$?
+            cat "$OUT/test-$name.log" >> "$LOG"
+            grep -E "Executed [0-9]+ tests|Test run with|error:" "$OUT/test-$name.log" >&2 || true
+            [ $status = 0 ] || fail "$name tests (see $OUT/test-$name.log)"
         done ;;
     sample)
         say "sample site, macOS: $OUT/macos"

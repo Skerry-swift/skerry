@@ -11,7 +11,7 @@ let package = Package(
         .library(name: "SkerryDatabase", targets: ["SkerryDatabase"]),
     ],
     dependencies: [
-        .package(path: "../skerry"),
+        .package(name: "skerry", path: ".."),
         .package(url: "https://github.com/vapor/sqlite-nio.git", from: "1.12.0"),
         .package(url: "https://github.com/vapor/postgres-nio.git", from: "1.29.0"),
         .package(url: "https://github.com/apple/swift-nio-ssl.git", from: "2.30.0"),

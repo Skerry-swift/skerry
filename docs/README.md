@@ -4,7 +4,7 @@
 
 From an empty folder to a site running in your browser. No web experience is assumed; every command below is meant to be copied as it is.
 
-**1. Install.** You need Swift 6.4 or later: Xcode on macOS 15 or later, or the swift.org toolchain on Linux. Check with `swift --version`. Skerry is not published as a package yet (it lives in a folder of this repository), so clone it next to where your sites will live:
+**1. Install.** You need Swift 6.4 or later: Xcode on macOS 15 or later, or the swift.org toolchain on Linux. Check with `swift --version`. Skerry has no release yet, so clone it next to where your sites will live:
 
 ```bash
 git clone https://github.com/Skerry-swift/skerry.git
@@ -13,7 +13,7 @@ git clone https://github.com/Skerry-swift/skerry.git
 **2. Create a site.** From the same folder, pick a template: `landing` (a one-page product site), `blog`, `docs` (a sidebar and topic pages) or `app` (home, support and privacy pages for an iPhone or Mac app):
 
 ```bash
-swift run --package-path skerry/skerry skerry new my-site --template landing
+swift run --package-path skerry skerry new my-site --template landing
 ```
 
 This builds the `skerry` tool from the clone (7 s the first time on an M-series Mac) and writes `my-site/`: a Swift package with the site, its tests, a stylesheet, a `.gitignore` and a README that explains each file. The package depends on your clone by path:
@@ -26,7 +26,7 @@ let package = Package(
     name: "my-site",
     platforms: [.macOS(.v15)],
     dependencies: [
-        .package(path: "../skerry/skerry"),
+        .package(path: "../skerry"),
     ],
     targets: [
         // The site: routes, pages, layout and the files in Public/.
@@ -104,7 +104,7 @@ swift run skerry preview
 
 This serves `dist/` at http://127.0.0.1:4321/ and applies `_headers` and `_redirects` the way Cloudflare Pages and Netlify do, so the Content Security Policy, cache headers and redirects behave as they will once deployed. Unlike `python3 -m http.server`, a blocked inline style or a broken redirect shows up here.
 
-**7. Deploy.** Upload `dist/` to Cloudflare Pages or Netlify, which both read `_headers` and `_redirects`. Their build machines have no Swift, so build on your Mac or in GitHub Actions and upload the folder; [`Examples/CI/github-actions.yml`](Examples/CI/github-actions.yml) builds with a cached `.build`. Guided `deploy setup` and `deploy check` commands are planned (DESIGN.md, Guided deploys).
+**7. Deploy.** Upload `dist/` to Cloudflare Pages or Netlify, which both read `_headers` and `_redirects`. Their build machines have no Swift, so build on your Mac or in GitHub Actions and upload the folder; [`Examples/CI/github-actions.yml`](../Examples/CI/github-actions.yml) builds with a cached `.build`. Guided `deploy setup` and `deploy check` commands are planned (DESIGN.md, Guided deploys).
 
 The rest of this README is the framework's design record: what each phase built, how it was measured and where it departs from DESIGN.md.
 
@@ -119,7 +119,7 @@ You need Swift 6.4 or later, on macOS 15+ or Linux. Three toolchains were tested
 
 On Linux, install `zlib1g-dev` (already in the `swift` images). Optionally install `brotli`, so budgets are measured with brotli instead of zlib.
 
-Image encoding with libvips is a separate package, [`../skerry-images`](../skerry-images). That package and the sample site's executable need libvips; this package, its tests, and sites that render no `Image` don't. On macOS:
+Image encoding with libvips is a separate package, [`skerry-images`](../skerry-images). That package and the sample site's executable need libvips; the core package, its tests, and sites that render no `Image` don't. On macOS:
 
 ```bash
 brew install vips
@@ -137,7 +137,7 @@ To run the suite in Docker without touching the macOS `.build`:
 docker run --rm -v "$PWD":/src -v skerry-linux-build:/build -w /src swift:6.4 swift test --scratch-path /build
 ```
 
-The libvips tests, from `../skerry-images`:
+The libvips tests, from `skerry-images/`:
 
 ```bash
 docker run --rm -v "$PWD/..":/src -v skerry-images-linux-build:/build -w /src/skerry-images swift:6.4 bash -c "apt-get update -qq && apt-get install -y -qq libvips-dev libheif-plugin-aomenc && swift test --scratch-path /build"
@@ -151,22 +151,22 @@ swift build
 swift test
 ```
 
-The sample site's executable serves, so it lives in the server package, `../skerry-server`; its pages (`SampleSiteKit`) and tests stay here. From this directory, write the sample site to `dist/`:
+The sample site's executable serves, so it lives in the server package, `../skerry-server`; its pages (`SampleSiteKit`) and tests are in the core package. From the top of the repository, write the sample site to `dist/`:
 
 ```bash
-swift run --package-path ../skerry-server SampleSite build
+swift run --package-path skerry-server SampleSite build
 ```
 
 Development server: renders every route, prerendered and on-demand, on each request, so edits show without a build:
 
 ```bash
-swift run --package-path ../skerry-server SampleSite serve --port 8080
+swift run --package-path skerry-server SampleSite serve --port 8080
 ```
 
 Production server: serves the prebuilt `dist/` for prerendered routes and renders only on-demand routes. Run `build` first; `--dist` defaults to `dist`:
 
 ```bash
-SKERRY_STAGE=production SESSION_KEY="$(openssl rand -base64 32)" swift run --package-path ../skerry-server SampleSite serve --dist dist
+SKERRY_STAGE=production SESSION_KEY="$(openssl rand -base64 32)" swift run --package-path skerry-server SampleSite serve --dist dist
 ```
 
 - `build --out <dir>` writes to another directory. The builder only touches directories it created, which it recognises by the `.skerry-build` marker file. It updates them in place: unchanged files are left alone, and files a previous build wrote that this one did not are removed.
@@ -194,7 +194,7 @@ Compiling is the slow part of a skerry build: a cold release compile of the 5,00
 
 A debug binary renders about 20 times slower. That's fine for `serve`, which renders one page at a time, but not for building a whole large site; `build` prints a notice when it runs from a debug binary. The slowdown comes from unoptimized generic code, reference counting and the pure-Swift SHA-256 for ETags.
 
-**For production, CI and large builds, compile in release and cache `.build`.** [`Examples/CI/github-actions.yml`](Examples/CI/github-actions.yml) is a GitHub Actions workflow:
+**For production, CI and large builds, compile in release and cache `.build`.** [`Examples/CI/github-actions.yml`](../Examples/CI/github-actions.yml) is a GitHub Actions workflow:
 - it builds in the `swift:6.4` container;
 - it caches `.build`, keyed on `Package.resolved`, the toolchain and the OS;
 - it runs `build`, then uploads `dist/`.
@@ -611,7 +611,7 @@ struct PostPage: PrerenderedPage, UsesFonts {
 2. It encodes those missing from the cache, one source width per task across all cores. Each task decodes once, with libvips' shrink-on-load, then writes every format. Files land in the cache under temporary names and are renamed into place, so an interrupted build leaves no partial file.
 3. It hard-links each variant into `dist/_skerry/images/`, or copies where links fail.
 
-The cache is `.skerry-build/images/<encoder>-<version>/` in the working directory (`build --image-cache <dir>` moves it). It sits outside `dist/`, so deleting the output keeps the encoding work, and CI can cache it separately (see [`Examples/CI/github-actions.yml`](Examples/CI/github-actions.yml)). A libvips upgrade starts a new folder.
+The cache is `.skerry-build/images/<encoder>-<version>/` in the working directory (`build --image-cache <dir>` moves it). It sits outside `dist/`, so deleting the output keeps the encoding work, and CI can cache it separately (see [`Examples/CI/github-actions.yml`](../Examples/CI/github-actions.yml)). A libvips upgrade starts a new folder.
 
 The development server encodes a variant through the same cache the first time the browser asks for it. The production server serves `dist/`. A site that renders `Image` without an encoder fails to build, and the error names the fix.
 
@@ -959,7 +959,7 @@ Result: every sample page passes with no errors. The only warning is "Google rec
 
 **Limits of this check.** The type and property table is a hand-written subset of schema.org, covering only the types Skerry emits. Google's rules come from memory of Search Central and were not re-checked against the current docs. **No online validator was run**, since that means submitting the pages to a third-party service. To get a second opinion:
 
-1. Run `swift run --package-path ../skerry-server SampleSite build`.
+1. Run `swift run --package-path skerry-server SampleSite build`.
 2. Paste the `<script type="application/ld+json">` block from `dist/index.html`, `dist/about/index.html` and `dist/posts/typed-routes/index.html` into https://validator.schema.org and https://search.google.com/test/rich-results (code snippet mode).
 3. Expect 0 errors. The Rich Results Test should show "Article" for posts and may warn about the missing `image`.
 
@@ -1075,8 +1075,8 @@ The first-hour path in Getting started rests on four commands (DESIGN.md, Develo
     - **Re-reading on every edit.** `Assets/` now has a build command of its own. When one command did everything, it depended on every Swift file (for the import check), so editing any Swift file re-read and re-hashed all the images.
     - **A large generated file.** Image symbols are computed properties that index into one raw string, the `ImageAssetTable`, which is parsed at first use, rather than one `ImageAsset(...)` initializer call per image. With 5,000 images the old form cost about 20 s and 2.2 GB of compiling on every edit; the table form compiles in under a second.
 35. **AVIF effort depends on the build:** 0 in debug builds and on the development stage, 4 in release builds for staging and production, overridable per site or with `SKERRY_AVIF_EFFORT` (see Images and fonts). A debug build's HTML names different AVIF variants than a release build's, so macOS-against-Linux parity is checked between builds of the same configuration.
-36. **The developer commands are a tool, not a plugin.** DESIGN.md lists `swift package astro new|dev|build|preview`. They are `swift run skerry …` instead, because a declared command plugin slows every site's no-op build (Developer commands, `dev`). `new` runs from the clone with `swift run --package-path skerry/skerry skerry new my-site`, since an empty folder has no package to run it in. Other options considered for `new`: `swift package experimental-install` puts the tool on `PATH` but is still experimental; Homebrew or Mint need a published release; `swift package init` followed by a plugin step is two commands and leaves `init`'s files to delete. Once Skerry is a package at a repository root, `swift run --package-url` (or an install command) can replace the clone.
-37. **New projects depend on the clone by path.** Skerry is a subfolder of a private repository, and SwiftPM can only depend by URL on a package at a repository's root, so `new` writes `.package(path: "../skerry/skerry")`. The path is relative when the clone is within three folders of the project, and absolute otherwise; `--skerry <path>` overrides it. SwiftPM names a path dependency after its folder, so `.product(name:package:)` uses the clone folder's name: `skerry` normally, and `src` for a clone mounted at `/src` in Docker, which the Linux template test caught. Such a project builds only where the clone sits beside it, which includes CI. Publishing Skerry at a repository root, or adding a root `Package.swift`, is an open question for the coordinating session.
+36. **The developer commands are a tool, not a plugin.** DESIGN.md lists `swift package astro new|dev|build|preview`. They are `swift run skerry …` instead, because a declared command plugin slows every site's no-op build (Developer commands, `dev`). `new` runs from the clone with `swift run --package-path skerry skerry new my-site`, since an empty folder has no package to run it in. Other options considered for `new`: `swift package experimental-install` puts the tool on `PATH` but is still experimental; Homebrew or Mint need a published release; `swift package init` followed by a plugin step is two commands and leaves `init`'s files to delete. Once Skerry is a package at a repository root, `swift run --package-url` (or an install command) can replace the clone.
+37. **New projects depend on the clone by path.** Skerry has no release yet, so `new` writes `.package(path: "../skerry")`. The path is relative when the clone is within three folders of the project, and absolute otherwise; `--skerry <path>` overrides it. SwiftPM names a path dependency after its folder, so `.product(name:package:)` uses the clone folder's name: `skerry` normally, and `src` for a clone mounted at `/src` in Docker, which the Linux template test caught. Such a project builds only where the clone sits beside it, which includes CI. The package moved from `skerry/` to the top of the repository on 2026-12-23, which is what depending on it by URL needs; the server and database packages still have to follow.
 38. **No sandbox flag.** As a command plugin, `astro dev|build|preview` needed `swift package --disable-sandbox` on macOS: SwiftPM's plugin sandbox blocks `bind()` even when the plugin declares `.allowNetworkConnections(scope: .local(ports: []))` and the user passes `--allow-network-connections local` (tested with a toy plugin running `python3 -m http.server`), and it blocks writing `dist/`. A plugin command also held the package's build lock until it stopped. The tool started by `swift run` runs outside both, so neither applies.
 39. **What `dev` does not do yet.** DESIGN.md's dev server reloads the browser over SSE and skips the compiler for CSS and content edits. Phase 1 pages ship `script-src 'none'` and no scripts, so there's no reload script; the reader reloads by hand. A CSS edit still recompiles, because the plugin hashes `Public/` into the asset symbols (friction report item 5). `new` writes one site target and a test target, not DESIGN's "shared, server and client targets, a sample page, a content folder", because there are no client targets or content collections yet.
 40. **Templates.** `app` is a placeholder for the planned `AppSite`, since skerry-apple doesn't exist yet: ordinary pages filled from an `AppInfo` enum, with a comment pointing at `AppSite`. No template uses `Image` yet. Encoding needs the libvips encoder from the separate skerry-images package, and libvips installed on the machine (`brew install vips`, or `libvips-dev` on Linux). That would make the first build depend on a system library a new user may not have, so images are a follow-up: an opt-in `--images` flag on `new`, or images in the `landing` and `app` templates once there's an encoder that needs no system library. None of the templates needs skerry-server. Blog posts and docs topics are Swift values until content collections exist. The templates' styles are plain CSS with `light-dark()`. There is no contrast check in the build yet, so the palette was checked by hand against WCAG AA. Text and links on both backgrounds score 5.25:1 or more in light mode and 7.19:1 or more in dark mode, and white on the buttons scores 5.18:1 or more.

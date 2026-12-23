@@ -25,7 +25,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 RUNS=${RUNS:-3}
 COLD_RUNS=${COLD_RUNS:-2}
-CURRENT=$(cd ../skerry && pwd)
+CURRENT=$(cd .. && pwd)
 BASE=${BASE:?set BASE to a skerry checkout from before phase 2}
 OUT=$PWD/results-phase2
 mkdir -p "$OUT/logs"

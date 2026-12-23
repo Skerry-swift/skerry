@@ -6,7 +6,7 @@ import PackageDescription
 // SKERRY_PATH picks the Skerry checkout. The default is the real package; the
 // benchmark runs set ../patched/skerry, because the real package crashes on more than
 // ~4,090 pages (see ../RESULTS.md, "skerry gaps").
-let skerryPath = Context.environment["SKERRY_PATH"] ?? "../../skerry"
+let skerryPath = Context.environment["SKERRY_PATH"] ?? "../.."
 
 // BLOG_IMAGES=1 gives every post a hero Image from Sources/BlogSite/Assets/posts/<slug>.jpg
 // (written by ../generate_images.sh) and links SkerryImages (libvips) to encode them.
@@ -17,8 +17,8 @@ let package = Package(
     name: "swift-site",
     platforms: [.macOS(.v15)],
     dependencies: [
-        .package(path: skerryPath),
-    ] + (images ? [.package(path: skerryPath + "/../skerry-images")] : []) + [
+        .package(name: "skerry", path: skerryPath),
+    ] + (images ? [.package(path: skerryPath + "/skerry-images")] : []) + [
         // Markdown: cmark-gfm, the C CommonMark + GFM reference implementation (phase 1
         // has no Markdown collection loader, so the benchmark brings its own).
         .package(url: "https://github.com/swiftlang/swift-cmark.git", exact: "0.8.0"),

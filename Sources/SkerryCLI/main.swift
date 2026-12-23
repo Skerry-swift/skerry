@@ -6,8 +6,8 @@ import SkerryScaffold
 // project it runs with `swift run skerry dev|build|preview`; `new` needs no project of
 // its own, so it runs from a Skerry checkout:
 //
-//     swift run --package-path <checkout>/skerry skerry new my-site --template blog
-//     swift run --package-path <checkout>/skerry skerry preview --dist my-site/dist
+//     swift run --package-path <checkout> skerry new my-site --template blog
+//     swift run --package-path <checkout> skerry preview --dist my-site/dist
 
 let usage = """
     usage: skerry new <name> [--template \(ProjectTemplate.allCases.map(\.rawValue).joined(separator: "|"))] [--skerry <path>]
@@ -46,7 +46,7 @@ case "new":
     }
     let skerry = option("--skerry").map { URL(fileURLWithPath: $0, relativeTo: cwd) } ?? checkout
     guard FileManager.default.fileExists(atPath: skerry.appending(path: "Package.swift").path) else {
-        fail("no Skerry package at \(skerry.path); pass --skerry <path to the Skerry folder of your checkout>", code: 64)
+        fail("no Skerry package at \(skerry.path); pass --skerry <path to your Skerry checkout>", code: 64)
     }
     guard let name = arguments.first, !name.hasPrefix("-") else { fail("name the project: skerry new my-site\n\(usage)", code: 64) }
     do {

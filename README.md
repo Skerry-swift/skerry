@@ -49,14 +49,14 @@ git clone https://github.com/Skerry-swift/skerry.git
 ```
 
 ```bash
-swift run --package-path skerry/skerry skerry new my-site --template landing
+swift run --package-path skerry skerry new my-site --template landing
 ```
 
 ```bash
 cd my-site && swift run skerry dev
 ```
 
-Then open http://127.0.0.1:4321/. The other templates are `blog`, `docs` and `app`. [The guide](skerry/README.md#getting-started) goes on from there.
+Then open http://127.0.0.1:4321/. The other templates are `blog`, `docs` and `app`. [The guide](docs/README.md#getting-started) goes on from there.
 
 ## What works today
 
@@ -71,7 +71,9 @@ Then open http://127.0.0.1:4321/. The other templates are `blog`, `docs` and `ap
 
 | Folder | What it is |
 | --- | --- |
-| [`skerry/`](skerry) | The framework, the `skerry` command and the sample site's pages |
+| [`Sources/`](Sources) | The framework and the `skerry` command |
+| [`docs/`](docs) | The guide, and a record of how each part was built |
+| [`Examples/`](Examples) | The sample site's pages, and a CI workflow for your own site |
 | [`skerry-server/`](skerry-server) | The Hummingbird server, for pages rendered on demand |
 | [`skerry-images/`](skerry-images) | Image encoding with libvips |
 | [`skerry-database/`](skerry-database) | SQLite and Postgres |
@@ -87,7 +89,7 @@ Ask questions and share ideas in [discussions](https://github.com/Skerry-swift/s
 
 Skerry is available under the [MIT License](LICENSE). Two things in this repository come from others and keep their own licenses:
 
-- The Source Serif 4 fonts in the sample site: [SIL Open Font License 1.1](skerry/Examples/SampleSiteKit/Assets/Fonts/SourceSerif4-LICENSE.md).
+- The Source Serif 4 fonts in the sample site: [SIL Open Font License 1.1](Examples/SampleSiteKit/Assets/Fonts/SourceSerif4-LICENSE.md).
 - The schema.org vocabulary in `schema-spike/vocab`: [CC BY-SA 3.0](https://schema.org/docs/terms.html).
 
 Skerry is not affiliated with Astro or Apple.

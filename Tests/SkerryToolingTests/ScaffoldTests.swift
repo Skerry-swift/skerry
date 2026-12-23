@@ -2,11 +2,11 @@ import Foundation
 @testable import SkerryScaffold
 import Testing
 
-/// A skerry checkout laid out as the README's Getting started leaves it: the clone in
+/// A skerry checkout laid out as the guide's Getting started leaves it: the clone in
 /// `skerry/`, the new project beside it.
 func makeWorkspace() throws -> (workspace: URL, skerry: URL) {
     let workspace = FileManager.default.temporaryDirectory.appending(path: "skerry-new-\(UUID().uuidString)")
-    let skerry = workspace.appending(path: "skerry/skerry")
+    let skerry = workspace.appending(path: "skerry")
     try FileManager.default.createDirectory(at: skerry, withIntermediateDirectories: true)
     try Data("// swift-tools-version: 6.2\n".utf8).write(to: skerry.appending(path: "Package.swift"))
     return (workspace, skerry)
@@ -36,7 +36,7 @@ struct ScaffoldTests {
             #expect(files["Sources/MySite/\(name)"] != nil, "\(template): README names \(name)")
         }
         let manifest = try #require(files["Package.swift"])
-        #expect(manifest.contains(#".package(path: "../skerry/skerry")"#))
+        #expect(manifest.contains(#".package(path: "../skerry")"#))
         // Static-only: no template needs the server package.
         #expect(!manifest.contains("skerry-server") && !manifest.contains("SkerryServer"))
         #expect(manifest.contains(#".plugin(name: "SkerryPlugin", package: "skerry")"#))
@@ -86,16 +86,16 @@ struct ScaffoldTests {
 
     @Test func dependencyPathsAreRelativeWhenNearby() {
         let root = URL(fileURLWithPath: "/Users/ada/Sites")
-        #expect(ProjectGenerator.relativePath(from: root.appending(path: "my-site"), to: root.appending(path: "skerry/skerry")) == "../skerry/skerry")
+        #expect(ProjectGenerator.relativePath(from: root.appending(path: "my-site"), to: root.appending(path: "skerry")) == "../skerry")
         #expect(ProjectGenerator.relativePath(from: root.appending(path: "a/b/my-site"), to: root.appending(path: "skerry")) == "../../../skerry")
         // Far apart, the absolute path is clearer.
         #expect(ProjectGenerator.relativePath(from: URL(fileURLWithPath: "/tmp/x/y/z/my-site"), to: URL(fileURLWithPath: "/opt/skerry")) == "/opt/skerry")
     }
 
-    /// Every Swift snippet in the README's Getting started section is a generated file, so
+    /// Every Swift snippet in the guide's Getting started section is a generated file, so
     /// the template build test compiles it.
     @Test func readmeSnippetsAreGeneratedFiles() throws {
-        let readme = try String(contentsOf: packageRoot.appending(path: "README.md"), encoding: .utf8)
+        let readme = try String(contentsOf: packageRoot.appending(path: "docs/README.md"), encoding: .utf8)
         let start = try #require(readme.range(of: "## Getting started"))
         let end = readme[start.upperBound...].range(of: "\n## ")?.lowerBound ?? readme.endIndex
         let section = String(readme[start.lowerBound..<end])
@@ -109,7 +109,7 @@ struct ScaffoldTests {
             #expect(files.contains { $0.contents.contains(block) }, "README snippet is not in the generated landing project:\n\(block)")
         }
         // The commands name the template's real target.
-        #expect(section.contains("swift run --package-path skerry/skerry skerry new my-site"))
+        #expect(section.contains("swift run --package-path skerry skerry new my-site"))
     }
 }
 

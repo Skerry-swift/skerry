@@ -5,10 +5,10 @@
 #
 #   ./scripts/linux.sh                                  # the default checks below
 #   ./scripts/linux.sh skerry-images swift test --filter Libvips
-#   ./scripts/linux.sh skerry bash                 # a shell in the package
+#   ./scripts/linux.sh . bash                      # a shell in the core package
 #
 # Default checks, as GitHub CI runs them:
-#   skerry         swift test, in plain swift:6.4 (no libvips installed)
+#   .              swift test, in plain swift:6.4 (no libvips installed)
 #   skerry-images  swift test, with libvips
 #   skerry-server  swift build, with libvips
 #
@@ -78,12 +78,12 @@ if [ $# -gt 0 ]; then
     [ -d "$package" ] || { echo "no package directory $package" >&2; exit 1; }
     [ $# -gt 0 ] || set -- swift test
     image=$IMAGE
-    [ "$package" = skerry ] || image=$(vips_image)
+    [ "$package" = . ] || image=$(vips_image)
     run "$image" "$package" "$@"
     exit
 fi
 
-run "$IMAGE" skerry swift test
+run "$IMAGE" . swift test
 VIPS=$(vips_image)
 run "$VIPS" skerry-images swift test
 run "$VIPS" skerry-server swift build

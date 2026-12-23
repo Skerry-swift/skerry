@@ -12,7 +12,7 @@ let package = Package(
         .executable(name: "SampleSite", targets: ["SampleSite"]),
     ],
     dependencies: [
-        .package(path: "../skerry"),
+        .package(name: "skerry", path: ".."),
         .package(path: "../skerry-images"),
         .package(url: "https://github.com/hummingbird-project/hummingbird.git", from: "2.27.0"),
         .package(url: "https://github.com/apple/swift-http-types.git", from: "1.4.0"),
@@ -30,7 +30,7 @@ let package = Package(
         ),
 
         // The sample site's executable: `build` and `serve`. Its pages are SampleSiteKit,
-        // in ../skerry/Examples, where its tests also live.
+        // in ../Examples, where its tests also live.
         .executableTarget(
             name: "SampleSite",
             dependencies: [

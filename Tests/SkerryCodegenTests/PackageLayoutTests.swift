@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-/// Gap 6: a static-only site compiles without the server stack, which is in ../skerry-server.
+/// Gap 6: a static-only site compiles without the server stack, which is in skerry-server.
 @Suite("Package layout", .serialized)
 struct PackageLayoutTests {
     static let serverStack = ["Hummingbird", "HummingbirdCore", "NIOCore", "NIOPosix", "NIOSSL", "NIOHTTP2", "Crypto", "X509", "HTTPTypes"]
@@ -21,7 +21,7 @@ struct PackageLayoutTests {
         // Its own scratch path: the default .build is locked by the `swift test` running us.
         let output = BuildHarness.run(try Self.swiftTool(), ["package", "--package-path", BuildHarness.packageRoot.path, "--scratch-path", Self.scratch.path, "dump-package"])
         let json = try #require(try JSONSerialization.jsonObject(with: Data(output.text.utf8)) as? [String: Any], "\(output.text)")
-        // The server is in ../skerry-server, so static-only sites never resolve its graph.
+        // The server is in skerry-server, so static-only sites never resolve its graph.
         let dependencies = "\(json["dependencies"] ?? "")"
         #expect(dependencies.contains("elementary"))
         #expect(!dependencies.contains("hummingbird"))
@@ -30,7 +30,7 @@ struct PackageLayoutTests {
         #expect(!targets.contains("SkerryServer") && !targets.contains("SampleSite"))
         let products = (json["products"] as? [[String: Any]])?.compactMap { $0["name"] as? String } ?? []
         #expect(products.contains("Skerry") && !products.contains("SkerryServer"))
-        // libvips is in ../skerry-images: a system library's pkg-config tree is evaluated
+        // libvips is in skerry-images: a system library's pkg-config tree is evaluated
         // on every build of a graph that declares it, used or not.
         #expect(!products.contains("SkerryImages"))
         #expect(!targets.contains { $0.contains("Vips") || $0 == "SkerryImages" }, "\(targets)")

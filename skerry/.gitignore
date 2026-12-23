@@ -1,5 +1,0 @@
-.build/
-.build-*/
-dist/
-.swiftpm/
-.skerry-build/

@@ -12,7 +12,7 @@ let package = Package(
         .library(name: "SkerryImages", targets: ["SkerryImages"]),
     ],
     dependencies: [
-        .package(path: "../skerry"),
+        .package(name: "skerry", path: ".."),
     ],
     targets: [
         // libvips through pkg-config: `brew install vips`, or `apt install libvips-dev` with

@@ -2,7 +2,7 @@
 # Runs every benchmark measurement and appends one CSV row per run to results/raw.csv.
 #
 #   ./bench.sh [runs]        # default 5
-#   SKERRY_PATH=../skerry ./bench.sh 5
+#   SKERRY_PATH=.. ./bench.sh 5
 #                            # re-run against a fixed package: Swift configurations use that
 #                            # checkout instead of patched/ and patched-fast/, and rows go to
 #                            # results-after-fixes/raw.csv so the original results stay intact

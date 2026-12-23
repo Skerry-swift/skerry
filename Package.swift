@@ -9,7 +9,7 @@ let package = Package(
         .library(name: "Skerry", targets: ["Skerry"]),
         .library(name: "SkerryTesting", targets: ["SkerryTesting"]),
         // Image and Font, for sites with an Assets/ folder. Sites without assets don't import
-        // it, so they don't compile it; encoding with libvips is in ../skerry-images.
+        // it, so they don't compile it; encoding with libvips is in skerry-images.
         .library(name: "SkerryAssets", targets: ["SkerryAssets"]),
         // Form, Action and Session, for sites whose on-demand pages take form posts.
         .library(name: "SkerryActions", targets: ["SkerryActions"]),
@@ -18,13 +18,13 @@ let package = Package(
         // `swift run --package-path <this folder> skerry new my-site` outside one. A tool,
         // not a command plugin: declaring one cost every site 0.33-0.40 s per no-op build.
         .executable(name: "skerry", targets: ["SkerryCLI"]),
-        // The sample site's pages, for the SampleSite executable in ../skerry-server
-        // and the libvips tests in ../skerry-images.
+        // The sample site's pages, for the SampleSite executable in skerry-server
+        // and the libvips tests in skerry-images.
         .library(name: "SampleSiteKit", targets: ["SampleSiteKit", "SampleShared"]),
     ],
-    // The Hummingbird server is a separate package, ../skerry-server, so static-only
+    // The Hummingbird server is a separate package, skerry-server, so static-only
     // sites never resolve Hummingbird's dependency graph. The libvips encoder is another,
-    // ../skerry-images, so sites without images never evaluate libvips' pkg-config.
+    // skerry-images, so sites without images never evaluate libvips' pkg-config.
     dependencies: [
         .package(url: "https://github.com/elementary-swift/elementary.git", from: "0.8.2"),
     ],
@@ -78,7 +78,7 @@ let package = Package(
         .executableTarget(name: "SkerryCodegen", dependencies: ["SkerryCodegenCore"]),
         .plugin(name: "SkerryPlugin", capability: .buildTool(), dependencies: ["SkerryCodegen"]),
 
-        // Sample site. Its executable, which serves, is in ../skerry-server.
+        // Sample site. Its executable, which serves, is in skerry-server.
         .target(
             name: "SampleShared",
             dependencies: ["SkerryShared"],

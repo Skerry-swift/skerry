@@ -56,7 +56,7 @@ public struct ProjectGenerator: Sendable {
     /// - Parameters:
     ///   - skerryPath: the Skerry package folder (the one holding its
     ///     `Package.swift`); written relative to the new project when it is nearby, such as
-    ///     `../skerry/skerry`, and as an absolute path otherwise.
+    ///     `../skerry`, and as an absolute path otherwise.
     ///   - destination: the folder the project will be created in.
     public init(name: String, template: ProjectTemplate, skerryPath: URL, destination: URL) throws {
         try Self.validate(name: name)
@@ -159,7 +159,7 @@ public struct ProjectGenerator: Sendable {
             .replacingOccurrences(of: "{{TemplateFiles}}", with: rows)
     }
 
-    /// A relative path from one folder to another, such as `../skerry/skerry`.
+    /// A relative path from one folder to another, such as `../skerry`.
     static func relativePath(from: URL, to: URL) -> String {
         // The new folder does not exist yet, so resolve symlinks (macOS's /tmp, say) on its parent.
         let start = from.deletingLastPathComponent().standardizedFileURL.resolvingSymlinksInPath().pathComponents + [from.lastPathComponent]

@@ -4,14 +4,14 @@ Skerry is in early development and its design still moves, so please open an iss
 
 ## Building and testing
 
-You need Swift 6.4 or later. Each folder is its own package; run its tests from inside it:
+You need Swift 6.4 or later. The core package is the top of the repository, and each `skerry-…` folder and `landing-page` is a package of its own. Run a package's tests from its folder:
 
 ```bash
 swift test
 ```
 
-- `skerry` needs nothing else. On Linux, install `zlib1g-dev`.
-- `skerry-images` and `skerry-server` need libvips: `brew install vips` on macOS. The Linux packages are in [`skerry/README.md`](skerry/README.md#run-it).
+- The core package needs nothing else. On Linux, install `zlib1g-dev`.
+- `skerry-images` and `skerry-server` need libvips: `brew install vips` on macOS. The Linux packages are in [the guide](docs/README.md#run-it).
 - `skerry-database` tests SQLite. It also tests Postgres when `SKERRY_TEST_POSTGRES` holds a connection URL.
 - `landing-page` is not part of CI, so run its tests when you change what the build checks.
 
@@ -20,5 +20,5 @@ swift test
 ## Pull requests
 
 - Add a test that fails without your change.
-- `DESIGN.md` is the plan and changes only by agreement. If your code differs from it, say so under "Deviations" in `skerry/README.md`.
+- `DESIGN.md` is the plan and changes only by agreement. If your code differs from it, say so under "Deviations" in `docs/README.md`.
 - Pull requests are squashed, so the title and description become the commit message.

@@ -5,7 +5,7 @@ let package = Package(
     name: "landing-page",
     platforms: [.macOS(.v15)],
     dependencies: [
-        .package(path: "../skerry"),
+        .package(name: "skerry", path: ".."),
     ],
     targets: [
         .executableTarget(

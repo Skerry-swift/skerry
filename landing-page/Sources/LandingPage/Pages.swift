@@ -34,9 +34,9 @@ struct DocsPage: PrerenderedPage {
                     p { "You need Swift 6.4 or later, on macOS 15 or later or on Linux. Skerry has no release yet, so clone it, then create a site next to the clone." }
                     CodeBlock(label: "Terminal", source: """
                     git clone https://github.com/Skerry-swift/skerry.git
-                    swift run --package-path skerry/skerry skerry new my-site --template landing
+                    swift run --package-path skerry skerry new my-site --template landing
                     """, highlighted: false)
-                    p { "The other templates are blog, docs and app. The new site is a Swift package that finds Skerry at ../skerry/skerry, so keep the two folders side by side or change the path in Package.swift." }
+                    p { "The other templates are blog, docs and app. The new site is a Swift package that finds Skerry at ../skerry, so keep the two folders side by side or change the path in Package.swift." }
                 }
                 Section {
                     Heading("Run it while you edit", id: Anchors.run)
