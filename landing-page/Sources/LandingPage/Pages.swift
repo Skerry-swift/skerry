@@ -3,13 +3,13 @@ import Skerry
 
 struct DocsPage: PrerenderedPage {
     enum Anchors: String, PageAnchor {
-        case install, routes, page, build, next
+        case install, run, page, build, next
     }
 
     var meta: PageMeta {
         PageMeta(
             title: "Introduction",
-            description: "Install Skerry, declare your routes, write a page and build a static site.",
+            description: "Create a Skerry site from a template, run it while you edit, add a page and build it for a static host.",
             image: socialCard
         )
         .breadcrumbs()
@@ -20,64 +20,66 @@ struct DocsPage: PrerenderedPage {
             Breadcrumbs()
             Article {
                 Heading("Introduction")
-                p(.class("lede")) { "skerry turns Swift values into static HTML. This page walks through a one-page site from an empty folder to a deployable build." }
+                p(.class("lede")) { "skerry turns Swift values into static HTML. This page goes from an empty folder to a site you can deploy." }
                 Nav(label: "On this page") {
                     ol(.class("toc")) {
-                        li { Link(to: .docs, fragment: Anchors.install) { "Add the package" } }
-                        li { Link(to: .docs, fragment: Anchors.routes) { "Declare routes" } }
-                        li { Link(to: .docs, fragment: Anchors.page) { "Write a page" } }
+                        li { Link(to: .docs, fragment: Anchors.install) { "Create a site" } }
+                        li { Link(to: .docs, fragment: Anchors.run) { "Run it while you edit" } }
+                        li { Link(to: .docs, fragment: Anchors.page) { "Add a page" } }
                         li { Link(to: .docs, fragment: Anchors.build) { "Build and deploy" } }
                     }
                 }
                 Section {
-                    Heading("Add the package", id: Anchors.install)
-                    p { "Create an executable package and add Skerry and its build plugin to the target. Static sites need only the Skerry product." }
-                    CodeBlock(label: "Package.swift", source: """
-                    .executableTarget(
-                        name: "Site",
-                        dependencies: [.product(name: "Skerry", package: "skerry")],
-                        exclude: ["routes.manifest"],
-                        resources: [.copy("Public")],
-                        plugins: [.plugin(name: "SkerryPlugin", package: "skerry")]
-                    )
-                    """)
+                    Heading("Create a site", id: Anchors.install)
+                    p { "You need Swift 6.4 or later, on macOS 15 or later or on Linux. Skerry has no release yet, so clone it, then create a site next to the clone." }
+                    CodeBlock(label: "Terminal", source: """
+                    git clone https://github.com/Skerry-swift/skerry.git
+                    swift run --package-path skerry/skerry skerry new my-site --template landing
+                    """, highlighted: false)
+                    p { "The other templates are blog, docs and app. The new site is a Swift package that finds Skerry at ../skerry/skerry, so keep the two folders side by side or change the path in Package.swift." }
                 }
                 Section {
-                    Heading("Declare routes", id: Anchors.routes)
-                    p { "Put a routes.manifest next to your sources. Each line is a case name and a URL shape; the plugin generates enum Route from it." }
-                    CodeBlock(label: "Sources/Site/routes.manifest", source: """
-                    enum Route
-                    home      /
-                    docs      /docs
-                    post      /posts/:slug
-                    """)
+                    Heading("Run it while you edit", id: Anchors.run)
+                    CodeBlock(label: "Terminal", source: """
+                    cd my-site
+                    swift run skerry dev
+                    """, highlighted: false)
+                    p { "Open http://127.0.0.1:4321/ in a browser. The first run compiles Skerry, which takes 10 to 30 seconds. After you save a file, the site builds again; reload the page to see the change." }
                 }
                 Section {
-                    Heading("Write a page", id: Anchors.page)
-                    p { "A page is a struct with meta, content, the routes it builds and a load function. Files in Public/ become typed assets with hashed URLs, so .stylesCss and .logoSvg are checked names too." }
-                    CodeBlock(label: "Sources/Site/HomePage.swift", source: """
-                    struct HomePage: PrerenderedPage {
+                    Heading("Add a page", id: Anchors.page)
+                    p { "Add a line to routes.manifest. Each line is a case name and a URL shape, and the build generates enum Route from them." }
+                    CodeBlock(label: "Sources/MySite/routes.manifest", source: """
+                    about     /about
+                    """)
+                    p { "Then write the page: a struct with its metadata, its content, the routes it builds and a load function." }
+                    CodeBlock(label: "Sources/MySite/AboutPage.swift", source: """
+                    import Skerry
+
+                    struct AboutPage: PrerenderedPage {
                         var meta: PageMeta {
-                            PageMeta(title: "Hello", description: "My first page.")
+                            PageMeta(title: "About", description: "Who makes this site.")
                         }
                         var content: some HTML {
-                            Heading("Hello, world")
-                            Link(to: .docs) { "Read the docs" }
+                            Heading("About")
+                            Link(to: .home) { "Back to the home page" }
                         }
-                        static func routes(in site: Site<Route>) -> [Route] { [.home] }
-                        static func load(_ route: Route, in context: PrerenderContext<Route>) -> HomePage {
-                            HomePage()
+                        static func routes(in site: Site<Route>) -> [Route] { [.about] }
+                        static func load(_ route: Route, in context: PrerenderContext<Route>) -> AboutPage {
+                            AboutPage()
                         }
                     }
                     """)
+                    p { "Last, add AboutPage.self to pages and a case for .about to the switch, both in Site.swift. If you forget the case, the site does not compile." }
                 }
                 Section {
                     Heading("Build and deploy", id: Anchors.build)
-                    p { "Build in release and run the build command. The output folder holds one index.html per route, hashed assets, sitemap.xml, robots.txt and _headers and _redirects files for Netlify or Cloudflare Pages." }
+                    p { "Set SITE_URL to the address the site will have. Canonical links and the sitemap use it." }
                     CodeBlock(label: "Terminal", source: """
-                    swift build -c release
-                    swift run -c release Site build --out dist
-                    """)
+                    SITE_URL=https://www.example.com swift run skerry build
+                    swift run skerry preview
+                    """, highlighted: false)
+                    p { "The build writes dist/, with one index.html per route, hashed assets, sitemap.xml, robots.txt and _headers and _redirects files. The preview serves that folder with those headers and redirects. Upload it to Netlify or Cloudflare Pages, which read both files." }
                 }
                 Section {
                     Heading("Next steps", id: Anchors.next)

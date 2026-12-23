@@ -150,7 +150,7 @@ struct HomePage: PrerenderedPage {
                         .attributes(.class("button secondary"))
                 }
                 p(.class("install")) {
-                    code { ".package(path: \"../skerry\")" }
+                    code { "git clone https://github.com/Skerry-swift/skerry.git" }
                 }
             }
         }
@@ -232,7 +232,7 @@ struct HomePage: PrerenderedPage {
         Section(.class("cta")) {
             div(.class("container narrow center")) {
                 Heading("Build your first page in five minutes")
-                p { "Add the package, write a manifest and a page, and run the build." }
+                p { "Clone Skerry, create a site from a template and open it in your browser." }
                 div(.class("actions center")) {
                     Link(to: .docs) { "Read the introduction" }
                         .attributes(.class("button primary"))

@@ -5,6 +5,8 @@ import Skerry
 struct CodeBlock: HTML {
     let label: String
     let source: String
+    /// Off for shell commands, where `//` in a URL is not a comment.
+    var highlighted = true
 
     struct Token {
         enum Kind: String { case plain, keyword = "tok-k", type = "tok-t", string = "tok-s", comment = "tok-c", number = "tok-n" }
@@ -23,7 +25,7 @@ struct CodeBlock: HTML {
             figcaption { label }
             pre(.custom(name: "tabindex", value: "0")) {
                 code(.class("language-swift")) {
-                    for token in Self.tokenize(source) {
+                    for token in highlighted ? Self.tokenize(source) : [Token(kind: .plain, text: source)] {
                         if token.kind == .plain {
                             token.text
                         } else {
