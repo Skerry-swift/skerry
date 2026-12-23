@@ -198,7 +198,9 @@ struct SubscribeFormTests {
     }
 
     @Test func productionRefusesToStartWithoutAKey() async throws {
-        var site = makeSampleSite(env: try Env.load(SampleEnv.self, from: [:]))
+        // The password is shared by every sample site in the process, so leaving it out here
+        // would sign out the tests running alongside. Only the session key is missing.
+        var site = makeSampleSite(env: try Env.load(SampleEnv.self, from: ["EDITOR_PASSWORD": "tides-and-lanterns"]))
         site.imageEncoder = PlaceholderImageEncoder()
         let out = FileManager.default.temporaryDirectory.appending(path: "skerry-server-tests-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: out) }
