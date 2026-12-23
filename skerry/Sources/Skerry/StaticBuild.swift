@@ -577,7 +577,7 @@ struct SitemapEntry: Sendable {
 }
 
 enum Sitemap {
-    /// Google's limits for one sitemap file (FACT-CHECK.md row 23).
+    /// Google's limits for one sitemap file.
     static let maxURLs = 50_000
     static let maxBytes = 50 * 1024 * 1024
 

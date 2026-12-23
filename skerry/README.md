@@ -173,7 +173,7 @@ SKERRY_STAGE=production SESSION_KEY="$(openssl rand -base64 32)" swift run --pac
 - `build --previous <dir>` points at the last deploy's output, so the build can warn about URLs that left the sitemap. Without it, the build reads the `sitemap.xml` already in the output directory before replacing it.
 - The build prints each route's weight (compressed HTML, CSS, JS, Wasm, images, request count, largest contributors), how it was compressed, the redirects, the headers, and any warnings.
 - The sample reads its configuration through `Env` at startup (`SampleEnv`): `SKERRY_STAGE`, `SITE_URL` (default `https://fieldnotes.example`) and the optional secrets `NEWSLETTER_API_KEY`, `SESSION_KEY`, `API_KEY`, which turns on the JSON API, and `EDITOR_PASSWORD`, which lets someone sign in at `/sign-in/`. A production `serve` needs `SESSION_KEY`, at least 32 characters (`openssl rand -base64 32`), because the sample has a form. A malformed value stops the process with exit code 78 and lists every problem.
-- `SKERRY_STAGE=production|staging|development` sets the stage. Outside production, every response (pages, assets, `robots.txt`, redirects, errors) carries `X-Robots-Tag: noindex`, and `robots.txt` allows crawling, because a crawler that may not fetch a URL never sees its noindex and can still index it when something links to it (FACT-CHECK.md row 1). With `.metaFallback`, pages also get `<meta name="robots" content="noindex">`. Neither HSTS nor `upgrade-insecure-requests` is sent outside production. **Put staging behind authentication too**: noindex keeps pages out of search results, not out of reach. `serve` defaults to `development` so plain-http localhost works; only `production` serves from `dist/`.
+- `SKERRY_STAGE=production|staging|development` sets the stage. Outside production, every response (pages, assets, `robots.txt`, redirects, errors) carries `X-Robots-Tag: noindex`, and `robots.txt` allows crawling, because a crawler that may not fetch a URL never sees its noindex and can still index it when something links to it. With `.metaFallback`, pages also get `<meta name="robots" content="noindex">`. Neither HSTS nor `upgrade-insecure-requests` is sent outside production. **Put staging behind authentication too**: noindex keeps pages out of search results, not out of reach. `serve` defaults to `development` so plain-http localhost works; only `production` serves from `dist/`.
 - Snapshot tests compare against `Tests/SampleSiteTests/__Snapshots__/`. If a snapshot is missing, the test writes it and fails once. To accept changes, run `SNAPSHOT_RECORD=1 swift test`.
 - To build with a specific toolchain, run `~/Library/Developer/Toolchains/swift-6.4.1-RELEASE.xctoolchain/usr/bin/swift build`.
 
@@ -687,7 +687,7 @@ A build into an empty `dist/` with the image cache restored takes 9.6 s.
 
 **Re-run on AC power (2026-10-24)** with [`../scripts/macos-gate.sh`](../scripts/macos-gate.sh), on a machine that did not freeze (Swift 6.4, Homebrew libvips 8.18.7). Parity held again: 17 files byte-identical, 36 variants with the same names, only the 12 AVIF files different. The compile timing (`STEPS=timing`, three interleaved runs per side, medians) was taken twice, once against `main` before phase 2 and once against the phase 2 merge, to split phase 2's cost from what came after it:
 
-| Site without images | Before phase 2 (`f5dc38a`) | Phase 2 merge (`84f8386`) | `main` after getting started |
+| Site without images | Before phase 2 (`4e7f1bb`) | Phase 2 merge (`8acd268`) | `main` after getting started |
 | --- | ---: | ---: | ---: |
 | No-op build | 1.21 s | 1.27 s | 1.57 s / 1.71 s |
 | Cold compile | 15.29 s | 16.46 s | 17.58 s / 18.11 s |
@@ -1008,23 +1008,23 @@ The first-hour path in Getting started rests on four commands (DESIGN.md, Develo
    - Linux beyond the Docker run (deviation 14).
 
    The 5,000-page benchmark has run, together with its fixes (see Build performance and `../benchmarks/RESULTS-after-fixes.md`).
-10. **Security headers** follow the DESIGN defaults table, and the values were checked against FACT-CHECK.md:
-    - every reporting policy names its endpoint on the server: CSP has `report-to default` plus `report-uri /_skerry/reports` for browsers without `report-to`; Integrity-Policy has `endpoints=(default)`; COEP has `report-to="default"` (row 8);
+10. **Security headers** follow the DESIGN defaults table, and the values were checked against MDN and the OWASP HTTP Headers Cheat Sheet:
+    - every reporting policy names its endpoint on the server: CSP has `report-to default` plus `report-uri /_skerry/reports` for browsers without `report-to`; Integrity-Policy has `endpoints=(default)`; COEP has `report-to="default"`;
     - Permissions-Policy has no field for an endpoint, so its reports go to `default` in the browsers that send them;
     - static hosts get no reporting, since they have no endpoint;
-    - `PageSecurity.crossOriginIsolated`, a page type's `static let security`, sends COOP `same-origin` and COEP `require-corp`. `.crossOriginIsolated(.credentialless)` is an explicit opt-in, because Safari does not support `credentialless` and leaves such pages un-isolated (row 7). An isolated page on a site that allows popups fails the build.
+    - `PageSecurity.crossOriginIsolated`, a page type's `static let security`, sends COOP `same-origin` and COEP `require-corp`. `.crossOriginIsolated(.credentialless)` is an explicit opt-in, because Safari does not support `credentialless` and leaves such pages un-isolated. An isolated page on a site that allows popups fails the build.
 
     The package ships no island loader yet. When it does in phase 5, the loader should check `crossOriginIsolated` and fall back to a single-threaded island.
 
     Because phase 1 ships no scripts, CSP uses `script-src 'none'`. With `.metaFallback`, a `<meta>` CSP is always enforced even when the policy is report-only, and that is listed among the unapplied headers.
-11. **Robots and sitemaps**, checked against FACT-CHECK.md:
-    - **AI crawlers by purpose (row 9).** `Robots.Crawler` groups tokens by what the crawler does:
+11. **Robots and sitemaps**, checked against Google Search Central and the crawler vendors' documentation:
+    - **AI crawlers by purpose.** `Robots.Crawler` groups tokens by what the crawler does:
       - training: GPTBot, ClaudeBot, Google-Extended, Applebot-Extended, CCBot, meta-externalagent;
       - AI search: OAI-SearchBot, Claude-SearchBot, PerplexityBot, meta-webindexer;
       - user-initiated fetchers: ChatGPT-User, Claude-User, Perplexity-User, meta-externalfetcher, which may ignore robots.txt.
 
       `.blockAICrawlers()` blocks training only, and `.blockAICrawlers(.training, .search)` also leaves AI search products. `.blockAICrawlers([...])` still takes named tokens. Bytespider was dropped (no primary source, row 47), and so was the old default of blocking every listed crawler.
-    - **Sitemap size (row 23).** The sitemap splits into an index past 50,000 URLs or 50 MB uncompressed, whichever comes first, and each file stays under both limits.
+    - **Sitemap size.** The sitemap splits into an index past 50,000 URLs or 50 MB uncompressed, whichever comes first, and each file stays under both limits.
     - **What the sitemap leaves out.** `noindex` pages and routes that robots disallows are left out. On-demand routes appear only when their page lists them in `sitemapRoutes(in:)`.
 12. **`SiteLayout` uses `pageHeader`/`pageFooter`** rather than `header`/`footer`, because those names would shadow the elements inside the layout.
 13. **Production serves `dist/`, development renders** (decision 6). Errors go to the site's error page with status 500 and `Cache-Control: no-store`. The error is logged to stderr and never shown. If the error page itself fails, the response is plain text. The production server reads files from disk on each request, with no in-memory cache. Hashed assets come from `dist/_skerry/` and fall back to the resource bundle. A prerendered route missing from `dist/` gets the built 404 rather than a render. Prerendered and on-demand routes also differ in cache headers (`public, max-age=0, must-revalidate` with an ETag, versus `private, no-cache`).

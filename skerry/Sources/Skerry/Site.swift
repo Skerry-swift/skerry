@@ -179,7 +179,7 @@ public struct Site<Route: Routable>: Sendable {
 /// robots.txt rules keyed by route, so renaming a route updates its rule.
 public struct Robots<Route: Routable>: Sendable {
     /// AI user-agent tokens the framework maintains in one place, grouped by what the
-    /// crawler does (checked against the vendors' documentation; FACT-CHECK.md row 9).
+    /// crawler does (checked against the vendors' documentation).
     public enum Crawler: String, Sendable, CaseIterable {
         // Training: collect content for model training.
         case gptBot = "GPTBot"
@@ -256,7 +256,7 @@ public struct Robots<Route: Routable>: Sendable {
     func render(sitemapURL: String, basePath: String = "", stage: Stage) -> String {
         // Outside production crawling stays allowed, so crawlers can fetch pages and see the
         // `X-Robots-Tag: noindex` every response carries. A `Disallow: /` would hide that
-        // header, and a linked staging URL could still be indexed (FACT-CHECK.md row 1).
+        // header, and a linked staging URL could still be indexed.
         guard stage == .production else {
             return "# \(stage.rawValue): every response is sent with X-Robots-Tag: noindex, so crawling is allowed.\n# Put non-production sites behind authentication as well.\nUser-agent: *\nDisallow:\n"
         }

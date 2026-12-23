@@ -13,7 +13,7 @@
 #   skerry-server  swift build, with libvips
 #
 # Behind an HTTPS proxy (HTTPS_PROXY set), containers use the host network, since the proxy
-# may listen on loopback only, and trust CA_BUNDLE (default /root/.ccr/ca-bundle.crt).
+# may listen on loopback only, and trust CA_BUNDLE (default /etc/ssl/certs/ca-certificates.crt).
 #
 # IMAGE (default swift:6.4) is the base; the libvips image, skerry-linux:6.4, is built
 # from it once and reused. REBUILD=1 rebuilds it.
@@ -22,7 +22,7 @@ cd "$(dirname "$0")/.."
 ROOT=$PWD
 IMAGE=${IMAGE:-swift:6.4}
 VIPS_IMAGE=skerry-linux:${IMAGE#*:}
-CA_BUNDLE=${CA_BUNDLE:-/root/.ccr/ca-bundle.crt}
+CA_BUNDLE=${CA_BUNDLE:-/etc/ssl/certs/ca-certificates.crt}
 
 if ! docker info >/dev/null 2>&1; then
     command -v dockerd >/dev/null || { echo "docker is not installed" >&2; exit 1; }

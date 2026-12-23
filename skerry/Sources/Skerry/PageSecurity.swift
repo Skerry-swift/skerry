@@ -6,8 +6,8 @@
 ///
 /// Cross-origin isolation unlocks `SharedArrayBuffer` for threaded Wasm islands. The
 /// default `require-corp` works in every engine; `credentialless` loads cross-origin images
-/// without CORP but Safari does not support it, so it is an explicit opt-in
-/// (FACT-CHECK.md row 7). Phase 5's island loader should still check `crossOriginIsolated`
+/// without CORP but Safari does not support it, so it is an explicit opt-in.
+/// Phase 5's island loader should still check `crossOriginIsolated`
 /// and fall back to a single-threaded island when it is false.
 public struct PageSecurity: Sendable, Equatable {
     public enum EmbedderPolicy: String, Sendable {

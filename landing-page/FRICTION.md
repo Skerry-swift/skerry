@@ -1,6 +1,6 @@
 # Building swift-astro.dev with swift-astro: friction report
 
-For the framework's designers. This is a one-page marketing site plus docs, about, privacy and 404 pages. It was built on `swift-astro` `main` (b289264) as a new user would, depending on `../swift-astro` by path. Costs are what each problem cost me on 2026-10-21; a first-time human user would probably need two to three times as long. Every build ran on battery under a guard script, because a benchmark session was waiting for AC power.
+For the framework's designers. This is a one-page marketing site plus docs, about, privacy and 404 pages. It was built on `swift-astro` `main` (2700302) as a new user would, depending on `../swift-astro` by path. Costs are what each problem cost me on 2026-10-21; a first-time human user would probably need two to three times as long. Every build ran on battery under a guard script, because a benchmark session was waiting for AC power.
 
 **Internals I had to read** (the README doesn't cover them): `Exports.swift`, `StructuredData.swift`, `PageMeta.swift`, `Site.swift`, `SiteCommand.swift`, `ContentModel.swift`/`Elements.swift`, `SwiftAstroTesting`'s public API, and Elementary's attribute helpers.
 

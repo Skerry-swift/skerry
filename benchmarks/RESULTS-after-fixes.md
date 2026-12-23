@@ -94,7 +94,7 @@ Each fix is in `swift-astro/README.md` ("Build performance") with its tests.
 
 ## Noise and caveats
 
-- **Load average** at run start was 5–9 (one-minute). The main load was a busy `appstoreagent` (about one core), the Claude app and editor, and other Claude Code sessions. Docker Desktop was quit before the run, unlike the original run, where its VM used about one core.
+- **Load average** at run start was 5–9 (one-minute). The main load was a busy `appstoreagent` (about one core), an editor and other development tools. Docker Desktop was quit before the run, unlike the original run, where its VM used about one core.
 - **The first warm pass had a bug, since fixed.** In it, `swift-fixed` warm runs followed `swift-fixed-budgets-off` runs on the same `dist/`, and a budgets-off build dropped the cached sizes from the page index. Each `swift-fixed` warm build therefore re-measured all pages (median 3.81 s against 0.66 s straight after priming).
   - I fixed the package to keep cached sizes through budgets-off builds, with a test (`aBudgetsOffBuildKeepsTheCache`), then re-ran the warm step for every configuration, Astro included.
   - The superseded rows are kept in `results-after-fixes/warm-before-cache-fix.csv`. The cold and 50-post rows did not depend on this and were not re-run.

@@ -34,7 +34,7 @@ Effort 0 encodes about 7× faster (1,510 against 11,245–11,472 CPU-seconds for
 
 ## Compile cost for sites without images
 
-The same site without `BLOG_IMAGES`, with `Assets/` moved out of the target. (The plugin reads `Assets/` even when the manifest excludes it.) `main` is commit b289264, before phase 2.
+The same site without `BLOG_IMAGES`, with `Assets/` moved out of the target. (The plugin reads `Assets/` even when the manifest excludes it.) `main` is commit 2700302, before phase 2.
 
 | Measurement | `main` | This branch |
 | --- | ---: | ---: |
@@ -79,17 +79,17 @@ So the cost is spread over the new types and their generic specializations. Only
 
 `STEPS=timing ./scripts/macos-gate.sh`, which runs `phase2-bench.sh` with `STEPS="compile noop"`: the benchmark site without images, a cold release compile and a no-op build, three runs per side, the two sides interleaved run by run. The same M5 MacBook Air, on AC power throughout, with no freezes. The machine was not idle: the load average was 3.5–5.9 in the first run and 3.6–8.5 in the second, the same for both sides of each run. Rows are in `results-phase2/raw-2026-10-24.csv`.
 
-**Run A: before phase 2 (`f5dc38a`) against `main` (`4f69270`, with the getting-started commit).**
+**Run A: before phase 2 (`4e7f1bb`) against `main` (`4f69270`, with the getting-started commit).**
 
-| | `f5dc38a` | `main` |
+| | `4e7f1bb` | `main` |
 | --- | ---: | ---: |
 | Cold compile | 15.29 s (14.82–15.70) | 17.58 s (17.27–17.82) |
 | No-op build | 1.21 s (1.21–1.33) | 1.57 s (1.57–1.57) |
 | Peak memory, cold | 655 MB | 704 MB |
 
-**Run B: the phase 2 merge (`84f8386`) against `main`.**
+**Run B: the phase 2 merge (`8acd268`) against `main`.**
 
-| | `84f8386` | `main` |
+| | `8acd268` | `main` |
 | --- | ---: | ---: |
 | Cold compile | 16.46 s (15.84–17.92) | 18.11 s (17.67–21.40) |
 | No-op build | 1.27 s (1.20–1.43) | 1.71 s (1.65–1.82) |
@@ -99,7 +99,7 @@ Medians, with the range. Run B was the noisier one (one 21.40 s outlier, load up
 
 **What each change costs a site without images:**
 
-- **Phase 2:** run A's difference less run B's. About +0.6 s cold (2.29 s against 1.65 s, about 4%), +42 MB peak memory (655 to 697 MB, all of it at `84f8386`), and nothing measurable on a no-op build (+0.36 s against +0.44 s). That agrees with the earlier CPU-time result.
+- **Phase 2:** run A's difference less run B's. About +0.6 s cold (2.29 s against 1.65 s, about 4%), +42 MB peak memory (655 to 697 MB, all of it at `8acd268`), and nothing measurable on a no-op build (+0.36 s against +0.44 s). That agrees with the earlier CPU-time result.
 - **Getting started (`64d38f9`):** +1.65 s cold and +0.44 s on every no-op build. The manifest change that reaches a static site is one dependency: the `SwiftAstro` target now depends on `SwiftAstroHTTP`, the localhost server behind `dev` and `preview`. The CLI, the scaffold and the command plugin are not built for a site. That dependency is the cause of the cold-compile cost. Bisected in the `swift:6.4` image (4 cores, three interleaved rounds, medians): `main` 48.2 s cold; `main` with only that dependency removed 44.1 s; the phase 2 merge 44.7 s. No-op builds there were 2.1–2.2 s for all three, within the noise. The fix moves the server out of the core: `astro dev` builds the site and serves the output with the tool.
 
 **Run C (2026-10-25): `main` (`4f69270`) against the fix**, on AC, load average 3.1–4.9.
@@ -110,13 +110,13 @@ Medians, with the range. Run B was the noisier one (one 21.40 s outlier, load up
 | No-op build | 1.43 s (1.41–1.43) | 1.43 s (1.42–1.43) |
 | Peak memory, cold | 699 MB | 702 MB |
 
-The fix saves 0.46 s cold (3%) and nothing on a no-op build. That corrects the attribution above: on the Mac the dependency is about a quarter of run B's 1.65 s cold gap, and none of its 0.44 s no-op gap. `main` itself was faster in this run than in runs A and B (14.83 s cold against 17.58 and 18.11; 1.43 s no-op against 1.57 and 1.71), so the machine's state moves these numbers more than the change does, and only comparisons within a run hold. What remains of getting started's cost needs the fix against `84f8386` in one run: run D below.
+The fix saves 0.46 s cold (3%) and nothing on a no-op build. That corrects the attribution above: on the Mac the dependency is about a quarter of run B's 1.65 s cold gap, and none of its 0.44 s no-op gap. `main` itself was faster in this run than in runs A and B (14.83 s cold against 17.58 and 18.11; 1.43 s no-op against 1.57 and 1.71), so the machine's state moves these numbers more than the change does, and only comparisons within a run hold. What remains of getting started's cost needs the fix against `8acd268` in one run: run D below.
 
-**Runs D to H (2026-10-25): what is left after the fix.** Each compares a variant (`base`) with the fix (`current`) in one run, on AC. The variants are measurement-only commits on `claude/noop-bisect` and `claude/noop-bisect-2`, each the fix with targets removed from `swift-astro/Package.swift`.
+**Runs D to H (2026-10-25): what is left after the fix.** Each compares a variant (`base`) with the fix (`current`) in one run, on AC. The variants are measurement-only commits that are not in this repository, each the fix with targets removed from `swift-astro/Package.swift`.
 
 | Run | Variant | No-op, variant | No-op, fix | Cold, variant | Cold, fix |
 | --- | --- | ---: | ---: | ---: | ---: |
-| D | the phase 2 merge (`84f8386`) | 1.15 s | 1.57 s | 14.23 s | 14.93 s |
+| D | the phase 2 merge (`8acd268`) | 1.15 s | 1.57 s | 14.23 s | 14.93 s |
 | E | no `Templates` resources in `SwiftAstroScaffold` (`e642297`) | 1.43 s | 1.43 s | 14.97 s | 15.20 s |
 | F | no tool targets: plugin, executable, scaffold, HTTP, tooling tests (`46ec376`) | 1.14 s | 1.51 s | 14.22 s | 14.37 s |
 | G | no `AstroCommand` plugin (`d16c461`) | 1.09 s | 1.42 s | 14.60 s | 14.72 s |

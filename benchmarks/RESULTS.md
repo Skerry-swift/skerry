@@ -121,7 +121,7 @@ Both sides therefore render Markdown in native code. What Swift has left is rend
 ### Noise
 
 The machine was not idle, and these results should be read as about ±30%, not as exact.
-- **Other load:** Docker Desktop's VM (about 100% of one core), the Zed editor, the Claude app and two other Claude Code sessions working in the same project ran throughout.
+- **Other load:** Docker Desktop's VM (about 100% of one core), the Zed editor and other development tools working in the same project ran throughout.
 - **Load average at the start of each run** (one-minute, recorded per row in `results/raw.csv`): 5–20 for the 5,000-post runs and 13–78 for the 50-post runs.
 - **Outliers:** the largest numbers (103 s, 36.7 s and 11 s for warm builds) are single runs under load spikes. Medians are what to use.
 - **Spotlight:** every output, cache and scratch directory is named `*.noindex`, so Spotlight does not re-index 5,000 new files after each build. An earlier attempt without this saw `mds_stores` take a full core and was thrown away.
@@ -162,7 +162,7 @@ None of these were changed in `swift-astro/`. All of them are still present in t
 
 ## Reproduce
 
-From `/Users/proxy-alt/Documents/Projects/swift-astro/benchmarks/`:
+From `benchmarks/`:
 
 ```bash
 python3 generate_posts.py

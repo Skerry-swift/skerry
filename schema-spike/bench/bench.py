@@ -8,10 +8,10 @@ Edit.swift is changed and the package rebuilt (incremental, app-only edit).
 Rounds are interleaved (run -> config -> variant) so slow drift in background load
 spreads across variants. Load average and power source are recorded per build.
 """
-import csv, os, shutil, subprocess, sys, time
+import csv, os, shutil, subprocess, sys, tempfile, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SCRATCH = os.environ.get('SPIKE_SCRATCH', '/private/tmp/claude-501/schema-spike-bench')
+SCRATCH = os.environ.get('SPIKE_SCRATCH', os.path.join(tempfile.gettempdir(), 'schema-spike-bench'))
 
 def arg(name, default):
     a = sys.argv
