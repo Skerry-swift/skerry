@@ -125,7 +125,8 @@ struct HomePage: PrerenderedPage {
                     description: "A full-stack Swift web framework modeled on Astro: HTML-first, zero JavaScript by default, typed end to end.",
                     codeRepository: githubURL,
                     programmingLanguage: "Swift",
-                    runtimePlatform: "Swift 6.4"
+                    runtimePlatform: "Swift 6.4",
+                    license: "https://opensource.org/license/mit"
                 ),
                 FAQPage(Copy.faqs.map { Question($0.question, answer: $0.answer) }),
             ],

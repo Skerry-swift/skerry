@@ -77,4 +77,11 @@ Then open http://127.0.0.1:4321/. The other templates are `blog`, `docs` and `ap
 
 Questions, bugs and ideas are welcome in [issues](https://github.com/Skerry-swift/skerry/issues). See [CONTRIBUTING.md](CONTRIBUTING.md) before you write code, and [SECURITY.md](SECURITY.md) to report a vulnerability.
 
+## License
+
+Skerry is available under the [MIT License](LICENSE). Two things in this repository come from others and keep their own licenses:
+
+- The Source Serif 4 fonts in the sample site: [SIL Open Font License 1.1](skerry/Examples/SampleSiteKit/Assets/Fonts/SourceSerif4-LICENSE.md).
+- The schema.org vocabulary in `schema-spike/vocab`: [CC BY-SA 3.0](https://schema.org/docs/terms.html).
+
 Skerry is not affiliated with Astro or Apple.
