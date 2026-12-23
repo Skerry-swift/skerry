@@ -1,14 +1,14 @@
-# Building swift-astro.dev with swift-astro: friction report
+# Building the Skerry website with Skerry: friction report
 
-For the framework's designers. This is a one-page marketing site plus docs, about, privacy and 404 pages. It was built on `swift-astro` `main` (2700302) as a new user would, depending on `../swift-astro` by path. Costs are what each problem cost me on 2026-10-21; a first-time human user would probably need two to three times as long. Every build ran on battery under a guard script, because a benchmark session was waiting for AC power.
+For the framework's designers. This is a one-page marketing site plus docs, about, privacy and 404 pages. It was built on `skerry` `main` (2700302) as a new user would, depending on `../skerry` by path. Costs are what each problem cost me on 2026-10-21; a first-time human user would probably need two to three times as long. Every build ran on battery under a guard script, because a benchmark session was waiting for AC power.
 
-**Internals I had to read** (the README doesn't cover them): `Exports.swift`, `StructuredData.swift`, `PageMeta.swift`, `Site.swift`, `SiteCommand.swift`, `ContentModel.swift`/`Elements.swift`, `SwiftAstroTesting`'s public API, and Elementary's attribute helpers.
+**Internals I had to read** (the README doesn't cover them): `Exports.swift`, `StructuredData.swift`, `PageMeta.swift`, `Site.swift`, `SiteCommand.swift`, `ContentModel.swift`/`Elements.swift`, `SkerryTesting`'s public API, and Elementary's attribute helpers.
 
 ## Ranked, worst first
 
 ### 1. There is no getting-started path (setup and package wiring)
 - **Tried:** to follow the README from an empty folder.
-- **Happened:** the README is a phase-1 report. It never shows a dependent `Package.swift`, how to apply `SwiftAstroPlugin` from another package, the `exclude:`/`resources:` lines, or a static-only `main.swift`. `SiteCommand.run(site)` appears only in prose; I read the source to learn it is `async -> Int32`. I copied the wiring from the framework's manifest and the sample, which is split across two packages. The working one-target setup is in `Package.swift` here.
+- **Happened:** the README is a phase-1 report. It never shows a dependent `Package.swift`, how to apply `SkerryPlugin` from another package, the `exclude:`/`resources:` lines, or a static-only `main.swift`. `SiteCommand.run(site)` appears only in prose; I read the source to learn it is `async -> Int32`. I copied the wiring from the framework's manifest and the sample, which is split across two packages. The working one-target setup is in `Package.swift` here.
 - **Cost:** about 10 min, the largest single cost.
 - **Workaround:** read `Package.swift`, `Examples/` and the sources listed above.
 - **Should offer:** a "New site in 5 minutes" README section, and `swift package astro new --template landing`. **Planned in DESIGN.md §Developer tooling and §Adoption** (item 1). An API reference (DocC) for elements, `PageKind` and `PageMeta` is **not covered by DESIGN.md**, beyond "documentation on the Swift Package Index" in §Adoption item 8.
@@ -16,7 +16,7 @@ For the framework's designers. This is a one-page marketing site plus docs, abou
 ### 2. Head, meta and JSON-LD can't express a software project
 - **Tried:** `SoftwareSourceCode` (or `SoftwareApplication`) plus `FAQPage` JSON-LD on the home page.
 - **Happened:** `PageKind` has only `website`, `article`, `collection`, `profile`, `game`, `discussion` and `howTo`, and `PageMeta` takes no extra nodes. I used `RawHTML(unsafe:)` to add a second `<script type="application/ld+json">` with `JSONSerialization` and hand-escaping. The build accepted it silently, but the framework's own validator rejects it: `expected exactly one JSON-LD block, found 2`, `unknown schema.org type SoftwareSourceCode`, `unknown schema.org type FAQPage`. My tests now validate only the first block. The hand-written graph refers to the framework's `@id`s by string.
-- **Also:** titles are always suffixed (`… · swift-astro`), and there's no way to add `theme-color` or other custom meta.
+- **Also:** titles are always suffixed (`… · skerry`), and there's no way to add `theme-color` or other custom meta.
 - **Cost:** about 10 min.
 - **Should offer:** `extraSchema:` with the generated types, and FAQ markup. **Planned in DESIGN.md §Generated schema.org types (`extraSchema:`) and §Open-source projects (`SoftwareSourceCode`).** FAQPage, title templates and custom head tags: **not covered by DESIGN.md**.
 
@@ -57,8 +57,8 @@ For the framework's designers. This is a one-page marketing site plus docs, abou
 
 ### 7. Build output is deploy-ready, but there's no way to preview it
 - **What's good:** hashed assets with SRI, strict `_headers` with per-page `Cache-Control`, `Last-Modified` for the dated privacy page, a sitemap with `lastmod`, a `noindex` 404, `500.html`, and 1.7–4.5 KB of HTML per route.
-- **No preview:** `serve` on a static-only site prints `this site was built without a server. Add the SwiftAstroServer product…`, so I used `python3 -m http.server`. It ignores `_headers`, so I couldn't check the CSP in a browser.
-- **Should offer:** a dependency-free `preview` in `SwiftAstro` that applies `_headers`. **Planned in DESIGN.md §Developer tooling** (`swift package astro preview`); serving it without the server package is not covered.
+- **No preview:** `serve` on a static-only site prints `this site was built without a server. Add the SkerryServer product…`, so I used `python3 -m http.server`. It ignores `_headers`, so I couldn't check the CSP in a browser.
+- **Should offer:** a dependency-free `preview` in `Skerry` that applies `_headers`. **Planned in DESIGN.md §Developer tooling** (`swift package astro preview`); serving it without the server package is not covered.
 
 ### 8. Error messages
 - **Good:** `type 'Route' has no member 'doc'`; `switch must be exhaustive` for a manifest case with no page; `routes.manifest:9: error: bad slot :slug:Uuid; use :name or :name:Int`; and build errors such as `/ ships 4.5 KB of HTML, over its 3.0 KB budget` and `/docs/ links to /about/#install with LandingPage.DocsPage.Anchors, but /about/ renders with AboutPage…`.
@@ -93,7 +93,7 @@ Validated FAQ and software JSON-LD (shipped, but unchecked); web fonts; per-page
 - Heading levels from nesting gave a clean outline on every page.
 - Typed anchors (`Link(to: .docs, fragment: DocsPage.Anchors.install)`) are checked at build time.
 - Edit-and-rebuild takes about 2 s and the site build takes 0.09 s.
-- `SwiftAstroTesting` made a five-test suite cheap.
+- `SkerryTesting` made a five-test suite cheap.
 
 ## The finished page
 A sticky, translucent header holds the orange "A" logo and Docs, About and GitHub links. The hero has a soft orange and violet glow, a "Phase 1 · static sites today" pill, the headline "Websites the Swift compiler can check.", a muted subhead, an orange **Get started** button beside an outlined **View on GitHub** button, and an install hint. Six feature cards follow, three across on desktop and one on phones; two carry footnotes on phase 5 and cold compile time. A band pairs a short explanation with a dark, highlighted `PostPage` example, side by side above 60 rem. A bordered ten-row table compares Astro 7.4, honest losses included, and scrolls sideways on phones. Six `<details>` FAQs, a closing call to action and a footer finish the page. Dark mode follows the system via `light-dark()`, with no horizontal scroll at 375 px. Docs, about and privacy are prose pages with breadcrumbs; the 404 has a large gradient "404" and two buttons.

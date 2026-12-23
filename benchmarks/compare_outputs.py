@@ -12,7 +12,7 @@ import os
 import re
 import sys
 
-HASHED = re.compile(r"/_astro/[^\"' ]+")
+HASHED = re.compile(r"/_(?:astro|skerry)/[^\"' ]+")
 IGNORE_HEADING_IDS = "--strict" not in sys.argv
 
 
@@ -25,10 +25,10 @@ class Shape(html.parser.HTMLParser):
         norm = []
         for k, v in attrs:
             v = v or ""
-            if k == "href" and "/_astro/" in v or k == "href" and v == "/favicon.svg":
+            if k == "href" and ("/_astro/" in v or "/_skerry/" in v) or k == "href" and v == "/favicon.svg":
                 v = "<asset>"
             if k in ("integrity", "crossorigin"):
-                continue  # swift-astro adds SRI to its stylesheet; Astro does not
+                continue  # Skerry adds SRI to its stylesheet; Astro does not
             if k == "id" and tag in ("h2", "h3", "h4", "h5", "h6") and IGNORE_HEADING_IDS:
                 continue  # Astro slugs Markdown headings; cmark-gfm does not
             norm.append((k, v))
@@ -58,7 +58,7 @@ def shape(path):
             except ValueError:
                 pass
         out.append(it)
-    # Astro injects its stylesheet <link>; swift-astro writes it too. Drop both so link
+    # Astro injects its stylesheet <link>; Skerry writes it too. Drop both so link
     # order in <head> does not count as a difference.
     return [it for it in out if not (it[0] == "<" and it[1] == "link" and ("rel", "stylesheet") in it[2])]
 
@@ -81,8 +81,8 @@ def main(a, b):
     html_b = {f for f in fb if f.endswith(".html")}
     print(f"{a}: {len(fa)} files, {len(html_a)} HTML, {size(a) / 1e6:.1f} MB")
     print(f"{b}: {len(fb)} files, {len(html_b)} HTML, {size(b) / 1e6:.1f} MB")
-    print("only in first:", sorted(f for f in fa - fb if "/_astro/" not in "/" + f))
-    print("only in second:", sorted(f for f in fb - fa if "/_astro/" not in "/" + f))
+    print("only in first:", sorted(f for f in fa - fb if not HASHED.search("/" + f)))
+    print("only in second:", sorted(f for f in fb - fa if not HASHED.search("/" + f)))
 
     same = 0
     diffs = collections.Counter()

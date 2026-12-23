@@ -1,11 +1,11 @@
 # Benchmark re-run after the build-performance fixes
 
-Re-run on 2026-10-19 on the same machine, corpus and Astro configurations as [RESULTS.md](RESULTS.md), against the current `swift-astro/` package with the six fixes from "swift-astro gaps". Each configuration ran 5 times; the tables give the median and the range (min–max). All 90 measured runs plus the 30-row warm re-run were on AC power (logged per row in `results-after-fixes/raw.csv`).
+Re-run on 2026-10-19 on the same machine, corpus and Astro configurations as [RESULTS.md](RESULTS.md), against the current `skerry/` package with the six fixes from "Skerry gaps". Each configuration ran 5 times; the tables give the median and the range (min–max). All 90 measured runs plus the 30-row warm re-run were on AC power (logged per row in `results-after-fixes/raw.csv`).
 
 **Short version.**
 - **The crash is gone.** The real package builds all 5,002 pages, with no patches.
 - **Cold builds:** the cold compile is 3.2× faster (57.4 → 17.7 s), because static sites no longer compile the server stack. A full site build from an empty `dist/` now ties Astro: 4.22 s against 4.20 s, with brotli budgets included.
-- **Warm builds** now favour swift-astro: 2.49 s in total against Astro's 5.15 s. The swift-astro site build itself takes 0.58 s.
+- **Warm builds** now favour Skerry: 2.49 s in total against Astro's 5.15 s. The Skerry site build itself takes 0.58 s.
 - **Cold totals** still favour Astro, about 5× at 5,000 pages and about 26× at 50, because of compiling. The gap was about 30× and 120×.
 - **Memory:** about 90 MB against Astro's 2.1 GB.
 
@@ -13,9 +13,9 @@ Re-run on 2026-10-19 on the same machine, corpus and Astro configurations as [RE
 
 ### 5,000 posts
 
-"Total" for swift-astro is `swift build -c release` plus running the site binary; resolution is listed separately and not included. Before-fix numbers are from RESULTS.md. Its "as built" column could only run with `patched/` (the real package crashed), and its best warm column also needed the two benchmark patches.
+"Total" for Skerry is `swift build -c release` plus running the site binary; resolution is listed separately and not included. Before-fix numbers are from RESULTS.md. Its "as built" column could only run with `patched/` (the real package crashed), and its best warm column also needed the two benchmark patches.
 
-| Measurement | Astro 7.4 (parity) | Astro 7.4 (defaults: Shiki) | swift-astro before (RESULTS.md, patched, brotli -q 11) | swift-astro after fixes | swift-astro after fixes, budgets off |
+| Measurement | Astro 7.4 (parity) | Astro 7.4 (defaults: Shiki) | Skerry before (RESULTS.md, patched, brotli -q 11) | Skerry after fixes | Skerry after fixes, budgets off |
 | --- | --- | --- | --- | --- | --- |
 | Cold build, total (s) | **4.20** (4.16–6.05) | 7.09 (6.86–7.93) | 116 (101–123) | 21.9 (21.4–22.3) | – |
 | └ resolve (s, not in total) | – | – | 8.93 (6.82–9.45) | 6.89 (6.74–18.0) | – |
@@ -31,7 +31,7 @@ Re-run on 2026-10-19 on the same machine, corpus and Astro configurations as [RE
 
 Budget measurement in the "after" columns is the new default, `brotli -q 5`, which the build labels as an estimate. On this corpus it was about 9% larger than `-q 11`, and `-q 11` took 12.4 s of a 17 s cold build in a smoke test. `Budgets(measurement: .exact)` restores `-q 11`. It was not benchmarked; expect a cold site build near the 17 s smoke-test figure. The column has no cold budgets-off number: `bench.sh` has no cold budgets-off configuration. A smoke run, with tests running alongside, took 1.9 s.
 
-**What "warm" means now.** A warm swift-astro build still loads all 5,000 posts and renders every page. It then:
+**What "warm" means now.** A warm Skerry build still loads all 5,000 posts and renders every page. It then:
 - skips writing files whose ETag has not changed;
 - reuses the brotli sizes cached in the page index;
 - leaves `dist/` in place instead of deleting it.
@@ -40,7 +40,7 @@ Astro's warm build redoes its full output. The like-for-like comparison of rende
 
 ### 50 posts
 
-| Measurement | Astro 7.4 (parity) | swift-astro before | swift-astro after fixes |
+| Measurement | Astro 7.4 (parity) | Skerry before | Skerry after fixes |
 | --- | --- | --- | --- |
 | Cold build, total (s) | **0.79** (0.67–0.91) | 113 (44–155) | 20.7 (18.0–23.1) |
 | └ compile (s) | – | 112 (43–154) | 20.6 (17.9–23.0) |
@@ -55,19 +55,19 @@ Astro's warm build redoes its full output. The like-for-like comparison of rende
 `compare_outputs.py` against Astro's parity build gives the same result as before.
 - **Structure:** all 5,002 pages have identical structure, after the same normalizations: heading ids, SRI on the stylesheet, and hashed asset names.
 - **Byte-identical:** `sitemap.xml` and `robots.txt`.
-- **Files only swift-astro writes:** `.swift-astro-build`, `_headers` and `_redirects`, plus the new `500.html`. The page index is larger than before, because it now records the files the build owns and the cached budget sizes; that accounts for most of the extra 1.6 MB.
+- **Files only Skerry writes:** `.skerry-build`, `_headers` and `_redirects`, plus the new `500.html`. The page index is larger than before, because it now records the files the build owns and the cached budget sizes; that accounts for most of the extra 1.6 MB.
 
 ## Against DESIGN.md's Performance expectations
 
 | Scenario (DESIGN.md) | Expectation | After the fixes | Verdict |
 | --- | --- | --- | --- |
-| Rendering 10k+ static pages, warm build | Swift likely faster | At 5,000 pages, 2.49 s in total against 5.15 s. That includes a 1.9 s no-op `swift build`; the site build itself is 0.58 s. With nothing cached (empty `dist/`), the site build ties Astro: 4.22 s against 4.20 s. | **Confirmed for unchanged rebuilds**, mostly because swift-astro now skips unchanged writes and measurements. Rendering itself ties Astro, not faster. |
-| Small site, cold build | Astro likely faster or comparable | 50 pages: 0.79 s against 20.7 s | **Confirmed.** About 26× (it was 120×). The remaining cost is compiling Elementary, SwiftAstro and the site. |
-| Peak memory | – | 89–93 MB against 2.1–3.3 GB at 5,000 pages | swift-astro uses about 23× less memory. The compiler's largest process halved (1,154 → 552 MB). |
+| Rendering 10k+ static pages, warm build | Swift likely faster | At 5,000 pages, 2.49 s in total against 5.15 s. That includes a 1.9 s no-op `swift build`; the site build itself is 0.58 s. With nothing cached (empty `dist/`), the site build ties Astro: 4.22 s against 4.20 s. | **Confirmed for unchanged rebuilds**, mostly because Skerry now skips unchanged writes and measurements. Rendering itself ties Astro, not faster. |
+| Small site, cold build | Astro likely faster or comparable | 50 pages: 0.79 s against 20.7 s | **Confirmed.** About 26× (it was 120×). The remaining cost is compiling Elementary, Skerry and the site. |
+| Peak memory | – | 89–93 MB against 2.1–3.3 GB at 5,000 pages | Skerry uses about 23× less memory. The compiler's largest process halved (1,154 → 552 MB). |
 
-## What changed in swift-astro
+## What changed in Skerry
 
-Each fix is in `swift-astro/README.md` ("Build performance") with its tests.
+Each fix is in `docs/README.md` ("Build performance") with its tests.
 
 1. **Crash:** brotli runs in batches of 500 files.
 2. **Budget cost:** budgets measure with `brotli -q 5` by default and label the numbers as an estimate; `-q 11` is opt-in.
@@ -82,14 +82,14 @@ Each fix is in `swift-astro/README.md` ("Build performance") with its tests.
    - unchanged files are skipped and stale ones removed;
    - `dist/` is not deleted;
    - a failed build marks the page index incomplete.
-6. **Server split:** Hummingbird lives in a new `SwiftAstroServer` product. The benchmark site depends only on `SwiftAstro` and compiles no NIO, Hummingbird, swift-crypto or certificate modules; its `.build-fixed.noindex/release/Modules` holds none.
+6. **Server split:** Hummingbird lives in a new `SkerryServer` product. The benchmark site depends only on `Skerry` and compiles no NIO, Hummingbird, swift-crypto or certificate modules; its `.build-fixed.noindex/release/Modules` holds none.
 
 ## Changes to the benchmark
 
 - **`bench.sh`:**
-  - with `SWIFT_ASTRO_PATH` set, the Swift configurations use that checkout (`swift-fixed`, `swift-fixed-budgets-off`, `swift-fixed-50`), and rows go to `results-after-fixes/raw.csv`;
+  - with `SKERRY_PATH` set, the Swift configurations use that checkout (`swift-fixed`, `swift-fixed-budgets-off`, `swift-fixed-50`), and rows go to `results-after-fixes/raw.csv`;
   - every row now records the power source (`ac` or `battery`), and the script warns on battery;
-  - without `SWIFT_ASTRO_PATH` it behaves as before.
+  - without `SKERRY_PATH` it behaves as before.
 - **`swift-site/Sources/BlogSite/main.swift`:** `BLOG_BUDGETS=off` sets `Budgets(default: Budget(severity: .off))`. No other site code changed; the benchmark site compiled against the new package unchanged, including the typed `ul`/`li`.
 
 ## Noise and caveats
@@ -99,12 +99,12 @@ Each fix is in `swift-astro/README.md` ("Build performance") with its tests.
   - I fixed the package to keep cached sizes through budgets-off builds, with a test (`aBudgetsOffBuildKeepsTheCache`), then re-ran the warm step for every configuration, Astro included.
   - The superseded rows are kept in `results-after-fixes/warm-before-cache-fix.csv`. The cold and 50-post rows did not depend on this and were not re-run.
 - **The single outlier warm totals** (7.04 s swift-fixed, 7.40 s Astro defaults) come from a slow no-op `swift build` or a load spike; use the medians.
-- **Not measured:** 10,000+ pages, the dev loop, serverless cold start and Linux. The fairness caveats in RESULTS.md (Astro's `build.concurrency: 1`, Sätteri's native Markdown, no Astro counterpart to budgets) still apply. swift-astro now also renders on every core.
+- **Not measured:** 10,000+ pages, the dev loop, serverless cold start and Linux. The fairness caveats in RESULTS.md (Astro's `build.concurrency: 1`, Sätteri's native Markdown, no Astro counterpart to budgets) still apply. Skerry now also renders on every core.
 
 ## Reproduce
 
 ```bash
-cd benchmarks && SWIFT_ASTRO_PATH=../swift-astro ./bench.sh 5
+cd benchmarks && SKERRY_PATH=.. ./bench.sh 5
 ```
 
 ```bash
@@ -115,19 +115,19 @@ python3 summarize.py results-after-fixes/raw.csv
 
 Run on 2026-10-19 after the main re-run, on AC power, with load average 6–8.
 
-### The cold tie was noise, and the budget pass was most of swift-astro's time
+### The cold tie was noise, and the budget pass was most of Skerry's time
 
-The main run's cold site builds were 4.20 s for Astro (runs 4.16–6.05, mean 4.68 ± 0.81) and 4.22 s for swift-astro (3.99–4.31, mean 4.19 ± 0.13). With five runs each, those are indistinguishable.
+The main run's cold site builds were 4.20 s for Astro (runs 4.16–6.05, mean 4.68 ± 0.81) and 4.22 s for Skerry (3.99–4.31, mean 4.19 ± 0.13). With five runs each, those are indistinguishable.
 
 To separate the budget pass, a new `fresh` step in `bench.sh` (`STEPS=fresh`) builds into an empty `dist/` with the compiled binary kept. It alternates with Astro's cold build, five runs each:
 
 | Site build into an empty output directory (5,000 posts) | Median (min–max) | Mean ± SD | Peak RSS |
 | --- | --- | --- | --- |
 | Astro 7.4 (parity), cold | 3.24 s (3.16–3.85) | 3.35 ± 0.28 | 2.7 GB |
-| swift-astro, budgets on (`brotli -q 5` estimate) | 3.08 s (2.98–3.13) | 3.06 ± 0.06 | 93 MB |
-| swift-astro, budgets off | **0.60 s** (0.59–0.62) | 0.60 ± 0.01 | 79 MB |
+| Skerry, budgets on (`brotli -q 5` estimate) | 3.08 s (2.98–3.13) | 3.06 ± 0.06 | 93 MB |
+| Skerry, budgets off | **0.60 s** (0.59–0.62) | 0.60 ± 0.01 | 79 MB |
 
-- **Without budgets, swift-astro builds 5,000 pages about 5× faster than Astro.** That run loads and renders 5,000 Markdown posts, hashes each page for its ETag, and writes everything. Astro has no budget feature, so this is the closest like-for-like comparison.
+- **Without budgets, Skerry builds 5,000 pages about 5× faster than Astro.** That run loads and renders 5,000 Markdown posts, hashes each page for its ETag, and writes everything. Astro has no budget feature, so this is the closest like-for-like comparison.
 - **With budgets on, the budget pass costs about 2.5 s,** roughly 80% of the build.
 - **Where those 2.5 s go:** a `sample` profile shows the build's threads mostly idle while the external `brotli` processes run. About 0.9 s of thread time goes to hard-linking the 5,000 written files into a scratch folder for brotli, plus unlinking them afterwards. The cost is process and file-system overhead, not rendering.
 
@@ -137,19 +137,19 @@ To separate the budget pass, a new `fresh` step in `bench.sh` (`STEPS=fresh`) bu
 
 | Target | Wall (s) | Net of overhead (s) |
 | --- | --- | --- |
-| SwiftAstro (framework) | 7.6 | ~6.2 |
-| SwiftAstroCodegenCore (plugin tool library) | 4.6 | ~3.2 |
+| Skerry (framework) | 7.6 | ~6.2 |
+| SkerryCodegenCore (plugin tool library) | 4.6 | ~3.2 |
 | Elementary | 3.9 | ~2.5 |
 | cmark-gfm | 3.4 | ~2.0 |
 | BlogSite (the site) | 3.3 | ~1.9 |
-| SwiftAstroCodegen (plugin tool) | 2.6 | ~1.2 |
-| SwiftAstroShared | 2.5 | ~1.1 |
+| SkerryCodegen (plugin tool) | 2.6 | ~1.2 |
+| SkerryShared | 2.5 | ~1.1 |
 | cmark-gfm-extensions | 2.1 | ~0.7 |
 | BlogShared | 1.8 | ~0.4 |
 | CZlib | 1.4 | 0 |
 | Link and the rest | 1.9 | – |
 
-A parallel cold release build took 15–19 s (17.7 s median in the main run). The critical path is Elementary → SwiftAstro → BlogSite → link. The plugin tool (SwiftAstroShared → CodegenCore → Codegen) runs alongside it, but it has to finish before the site's targets can compile.
+A parallel cold release build took 15–19 s (17.7 s median in the main run). The critical path is Elementary → Skerry → BlogSite → link. The plugin tool (SkerryShared → CodegenCore → Codegen) runs alongside it, but it has to finish before the site's targets can compile.
 
 **The site's own code type-checks quickly.** `-debug-time-function-bodies` puts its slowest function body at 7 ms (the Markdown loader's date parser), and page bodies built with result builders at 3–4 ms. Type-checking the site isn't the cost; compiling and optimizing the dependencies is.
 
@@ -170,7 +170,7 @@ The edit numbers are for a one-line string change in `main.swift`, and the binar
    A vendored brotli C encoder is the other option: true brotli in-process, but it would add compile time. It wasn't measured.
 2. **Use debug builds for the dev loop.** That means about 2 s from edit to binary and 7.6 s cold, against 5.8 s and 15–19 s in release. Release only matters for deploys and large builds.
 3. **Compile time is mostly the framework and the plugin tool.**
-   - **SwiftAstro (about 6 s):** the obvious target. Finding out which files dominate needs `-driver-time-compilation` inside that package, which was not run here.
+   - **Skerry (about 6 s):** the obvious target. Finding out which files dominate needs `-driver-time-compilation` inside that package, which was not run here.
    - **The plugin tool (about 4.4 s):** it runs on every cold build before any site code compiles. Making it smaller (for example, no Foundation in the tool) would shorten that path.
    - **SwiftPM planning (about 1.4–1.7 s):** paid on every build. The framework can't fix it directly; the build plugin re-running whenever any source file changes is part of it.
 
@@ -183,11 +183,11 @@ The fresh step was re-run on 2026-10-19, on AC power with load average 7.6–8.7
 | Site build into an empty output directory (5,000 posts) | Median (min–max) | Peak RSS |
 | --- | --- | --- |
 | Astro 7.4 (parity), cold | 3.24 s (3.21–3.71) | 2.1–2.8 GB |
-| swift-astro, budgets on (in-process estimate) | **0.66 s** (0.65–0.74) | 87 MB |
-| swift-astro, budgets on (previous `brotli -q 5` estimate) | 3.08 s (2.98–3.13) | 93 MB |
-| swift-astro, budgets off | 0.61 s (0.59–0.61) | 79 MB |
+| Skerry, budgets on (in-process estimate) | **0.66 s** (0.65–0.74) | 87 MB |
+| Skerry, budgets on (previous `brotli -q 5` estimate) | 3.08 s (2.98–3.13) | 93 MB |
+| Skerry, budgets off | 0.61 s (0.59–0.61) | 79 MB |
 
-- **With budgets on, swift-astro now builds 5,000 pages about 5× faster than Astro.** The budget pass dropped from about 2.5 s to about 0.06 s.
+- **With budgets on, Skerry now builds 5,000 pages about 5× faster than Astro.** The budget pass dropped from about 2.5 s to about 0.06 s.
 - **How far the estimate is from `-q 11`.** Over the 5,001 pages, `-q 11` totals 15.7 MB. `brotli -q 2` (a stand-in for Apple's level-2 encoder, which isn't identical) totals 19.0 MB, 21% more. zlib level 6 totals 18.6 MB, 18% more.
 - **What that means for budgets.** The estimate overstates shipped size by about a fifth, so a route nearing its limit is flagged early rather than late. `.exact` is there for a precise number.
 
@@ -214,22 +214,22 @@ New environment switches in `astro-site/astro.config.mjs`:
 | `experimental.parallelPrerender` (10 workers) | **Slower**, and much heavier: 12.5 s and 11.6 GB at 10,000 posts, against 5.9 s and 3.9 GB without it. Page generation took longer in Astro's own log too. |
 | `experimental.incrementalBuild` (with concurrency 32) | About 10% faster on an unchanged rebuild (6.61 s against 7.36 s), about what concurrency alone gives. It doesn't skip unchanged pages here. |
 
-### 5,000 posts: Astro tuned against swift-astro
+### 5,000 posts: Astro tuned against Skerry
 
-Site build into an empty output directory. The Astro default and swift-astro rows pool 10 runs: 5 from follow-up 2 and 5 here.
+Site build into an empty output directory. The Astro default and Skerry rows pool 10 runs: 5 from follow-up 2 and 5 here.
 
 | Configuration | Median (min–max) | Mean ± SD | Peak RSS |
 | --- | --- | --- | --- |
 | Astro 7.4, default (`concurrency: 1`) | 3.32 s (3.17–3.85) | 3.35 ± 0.18 | 2.2–2.8 GB |
 | Astro 7.4, `concurrency: 32` | 2.97 s (2.77–3.40) | 2.99 ± 0.26 | 2.2–2.8 GB |
-| swift-astro, budgets on (in-process estimate) | **0.70 s** (0.65–0.77) | 0.69 ± 0.04 | 87 MB |
-| swift-astro, budgets off | 0.61 s (0.59–0.62) | 0.60 ± 0.01 | 79 MB |
+| Skerry, budgets on (in-process estimate) | **0.70 s** (0.65–0.77) | 0.69 ± 0.04 | 87 MB |
+| Skerry, budgets off | 0.61 s (0.59–0.62) | 0.60 ± 0.01 | 79 MB |
 
-Against Astro's best setting, swift-astro is about **4.2× faster**, using about 1/30 of the memory.
+Against Astro's best setting, Skerry is about **4.2× faster**, using about 1/30 of the memory.
 
 ### 10,000 posts
 
-| Measurement | Astro default | Astro `concurrency: 32` | Astro `parallelPrerender` (10 workers) | swift-astro |
+| Measurement | Astro default | Astro `concurrency: 32` | Astro `parallelPrerender` (10 workers) | Skerry |
 | --- | --- | --- | --- | --- |
 | Cold build, total (s) | 5.94 (5.68–6.54) | **5.38** (4.73–5.70) | 12.5 (12.1–15.1) | 16.8 (15.6–17.2) |
 | └ compile (s) | – | – | – | 15.0 (14.1–15.3) |
@@ -240,15 +240,15 @@ Against Astro's best setting, swift-astro is about **4.2× faster**, using about
 | └ site build (s) | 7.36 | 6.61 | – | **0.93** (0.88–1.13) |
 | Peak RSS, site build | 3.9 GB cold / 3.8 GB warm | 3.8 GB | 11.6 GB | **154 MB** cold / 162 MB warm |
 
-- **Site build: swift-astro is about 2.9× faster than tuned Astro** (1.84 s against 5.38 s), budgets included. An unchanged rebuild is about 7× faster (0.93 s against 6.61 s).
-- **Cold total: tuned Astro is still about 3.1× faster** (5.38 s against 16.8 s). swift-astro's compile step (15 s) doesn't grow with content, so Astro's lead shrinks as sites grow; it was about 5× at 5,000 posts.
+- **Site build: Skerry is about 2.9× faster than tuned Astro** (1.84 s against 5.38 s), budgets included. An unchanged rebuild is about 7× faster (0.93 s against 6.61 s).
+- **Cold total: tuned Astro is still about 3.1× faster** (5.38 s against 16.8 s). Skerry's compile step (15 s) doesn't grow with content, so Astro's lead shrinks as sites grow; it was about 5× at 5,000 posts.
 - **Memory:** about 25× less (154 MB against 3.8–3.9 GB).
 - **Output:** a 10,000-post smoke build had identical structure on all 10,002 pages, and `sitemap.xml` and `robots.txt` were byte-identical.
 
-**Scaling from 5,000 to 10,000 posts.** Astro's cold site build grew 1.8× (3.32 → 5.94 s). swift-astro's fresh budgets-off build grew 2.4× (0.61 → 1.47 s), and its cold site build 2.6× (0.70 → 1.84 s). So swift-astro scales a little worse than linearly here, and its lead narrows from about 4–5× to about 3× in site-build time. Where the extra time goes wasn't profiled. Likely candidates are the benchmark's own Markdown loader (86 MB of Markdown into memory first) and the file system.
+**Scaling from 5,000 to 10,000 posts.** Astro's cold site build grew 1.8× (3.32 → 5.94 s). Skerry's fresh budgets-off build grew 2.4× (0.61 → 1.47 s), and its cold site build 2.6× (0.70 → 1.84 s). So Skerry scales a little worse than linearly here, and its lead narrows from about 4–5× to about 3× in site-build time. Where the extra time goes wasn't profiled. Likely candidates are the benchmark's own Markdown loader (86 MB of Markdown into memory first) and the file system.
 
 ### What this means
 
-- **Every build where only content changed:** swift-astro's site build is 3–7× faster than Astro at its best setting, at 1/25 to 1/30 of the memory. That's the case that matters for content sites, once the binary is built.
-- **A build from nothing:** tuned Astro still wins, by 3–5× at these sizes, because of compiling. If the 5,000→10,000 trends held, the crossover would be around 55,000 posts. Tuned Astro's site build grows about 0.48 s per 1,000 posts, swift-astro's about 0.23 s, and swift-astro's compile stays at about 15 s. That is a straight-line extrapolation from two points, not a measurement, and Astro's memory growth (3.9 GB at 10,000 posts) may stop it first.
+- **Every build where only content changed:** Skerry's site build is 3–7× faster than Astro at its best setting, at 1/25 to 1/30 of the memory. That's the case that matters for content sites, once the binary is built.
+- **A build from nothing:** tuned Astro still wins, by 3–5× at these sizes, because of compiling. If the 5,000→10,000 trends held, the crossover would be around 55,000 posts. Tuned Astro's site build grows about 0.48 s per 1,000 posts, Skerry's about 0.23 s, and Skerry's compile stays at about 15 s. That is a straight-line extrapolation from two points, not a measurement, and Astro's memory growth (3.9 GB at 10,000 posts) may stop it first.
 - **Astro has no switch for this gap.** Parallel prerendering made Astro slower and heavier here, the Rust compiler is already on, and incremental builds don't skip unchanged pages. Higher concurrency is the only setting that helped, by about 10%.

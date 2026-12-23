@@ -1,4 +1,4 @@
-# 2026-10-19, after the split: main (server target in swift-astro) vs split (server in swift-astro-server).
+# 2026-10-19, after the split: main (server target in skerry) vs split (server in skerry-server).
 # benchmarks/server-split-bench.sh (fixed edit restore), release builds, two interleaved rounds, AC power
 # throughout (pmset -g batt every 20 s), started at load average < 4. Apple M5.
 Now drawing from 'AC Power'

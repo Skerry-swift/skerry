@@ -1,10 +1,10 @@
-# swift-astro Design Doc
+# Skerry Design Doc
 
-Updated 2026-10-21 · proxy-alt
+Updated 2026-12-23 · proxy-alt
 
 ## Summary and goals
 
-swift-astro is a full-stack Swift web framework that keeps Astro's philosophy (HTML-first output, zero JavaScript by default, built-in APIs for the hard parts of the web) while letting the Swift compiler check the whole stack.
+Skerry is a full-stack Swift web framework that keeps Astro's philosophy (HTML-first output, zero JavaScript by default, built-in APIs for the hard parts of the web) while letting the Swift compiler check the whole stack.
 
 - Authors declare intent (a page, an image, a font, a form) and the framework emits correct, accessible, fast HTML.
 - Every page works with JavaScript disabled; scripts and WebAssembly only enhance.
@@ -13,12 +13,12 @@ swift-astro is a full-stack Swift web framework that keeps Astro's philosophy (H
 
 ## Non-goals
 
-swift-astro is not trying to be an Astro clone, a SwiftUI port, or a general single-page-app framework.
+Skerry is not trying to be an Astro clone, a SwiftUI port, or a general single-page-app framework.
 
 - **No Astro ecosystem compatibility by default.** React, Vue, Svelte, MDX and Vite plugins need a JavaScript runtime, so the core never depends on them; the opt-in JavaScript bridge (Integrations and extensibility) is the only way they are reachable.
 - **No SwiftUI semantics on the web.** SwiftUI's layout model does not map to HTML and CSS, so the API is HTML-first.
 - **No client-heavy app framework.** Highly interactive apps belong in a JS framework or in an opt-in island.
-- **No promise of a faster cold build or dev loop.** Astro builds a small or medium site from nothing faster, and Swift compile times will trail Vite HMR; content rebuilds are faster in swift-astro (see Performance).
+- **No promise of a faster cold build or dev loop.** Astro builds a small or medium site from nothing faster, and Swift compile times will trail Vite HMR; content rebuilds are faster in Skerry (see Performance).
 - **No hand-maintained vocabularies.** HTML elements and schema.org types are generated or limited to the subset that matters.
 
 ## Will not build
@@ -57,14 +57,14 @@ Features that sound reasonable but would break a promise the rest of the design 
 
 Existing Swift site tools are either static-only generators or a server with untyped templates; none combines static output, server rendering, typed actions and islands in one package.
 
-| Tool | What it is | What swift-astro adds |
+| Tool | What it is | What Skerry adds |
 | --- | --- | --- |
 | Publish | Static site generator using the Plot HTML DSL | Server rendering, actions, islands, built-in image and font handling |
 | Ignite | Static site builder with SwiftUI-style components | HTML-first API with no SwiftUI semantics, server rendering, actions |
 | Saga | Code-first static site generator with pluggable readers and renderers | Typed routes, server rendering, actions, islands |
 | Toucan | Static site generator using Markdown and Mustache templates | Type-checked templates, server rendering, actions |
 | Vapor with Leaf | Server framework with string-based templates | Templates the compiler checks, static output by default, islands |
-| Elementary with Hummingbird | Typed HTML rendering and a light server: building blocks, not a framework | swift-astro builds on both and adds routing, built-in APIs, the build plugin and islands |
+| Elementary with Hummingbird | Typed HTML rendering and a light server: building blocks, not a framework | Skerry builds on both and adds routing, built-in APIs, the build plugin and islands |
 
 This comparison is from memory and was not re-checked against each project's current release.
 
@@ -118,16 +118,16 @@ The stack is Elementary for HTML and Hummingbird 2 for the server, with prerende
 | Codegen | Result builders plus build-plugin codegen; no macros in the server core | swift-syntax made island cold builds take 4 to 6 minutes | 1 | Accepted |
 | Platforms | macOS and Linux, Swift 6.4.1 | The measurements used 6.4.1; servers run on Linux | 1 | Accepted |
 | Deployment | Static `dist/` plus a Hummingbird binary in a container; serverless only if the phase 1 benchmark shows cold starts matter | Simplest path that covers both outputs | 1 | Accepted |
-| Images | libvips on macOS and Linux through a thin binding of our own, in a separate package, `swift-astro-images` (product `SwiftAstroImages`), because SwiftPM evaluates a system library's pkg-config tree on every build of any graph that declares it; no Core Image or ImageIO | Same output everywhere and one code path to test. Core Image and ImageIO are Apple-only and cannot encode WebP. The libvips wrappers on the Swift Package Index (hokusai, swift-vips) have about 20 users between them, and swift-astro needs only a few calls: resize, read dimensions, and save as AVIF, WebP or JPEG. A site without images does not link libvips | 2 | Accepted |
-| Image encoding | The site's build step encodes AVIF, WebP and JPEG variants with libvips, cached by content hash in `.swift-astro-build`; the build plugin only generates `Image` symbols and reads dimensions | Plugin runs stay fast, and unchanged images are never re-encoded | 2 | Accepted |
+| Images | libvips on macOS and Linux through a thin binding of our own, in a separate package, `skerry-images` (product `SkerryImages`), because SwiftPM evaluates a system library's pkg-config tree on every build of any graph that declares it; no Core Image or ImageIO | Same output everywhere and one code path to test. Core Image and ImageIO are Apple-only and cannot encode WebP. The libvips wrappers on the Swift Package Index (hokusai, swift-vips) have about 20 users between them, and Skerry needs only a few calls: resize, read dimensions, and save as AVIF, WebP or JPEG. A site without images does not link libvips | 2 | Accepted |
+| Image encoding | The site's build step encodes AVIF, WebP and JPEG variants with libvips, cached by content hash in `.skerry-build`; the build plugin only generates `Image` symbols and reads dimensions | Plugin runs stay fast, and unchanged images are never re-encoded | 2 | Accepted |
 | Font metrics | Read from WOFF2 directly, decompressing its tables with Apple's Compression framework on macOS and libbrotli on Linux | Works with the files providers serve, with no WOFF2 encoder | 2 | Accepted |
-| Asset downloads | Fonts and icons from providers download only in `swift package astro fetch`, which updates the lockfile; builds read the cache | Builds stay offline and reproducible, matching the integration stages | 2 | Accepted |
+| Asset downloads | Fonts and icons from providers download only in `swift package skerry fetch`, which updates the lockfile; builds read the cache | Builds stay offline and reproducible, matching the integration stages | 2 | Accepted |
 | Phase 2 gate | The sample site renders a hero image and two lazy images with AVIF, WebP and JPEG `srcset` and dimensions, and a local font with a preload and a computed fallback, with identical HTML on macOS and Linux; the 5,000-post benchmark with one image per post is timed cold and warm | Image bytes can differ across libvips and encoder versions, so parity is checked on HTML | 2 | Accepted |
-| Assets module | `Image`, `Font`, the image cache and the asset build steps live in a `SwiftAstroAssets` target, with no libvips, that only sites using assets import | In the core they added 2.1 s to every site's cold compile (18.6 to 20.8 s) | 2 | Accepted |
+| Assets module | `Image`, `Font`, the image cache and the asset build steps live in a `SkerryAssets` target, with no libvips, that only sites using assets import | In the core they added 2.1 s to every site's cold compile (18.6 to 20.8 s) | 2 | Accepted |
 | AVIF effort | Effort 0 in development and debug builds, effort 4 in release and deploy builds, overridable; the cache key covers the effort | Effort 4 took 24 minutes cold for 5,000 images against 3.6 minutes at effort 0, for AVIF files 20% smaller; the cache makes production encode each image once | 2 | Accepted |
-| Phase 3 scope | Phase 3 is split. 3a builds what its gate tests: `Action<Input, Failure>`, `FormError` with Post/Redirect/Get, `Session` and the flash cookie, CSRF tokens with the `Origin` and `Sec-Fetch-Site` checks, the always-on write-path checks (honeypot, minimum fill time, per-action rate limits, in memory) and the enhancer. 3b: the JSON form of actions with the bearer-token path, `SwiftAstroDatabase`, route caching with the in-memory provider, and OpenAPI descriptions. The other rows that named phase 3 move to Later, each to get its own gate | Sixteen rows named phase 3 against a gate that tests one form. Phase 2 built only its gate items, and most of the moved rows (consent, analytics, campaigns, legal documents, the dev toolbar) do not depend on forms | 3 | Accepted |
+| Phase 3 scope | Phase 3 is split. 3a builds what its gate tests: `Action<Input, Failure>`, `FormError` with Post/Redirect/Get, `Session` and the flash cookie, CSRF tokens with the `Origin` and `Sec-Fetch-Site` checks, the always-on write-path checks (honeypot, minimum fill time, per-action rate limits, in memory) and the enhancer. 3b: the JSON form of actions with the bearer-token path, `SkerryDatabase`, route caching with the in-memory provider, and OpenAPI descriptions. The other rows that named phase 3 move to Later, each to get its own gate | Sixteen rows named phase 3 against a gate that tests one form. Phase 2 built only its gate items, and most of the moved rows (consent, analytics, campaigns, legal documents, the dev toolbar) do not depend on forms | 3 | Accepted |
 | Phase 3a gate | The sample site's subscribe form works with JS off (an error and a success through Post/Redirect/Get, the error announced and its field focused) and through the enhancer from the same handler; a cross-site post and a post without the CSRF token are refused; a filled honeypot, a too-fast submit and a burst are refused; all of it on macOS and Linux, in `dev` and behind the Hummingbird server; the enhancer is the only script the page's CSP allows, and it counts toward the page's JS budget | Each part of 3a is checked end to end, through both servers that answer posts | 3a | Accepted |
-| Actions module | `Action`, `FormError`, `Session` and CSRF live in a `SwiftAstroActions` target that plugs into the core through `SiteExtension`, which gains the request body; `SiteServer`, the local `dev` server and the Hummingbird adapter pass bodies, with a size limit | No server passes a request body today (`RequestInfo` has the method and headers only, and the local server discards POST bodies), and sites without forms should not compile action code, as with `SwiftAstroAssets` | 3a | Accepted |
+| Actions module | `Action`, `FormError`, `Session` and CSRF live in a `SkerryActions` target that plugs into the core through `SiteExtension`, which gains the request body; `SiteServer`, the local `dev` server and the Hummingbird adapter pass bodies, with a size limit | No server passes a request body today (`RequestInfo` has the method and headers only, and the local server discards POST bodies), and sites without forms should not compile action code, as with `SkerryAssets` | 3a | Accepted |
 | Form error text | `FormError.message` is a `String` until the i18n design settles how text is localized | `LocalizedStringResource` is in neither swift-foundation nor swift-corelibs-foundation (checked 2026-10-23), so it does not compile on Linux, where servers run | 3a | Accepted |
 | CSS | Port `css_scoping.rs` (about 2.2k lines) to Swift; the `lightningcss` binary does processing | No Rust build step in the framework | 2 | Accepted |
 | Sessions | `Session` on signed, short-lived cookies | The form flash cookie needs signing anyway | 3a | Accepted |
@@ -149,7 +149,7 @@ The stack is Elementary for HTML and Hummingbird 2 for the server, with prerende
 | Verification and trust | Private tokens (Safari's `PrivateToken`, Chrome's Private State Tokens optionally) skip proof of work; `.moderate(hold:)` hands `Unverified` input to the owner's function; `.requireProof` replaces `.reject` and accepts tokens; a versioned trust score; `SubmissionCheck` makes checks adjustable and addable; time-calibrated difficulty levels with a ceiling | The framework verifies and the owner decides; unverified input cannot reach publishing code by accident | Later | Proposed |
 | Budgets | Per-route budgets using the accessibility severity system, zero JS by default | Turns zero JS by default into a checked promise | 1 | Accepted |
 | Route history | Renamed and removed routes recorded in a typed history that generates redirects | URLs are a public contract | 1 | Accepted |
-| Fixed-path files | `Site(fixedFiles: [.at("/ads.txt", .adsTxt)])` also serves a `Public/` file at a path written out in code, revalidated instead of cached forever; the build fails on a duplicate path, one under `/_astro/` or matching a redirect, and one that collides with any other output file | `/.well-known/*`, `ads.txt`, verification files and linked PDFs need a URL that never changes, and the explicit list keeps those URLs reviewable as a public contract; generated plumbing (`security.txt`, `gpc.json`, `apple-app-site-association`) replaces entries as it lands | 1 | Proposed |
+| Fixed-path files | `Site(fixedFiles: [.at("/ads.txt", .adsTxt)])` also serves a `Public/` file at a path written out in code, revalidated instead of cached forever; the build fails on a duplicate path, one under `/_skerry/` or matching a redirect, and one that collides with any other output file | `/.well-known/*`, `ads.txt`, verification files and linked PDFs need a URL that never changes, and the explicit list keeps those URLs reviewable as a public contract; generated plumbing (`security.txt`, `gpc.json`, `apple-app-site-association`) replaces entries as it lands | 1 | Proposed |
 | Route table | A `routes.manifest` file generates the route enum and the per-site typealiases | Each URL shape written once, without swift-syntax or reflection | 1 | Accepted |
 | Page protocols | `PrerenderedPage` and `OnDemandPage`; only on-demand `load` receives a request | Reading the request while prerendering becomes a compile error | 1 | Accepted |
 | Fragments | Per-page `Anchors` enums, plus site-wide `Fragment` symbols for shared anchors | Per-page checking without scanning source | 1 | Accepted |
@@ -157,10 +157,10 @@ The stack is Elementary for HTML and Hummingbird 2 for the server, with prerende
 | Production delivery | The server serves prebuilt `dist/` for prerendered routes; dev renders per request | The server and static hosts serve the same bytes | 1 | Accepted |
 | Budget measurement | Brotli, with zlib on Linux | Budgets measure what hosts ship | 1 | Accepted |
 | Redirect codes | 308 permanent and 307 temporary everywhere | 301 can turn a POST into a GET | 1 | Accepted |
-| Package targets | The static builder is split from the server: a static site depends only on the core package, and the Hummingbird server is its own package, `swift-astro-server` (Proxy-alt/swift-astro#1, merged 2026-10-21) | The server stack was most of a static site's 57 s cold compile in the 2026-10-16 benchmark; after the split it was 17.7 s (2026-10-19) | 1 | Accepted |
+| Package targets | The static builder is split from the server by package traits: the Hummingbird server and the databases are targets of the core package whose dependencies are skipped unless a site turns on the `Server` or `Database` trait. Only image encoding is a package of its own (2026-12-23; the server was a separate package from 2026-10-21) | The server stack was most of a static site's 57 s cold compile in the 2026-10-16 benchmark; after the split it was 17.7 s (2026-10-19). Traits keep that saving, with the same build times and two packages resolved, and let everything but images install from one URL | 1 | Accepted |
 | schema.org types | A generated module for all of schema.org (v30.1) using per-property protocols over dictionary storage, under the hand-designed `PageKind` | Whole vocabulary in 10.6 s debug and 21 s release; stored-property shapes took 3 to 4 minutes | 2 | Accepted |
 | WebSockets | Typed sockets with shared `Codable` message enums on Hummingbird's WebSocket support; SSE stays the default for server-to-client updates | Type safety across server, islands and apps; `Origin` checks, CSP and limits by default; targets without sockets fail the build | 4 | Proposed |
-| Databases | No ORM: PostgresNIO and SQLiteNIO behind typed config, a pooled `context.db`, migrations and per-test databases, in a separate `SwiftAstroDatabase` target | Good drivers exist; the framework adds the wiring, and sites without a database compile none of it | 3b | Proposed |
+| Databases | No ORM: PostgresNIO and SQLiteNIO behind typed config, a pooled `context.db`, migrations and per-test databases, in a `SkerryDatabase` target behind the `Database` trait | Good drivers exist; the framework adds the wiring, and sites without a database compile none of it | 3b | Proposed |
 | Extensibility | Four levels: open protocols, configurable settings with named overrides, readable build data, and closed internals behind `package` access | Extension without weakening guarantees; the open and readable levels are semver-checked in CI | 2 | Proposed |
 | Integrations | Typed SwiftPM integrations that declare an envelope of routes, scripts, files and origins, choose from it at defined stages, and are pinned in the lockfile | Upgrades and choices are reviewable, and CSP, consent and budgets stay correct. Hooks exist from phase 2 as `@_spi(Integration)` for first-party packages | After 5 (public) | Proposed |
 | Route caching | Server and CDN caching of on-demand responses with typed tags, route rules and `invalidate`; per-user pages never go into shared caches | Astro 7 parity with typed invalidation and no cross-user leaks | 3b | Proposed |
@@ -171,7 +171,7 @@ The stack is Elementary for HTML and Hummingbird 2 for the server, with prerende
 | App promotion | One `App` declaration generates universal links, banners, badges, QR codes, App Store details, JSON-LD and Apple-platform files, optionally read from the Xcode project | The website, app and store listing stay consistent | 2 | Proposed |
 | Legal documents | Owner-written Markdown with generated factual sections from the privacy registry, kept versions, `rel` links and typed acceptance | Policies cannot quietly drift from what the site does | Later | Proposed |
 | Example projects | A Starlight-like docs site that becomes the real documentation, and an Example IdP that exercises the complex APIs, JS interop and integrations | Each example tests one end of the framework and helps adoption | 2 | Proposed |
-| Apple package | `swift-astro-apple` with `AppDeclaration` (dependency-free, imported by apps) and `SwiftAstroAppSite` (the web side), built on `@_spi(Integration)` hooks | Apple's yearly cycle, compile time for non-app sites, and a real test of the integration API | 2 | Proposed |
+| Apple package | `skerry-apple` with `AppDeclaration` (dependency-free, imported by apps) and `SkerryAppSite` (the web side), built on `@_spi(Integration)` hooks | Apple's yearly cycle, compile time for non-app sites, and a real test of the integration API | 2 | Proposed |
 | Official integrations | A small first-party set chosen by need, risk or extension-point coverage, in two waves; the rest community-made with a verified mark | Maintenance stays bounded while common and risky needs are covered | 2 | Proposed |
 | GA4 delivery | `.simple` through the Measurement Protocol by default; `.advanced` through the Data Manager API for Google Ads and Google Cloud deployments | Small sites keep a one-secret setup; advertisers get encryption, errors and several destinations | Later | Proposed |
 | Guided deploys | `deploy setup` builds in GitHub Actions and uploads to the host; `deploy check` verifies the live site | Swift developers can publish without learning each host | 1 | Proposed |
@@ -189,8 +189,8 @@ The stack is Elementary for HTML and Hummingbird 2 for the server, with prerende
 | Environment schema | `EnvField` property wrappers declare key, type, scope, default and description; compile-time scopes; generated `.env.example`, VS Code snippets, Xcode scheme variables and docs; `dev_` generated development values | A fresh clone runs, and production can never use development secrets | 2 | Proposed |
 | Dev toolbar | A development-only toolbar with route, audit, islands, privacy, experiments, search, campaign, simulation and source panels; integrations add panels | Every framework decision is visible on the page being edited | Later | Proposed |
 | Layout primitives | `Stack`, `Spacer`, `Grid`, `Overlay`, `ScrollView` and frame and padding modifiers with SwiftUI names, generating flexbox, grid, logical properties and container queries into the stylesheet | Familiar to Swift developers while staying plain CSS; closes the phase 1 open item | 1 | Accepted |
-| DocC documentation | DocC is the documentation format for Swift packages, swift-astro's included; the docs theme reads `.docc` catalogs and plain Markdown with the same directives; a loader renders RenderNode JSON instead of hosting DocC's JavaScript app; samples are compiled `@Snippet`s; coverage, curation and link checks | One source for Xcode and the site, zero-JS pages with the site's checks, and samples that cannot drift | 2 | Accepted |
-| JavaScript bridge | An opt-in `swift-astro-js` package with a shared pool of Bun or Node workers, typed calls, packages declared in envelopes; Bun, pnpm or Yarn, never npm; install scripts off, frozen pinned installs, a minimum release age, offline workers without secrets | JavaScript-only tools without each integration running its own processes, and without npm's supply-chain defaults | After 5 | Proposed |
+| DocC documentation | DocC is the documentation format for Swift packages, Skerry's included; the docs theme reads `.docc` catalogs and plain Markdown with the same directives; a loader renders RenderNode JSON instead of hosting DocC's JavaScript app; samples are compiled `@Snippet`s; coverage, curation and link checks | One source for Xcode and the site, zero-JS pages with the site's checks, and samples that cannot drift | 2 | Accepted |
+| JavaScript bridge | An opt-in `skerry-js` package with a shared pool of Bun or Node workers, typed calls, packages declared in envelopes; Bun, pnpm or Yarn, never npm; install scripts off, frozen pinned installs, a minimum release age, offline workers without secrets | JavaScript-only tools without each integration running its own processes, and without npm's supply-chain defaults | After 5 | Proposed |
 | Error reporting | Client errors, browser reports and server errors collected first-party, cleaned on the server and forwarded in Sentry's protocol; errors only, no replay, no identifiers by default | Error tracking without a third-party SDK, CSP exceptions or tracking | Later | Proposed |
 | Will not build | A list of refused features, each with its reason and the promise it protects | Keeps settled questions settled | All | Accepted |
 | Name | The project is renamed **Skerry** (a small rocky island, after the islands architecture), dropping "swift-astro" and `_astro/` so it does not borrow Astro's brand. Names: GitHub org `skerry-swift` (or `skerrydev`), package `skerry` with products `Skerry`, `SkerryServer`, `SkerryAssets`, `SkerryImages`, `SkerryJS` and `SkerryApple`, the `skerry` command and `swift package skerry` plugin verb, `/_skerry/` paths and a `.skerry-build` folder; npm, only for the bridge, under `@skerryjs` or `skerry-*` since `@skerry` is taken. Atoll (a 5,000-star Swift macOS app and a software trademark), Holm (a Python web framework of the same kind) and Cay (sounds like "key") were rejected | Clean search results and no Swift or framework clashes; trademarks were checked only through aggregators, so a direct USPTO and EUIPO search comes before launch | All | Accepted |
@@ -220,7 +220,7 @@ The headline feature is type checking, and a transpiled format is exactly where 
 
 ### Phase 1 example
 
-A page is a Swift type: the generated route enum supplies its URL, the page's protocol its rendering mode, `PageMeta` its head, and the content builder its markup. This is the API the phase 1 package in `swift-astro/` implements ([README](swift-astro/README.md)).
+A page is a Swift type: the generated route enum supplies its URL, the page's protocol its rendering mode, `PageMeta` its head, and the content builder its markup. This is the API the package implements ([guide](docs/README.md)).
 
 Routes are declared once in a manifest, and the build plugin generates the `Route` enum, its `location` and `init?(location:)`, plus the site's `Link` and `PageMeta` typealiases. Whether a route is prerendered or on demand comes from the page type that renders it:
 
@@ -236,7 +236,7 @@ search    /search?q=:query&page=:page:Int=1
 ```
 
 ```swift
-import SwiftAstro
+import Skerry
 
 struct PostPage: PrerenderedPage {
     let post: Post
@@ -284,10 +284,10 @@ struct PostPage: PrerenderedPage {
 
 The framework owns the HTML-level concerns that sites usually hand-assemble, and each API emits plain markup that works without JavaScript. The feature list was checked against the current Astro docs (Astro 7) on 2026-10-15; the table reflects that check.
 
-| Concern | swift-astro API | Emits (no JS) |
+| Concern | Skerry API | Emits (no JS) |
 | --- | --- | --- |
 | Head and SEO | `PageMeta`, `Site` | `<title>`, meta, Open Graph, canonical, one JSON-LD `@graph` |
-| Images | `Image(.hero, alt:)` with assets as generated symbols, in the `SwiftAstroAssets` module | `<img>`/`<picture>` with `srcset`, intrinsic dimensions, lazy loading, AVIF/WebP; `sizes="auto"` on lazy images so authors need no `sizes` value ([MDN](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/img)), and `fetchpriority="high"` on the hero image ([MDN](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/fetchpriority)) |
+| Images | `Image(.hero, alt:)` with assets as generated symbols, in the `SkerryAssets` module | `<img>`/`<picture>` with `srcset`, intrinsic dimensions, lazy loading, AVIF/WebP; `sizes="auto"` on lazy images so authors need no `sizes` value ([MDN](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/img)), and `fetchpriority="high"` on the hero image ([MDN](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/fetchpriority)) |
 | Fonts | `Font(.inter, weights:)` | `@font-face`, preload, metric-adjusted fallbacks, CSS variables |
 | Content | `Collection<Post>` with a `Codable` schema | Typed queries; invalid frontmatter fails the build |
 | Forms and actions | `Action<Input, Failure>` | Real `<form method="post">` handled server-side; needs an on-demand route |
@@ -332,7 +332,7 @@ struct PostPage: PrerenderedPage {
 
 Font files are generated symbols from `Assets/`, so a missing file is a compile error; `weight:` and `style:` are optional and default to what the file's `OS/2` and `head` tables say, and `FontUse` is a typealias of `FontFamily`, so `[FontUse]` holds `.brand` and `.brand.preload(weights: [400])` alike (accepted 2026-10-21 from phase 2).
 
-| Astro | swift-astro | Why |
+| Astro | Skerry | Why |
 | --- | --- | --- |
 | `cssVariable: "--font-roboto"` | `FontFamily.inter`; the variable comes from the family name (`"Source Serif 4"` becomes `--font-source-serif-4`), and `FontFamily.cssVariable` gives it to Swift code | A typo is a compile error, and Swift-side styles use the same symbol |
 | `<Font />` placed in `<head>` by hand | Pages declare `fonts`; `Page` writes the `@font-face` rules and preloads | Cannot be forgotten, and preloads are per page |
@@ -355,7 +355,7 @@ public protocol FontProvider: Sendable {
     var modes: ThirdPartyModes { get }
     /// What the provider can do on its side; the framework uses it to shape requests.
     var capabilities: FontProviderCapabilities { get }
-    /// Called only by `swift package astro fetch`, never during a build.
+    /// Called only by `swift package skerry fetch`, never during a build.
     func resolve(_ request: FontRequest) async throws -> [RemoteFontFile]
 }
 
@@ -374,7 +374,7 @@ extension FontFamily {
     )
     static let logo = FontFamily(
         provider: .google, name: "Playfair Display", weights: .static(700),
-        glyphs: .text("Swift Astro"), fallbacks: [.serif]     // a wordmark needs only these characters
+        glyphs: .text("Skerry"), fallbacks: [.serif]     // a wordmark needs only these characters
     )
 }
 ```
@@ -497,7 +497,7 @@ Incremental rebuilds after editing only the site are 1 to 4 s in every shape, si
 
 ## Ergonomic APIs
 
-Beyond the built-ins, swift-astro reuses the Apple tooling Swift developers already know and turns common web chores into typed declarations; each API below works without JavaScript. They were accepted on 2026-10-15; the Decisions table records later changes.
+Beyond the built-ins, Skerry reuses the Apple tooling Swift developers already know and turns common web chores into typed declarations; each API below works without JavaScript. They were accepted on 2026-10-15; the Decisions table records later changes.
 
 | Phase | API | Author writes | Framework emits |
 | --- | --- | --- | --- |
@@ -646,7 +646,7 @@ Action<CommentInput, CommentFailure>(protection: .inherit.adding(LinkCountCheck(
 - **Failures.** A check that calls a service needs a timeout and a declared `onError`, `.neutral` by default, so an outage never blocks every form. Cheap checks run first, and a service is called only when they have not decided.
 - **Weakening is an override.** Parameters can be loosened, but removing the honeypot or rate limits, or setting a value below its floor such as a zero fill time, takes a named override with a reason (principle 8).
 - **Third parties are declared.** A check that sends visitor data such as the IP address elsewhere lists the origin, so it appears in the privacy report and the consent registry, and the build decides whether it is still essential processing.
-- **Testable.** `SwiftAstroTesting` runs one check or the whole list against a made-up request and asserts which side of a cutoff it lands on.
+- **Testable.** `SkerryTesting` runs one check or the whole list against a made-up request and asserts which side of a cutoff it lands on.
 
 **Proof-of-work difficulty.** Difficulty has two settings: how many guesses a solution takes on average, which is free to verify, and what each guess costs (PBKDF2 iterations in ALTCHA v2), which also slows the server's check. Sites choose named levels defined by time on a reference low-end phone, re-measured each release, not raw numbers:
 
@@ -669,7 +669,7 @@ Action<CommentInput, CommentFailure>(protection: .inherit.adding(LinkCountCheck(
 - **Actions only.** Content pages are never behind proof of work or tokens, which would lock out no-JS visitors, crawlers and agents (People and programs). Programs with API keys skip both and are limited per key.
 - **Replay.** Used solutions and redeemed tokens sit in a replay cache until they expire; with several server instances it needs shared storage, and binding solutions to the CSRF token narrows the window.
 - **Accessibility and privacy.** No puzzle. If someone has to wait, a polite live region says "Verifying…", with an estimate ("about 3 seconds") above about a second. Proof of work sets no cookies and involves no third party, so it is essential security processing and needs no consent; token issuers and any third-party checks are listed in the privacy report.
-- **Prior art.** ALTCHA is an MIT-licensed proof-of-work CAPTCHA with a versioned protocol and server libraries in many languages. The challenge format targets its protocol version 2 (HMAC-signed challenges, PBKDF2/SHA-256 by default), so sites can reuse its widget and libraries; swift-astro uses proof of work only, without ALTCHA's image or audio code-challenge fallback.
+- **Prior art.** ALTCHA is an MIT-licensed proof-of-work CAPTCHA with a versioned protocol and server libraries in many languages. The challenge format targets its protocol version 2 (HMAC-signed challenges, PBKDF2/SHA-256 by default), so sites can reuse its widget and libraries; Skerry uses proof of work only, without ALTCHA's image or audio code-challenge fallback.
 
 ## Live updates
 
@@ -718,7 +718,7 @@ struct ChatSocket: Socket {
 }
 ```
 
-- **Built on Hummingbird's WebSocket support** (`HummingbirdWebSocket`); swift-astro adds the typing and the policy. As with pages, the handler's protocol (`Socket`) decides the route's kind, so the manifest needs no option.
+- **Built on Hummingbird's WebSocket support** (`HummingbirdWebSocket`); Skerry adds the typing and the policy. As with pages, the handler's protocol (`Socket`) decides the route's kind, so the manifest needs no option.
 - **Security by default.** CORS does not apply to WebSockets, so the upgrade checks `Origin` against the site's origins, which stops another site from opening a socket with a visitor's cookies. The session comes from the CSRF policy's auth scheme (CSRF for shared web and app actions), the endpoint is added to CSP `connect-src`, and messages have size and rate limits.
 - **No JS-free fallback**, so sockets are used only from islands and enhancers, and the page must work without them, as with live updates.
 - **Deployment targets decide.** Most serverless functions cannot hold a socket open, Vercel's and Netlify's included, so a socket route fails the build for those targets instead of failing at runtime.
@@ -841,7 +841,7 @@ The checkbox hack is a last resort because it has weaker accessibility than `det
 
 Layout is where the web feels most foreign to SwiftUI developers, so the primitives borrow SwiftUI's vocabulary where the idea really matches and generate plain flexbox and grid underneath, with readable CSS that browser devtools' flex and grid overlays can show.
 
-| SwiftUI | swift-astro | CSS |
+| SwiftUI | Skerry | CSS |
 | --- | --- | --- |
 | `HStack(spacing: 12)`, `VStack` | `Stack(.horizontal, spacing: 12)`, `Stack(.vertical)` | `display: flex`, `flex-direction`, `gap` |
 | `alignment:` | `Stack(.horizontal, alignment: .center)` | `align-items` |
@@ -898,9 +898,9 @@ let site = Site(
 - **The island minimum is separate from the site floor.** By default it is what the compiler emits; `.wasm(.mvp)` lowers to the first release once a phase 5 spike shows it works (`wasm-opt` can lower some features, but Embedded Swift's prebuilt standard library would also need rebuilding). A site floor below the island minimum is a warning, not an error.
 - **The loader checks before mounting.** It runs `WebAssembly.validate` on a tiny module that uses the required features; if that fails, the island does not mount and the server-rendered HTML stays.
 - **Older floors pull in more.** Below Baseline widely available, esbuild lowers the framework's own JavaScript, and a floor before module scripts (Safari 11.1, Firefox 60) gets a non-module build of the loader.
-- `swift package astro browsers` shows both: the site floor and the island minimum.
+- `swift package skerry browsers` shows both: the site floor and the island minimum.
 
-Framework-owned JavaScript (the loader, enhancers) is written to Baseline widely available and needs no build step. Author CSS gets lowering but no feature check, since lightningcss's CLI cannot report unsupported features; a Baseline lint can run in CI. `swift package astro browsers` prints the floor as browser versions and lists every feature in use with its status. Tests in Playwright cover only current browser engines, so floor versions need a device cloud or manual checks.
+Framework-owned JavaScript (the loader, enhancers) is written to Baseline widely available and needs no build step. Author CSS gets lowering but no feature check, since lightningcss's CLI cannot report unsupported features; a Baseline lint can run in CI. `swift package skerry browsers` prints the floor as browser versions and lists every feature in use with its status. Tests in Playwright cover only current browser engines, so floor versions need a device cloud or manual checks.
 
 lightningcss's targets and lowering, its lack of a CLI feature report, and the Baseline definitions were confirmed against the lightningcss docs and the web-features project on 2026-10-16. lightningcss lowers `color-mix()` and relative colors only when no variables are involved, and its custom-media support is a draft feature behind `--custom-media`.
 
@@ -918,7 +918,7 @@ The type system should encode the content rules HTML has but never enforces: `li
 
 The plan is roughly 30-40 hand-designed Tier 1 elements, with the long tail generated from the HTML spec.
 
-**Keeping Tier 3 out.** Site code imports `SwiftAstro`, which re-exports only a curated set of Elementary elements, so `HTMLRaw` and Tier 3 tags such as `b`, `i`, `u` and `s` are not in scope. A file that imports `Elementary` directly can still reach them, so the build plugin fails the build at any `import Elementary` (including scoped imports such as `import struct Elementary.HTMLRaw`) unless the file is listed in the target's `EscapeHatches.txt` with a reason; an entry without a reason is an error, and a stale entry a warning. Sites that enable `MemberImportVisibility` need an explicit `import Elementary` for modifiers such as `.attributes(…)`.
+**Keeping Tier 3 out.** Site code imports `Skerry`, which re-exports only a curated set of Elementary elements, so `HTMLRaw` and Tier 3 tags such as `b`, `i`, `u` and `s` are not in scope. A file that imports `Elementary` directly can still reach them, so the build plugin fails the build at any `import Elementary` (including scoped imports such as `import struct Elementary.HTMLRaw`) unless the file is listed in the target's `EscapeHatches.txt` with a reason; an entry without a reason is an error, and a stale entry a warning. Sites that enable `MemberImportVisibility` need an explicit `import Elementary` for modifiers such as `.attributes(…)`.
 
 **Escaping details.** Attribute values escape `&` and `"`, which is safe inside quoted attributes per the HTML spec; `<` is left as is there. The JSON-LD block also escapes `<`, `>`, `&`, U+2028 and U+2029.
 
@@ -930,7 +930,7 @@ Most accessibility failures are missing names, wrong ARIA and colors that break 
 
 ### Generated ARIA
 
-| By hand today | swift-astro |
+| By hand today | Skerry |
 | --- | --- |
 | `aria-labelledby="hdr-3"` with string ids | Typed references such as `Region(labelledBy: heading)`; ids are generated, unique and cannot dangle |
 | `role="button"` on a `div` | Not expressible (Tier 3); roles are an enum limited to those valid for the element |
@@ -1008,7 +1008,7 @@ Site(accessibility: .init(
 
 - **CI matrix.** axe-core (Decisions) runs in default, dark, forced colors, reduced motion and 400% zoom; Playwright emulates the media features.
 - **Accessibility-tree snapshots.** Playwright's ARIA snapshots record what a screen reader gets, so regressions show as diffs.
-- **Static checks without a browser.** `SwiftAstroTesting` checks heading order, landmarks, names on every control and duplicate ids.
+- **Static checks without a browser.** `SkerryTesting` checks heading order, landmarks, names on every control and duplicate ids.
 - **Conformance report.** The build lists which checks ran per route and marks criteria no tool can check, such as meaningful alt text and reading order, as needing manual review, so a passing build does not read as full conformance. It is a starting point for an accessibility statement.
 
 ## Type-safety boundaries
@@ -1097,7 +1097,7 @@ On-demand loaders see `context.isPrefetch`, read from `Sec-Purpose: prefetch` ([
 
 ## Databases
 
-swift-astro makes a database easy to wire up and does not ship an ORM: it uses existing drivers and adds configuration, lifecycle, migrations and test support around them.
+Skerry makes a database easy to wire up and does not ship an ORM: it uses existing drivers and adds configuration, lifecycle, migrations and test support around them.
 
 ```swift
 let site = Site(database: .postgres(Env.databaseURL))     // SQLite by default in development
@@ -1116,9 +1116,9 @@ struct OrdersPage: OnDemandPage {
 
 - **Drivers, not an ORM.** PostgresNIO and SQLiteNIO are the defaults; Fluent (through hummingbird-fluent) and others plug in through the integration API. Fluent compiles slowly, so it is not the default.
 - **Safe by construction.** Interpolated values in a query become bound parameters, never string concatenation, and rows decode into `Codable` structs that can be the same models a Swift app uses.
-- **What the framework owns:** typed configuration from `Env`, a connection pool tied to the server's lifecycle, `context.db` in loaders, actions and middleware, migrations through `swift package astro db migrate`, and a fresh database per test in `SwiftAstroTesting`.
+- **What the framework owns:** typed configuration from `Env`, a connection pool tied to the server's lifecycle, `context.db` in loaders, actions and middleware, migrations through `swift package skerry db migrate`, and a fresh database per test in `SkerryTesting`.
 - **At build time too.** A content-collection loader, `.sql(...)`, reads a database during a static build, so a prerendered site can use one without a server.
-- **Its own target.** Drivers live in a `SwiftAstroDatabase` target, so sites without a database do not compile them; the 2026-10-16 benchmark showed what the server stack cost a static site's cold compile.
+- **Its own target.** Drivers live in a `SkerryDatabase` target, so sites without a database do not compile them; the 2026-10-16 benchmark showed what the server stack cost a static site's cold compile.
 
 ## Content loaders and incremental builds
 
@@ -1271,7 +1271,7 @@ try await context.cache.invalidate(.product(id))
 - **Providers.** An in-memory cache in the Hummingbird server by default; CDN providers through the deployment adapters, which map tags to the host's purge API; Redis or another shared cache through the integration API when more than one server runs.
 - **It uses what exists.** CMS webhooks (Content loaders) call `invalidate`, the cache key follows `No-Vary-Search`, and cached responses keep their ETags.
 - **No user's page reaches another user.** A page that reads the session or cookies cannot go into a shared cache unless it is marked per-user (`.private` or `vary: .user`); otherwise the build or the server refuses.
-- **Visible in development.** Astro skips caching in dev; swift-astro runs it in a would-cache mode that logs each decision.
+- **Visible in development.** Astro skips caching in dev; Skerry runs it in a would-cache mode that logs each decision.
 
 ### Prefetching and prerendering
 
@@ -1293,7 +1293,7 @@ let site = Site(speculation: .init(
 - **Server side.** Requests with `Sec-Purpose: prefetch` (or `prefetch;prerender`) do not count toward rate limits or analytics, and on-demand loaders can skip expensive work through `context.isPrefetch`. Sign-out can send `Clear-Site-Data` with its prefetch and prerender cache values, so a page prefetched while signed in is not shown after signing out; which browsers support those values is to be checked.
 - **Other hints, generated.** The hero image's `fetchpriority="high"` and preload, font preloads, `<link rel="preconnect">` for `.direct` third parties from the registry, and preloads for the island loader and its Wasm bundle with `crossorigin`. The same preloads can go out as 103 Early Hints for on-demand routes on the server and on hosts that turn `Link` headers into Early Hints, such as Cloudflare; whether Hummingbird can send a 103 response is to be checked.
 - **The back/forward cache.** Pages stay eligible for instant back and forward navigation: no `unload` handlers, no `no-store` on HTML (only on action responses), and live-update and WebSocket connections close on `pagehide` and reopen on `pageshow`. The build report flags routes that would be excluded and why.
-- **Visible.** `astro explain` shows each route's speculation rule, preloads and back/forward-cache eligibility, and the deploy check confirms the `Speculation-Rules` header arrived.
+- **Visible.** `skerry explain` shows each route's speculation rule, preloads and back/forward-cache eligibility, and the deploy check confirms the `Speculation-Rules` header arrived.
 
 ## Security headers
 
@@ -1350,9 +1350,9 @@ struct PlaygroundPage: PrerenderedPage {
 
 **Fetch metadata.** Actions reject cross-site requests that are not navigations, using `Sec-Fetch-Site` and `Sec-Fetch-Mode` ([MDN guide](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Fetch_metadata)); this backs up the CSRF token rather than replacing it.
 
-**Static hosts.** Headers ship in the host's header file where one exists (for example `_headers`). Otherwise CSP falls back to a `<meta>` tag, which cannot carry `frame-ancestors` or reporting, and the build lists the headers it could not apply. In phase 1, which ships no scripts, the CSP is `script-src 'none'`, and `Integrity-Policy` with `endpoints=(default)` and `Reporting-Endpoints` are sent only by the server, which serves the report endpoint at `/_astro/reports`; static hosts get neither.
+**Static hosts.** Headers ship in the host's header file where one exists (for example `_headers`). Otherwise CSP falls back to a `<meta>` tag, which cannot carry `frame-ancestors` or reporting, and the build lists the headers it could not apply. In phase 1, which ships no scripts, the CSP is `script-src 'none'`, and `Integrity-Policy` with `endpoints=(default)` and `Reporting-Endpoints` are sent only by the server, which serves the report endpoint at `/_skerry/reports`; static hosts get neither.
 
-**Checks.** `SwiftAstroTesting` can assert a route's headers, and the build prints a per-route header report. The header values were checked against MDN and the OWASP HTTP Headers Cheat Sheet on 2026-10-16: the defaults match OWASP's recommendations, with `Cross-Origin-Resource-Policy: same-origin` stricter than OWASP's `same-site` example (use `same-site` when assets are shared across subdomains), and `Permissions-Policy` honored by Chromium only.
+**Checks.** `SkerryTesting` can assert a route's headers, and the build prints a per-route header report. The header values were checked against MDN and the OWASP HTTP Headers Cheat Sheet on 2026-10-16: the defaults match OWASP's recommendations, with `Cross-Origin-Resource-Policy: same-origin` stricter than OWASP's `same-site` example (use `same-site` when assets are shared across subdomains), and `Permissions-Policy` honored by Chromium only.
 
 ## Third-party resources
 
@@ -1377,7 +1377,7 @@ Site(thirdParty: [
 
 - **Presets know vendor terms.** Stripe.js must load from Stripe to stay PCI-compliant, and similar terms apply to Google Maps and CAPTCHA services, so their presets refuse `.download` and `.proxy` and record why.
 - **The proxy is not an open proxy.** It reaches exact allowlisted hosts and paths only, never follows redirects elsewhere, strips cookies and client headers in both directions, and enforces size, content-type and rate limits; anything looser is a server-side request forgery hole.
-- **Downloads go stale.** `swift package astro vendor update` refreshes them and shows the diff; the build warns past a set age or on a known advisory.
+- **Downloads go stale.** `swift package skerry vendor update` refreshes them and shows the diff; the build warns past a set age or on a known advisory.
 - **Loaders that load more code**, such as gtag-style scripts, cannot be downloaded whole; the build detects scripts that fetch code from elsewhere and requires `.direct` or `.proxy`.
 - **Privacy report.** The build lists every third-party origin a visitor's browser can contact and its mode, which feeds Privacy and consent.
 - **Ad blockers.** First-party proxying also gets past blockers; that is fine for consented, privacy-respecting analytics, and the proxy honors `Sec-GPC` and consent by default so it does not override visitors' choices.
@@ -1509,12 +1509,12 @@ enum AnalyticsEvent: Sendable {
 | Limits | 25 events per request, 130 kB body | 2,000 events per request; 300 requests a minute and 100,000 a day per Cloud project |
 
 - **Near parity for GA4 events** ([field mappings](https://developers.google.com/data-manager/api/devguides/events/analytics/measurement-protocol/upgrade/field-mappings)). User and client IDs, user properties, session and engagement parameters, timestamps up to 72 hours back, user data, location and device all map. Only the Measurement Protocol has `validation_behavior` and per-user-property timestamps; the Data Manager API's validation is `validateOnly: true`.
-- **"Advanced" means for advertisers and Google Cloud deployments, not better for everyone.** Its extras are several destinations, typed commerce fields and encrypted identifiers, all of which matter mainly when sending conversions to Google Ads. `swift package astro analytics setup ga4` recommends advanced for sites that use Google Ads or run on Google Cloud, and simple otherwise.
+- **"Advanced" means for advertisers and Google Cloud deployments, not better for everyone.** Its extras are several destinations, typed commerce fields and encrypted identifiers, all of which matter mainly when sending conversions to Google Ads. `swift package skerry analytics setup ga4` recommends advanced for sites that use Google Ads or run on Google Cloud, and simple otherwise.
 - **Tokens without a client library.** There is no Swift client, so the adapter calls REST with the `https://www.googleapis.com/auth/datamanager` scope and gets OAuth tokens itself: from the metadata server for a service account attached on Cloud Run, GKE or Compute Engine, and from `gcloud` application-default credentials (user or impersonated service account) in development. Google's setup guide does not mention Workload Identity Federation for other hosts, so how a server elsewhere authenticates without a key file is to be confirmed; a service account key, which Google discourages but allows, needs a named override.
 - **Consent is per request or per event, not per destination.** The Data Manager API takes the same two fields as the Measurement Protocol, `adUserData` and `adPersonalization`, labeled as Digital Markets Act consent, so the two-field caveat above applies to both modes. When consent differs between destinations, for example analytics granted and advertising refused, the adapter sends separate requests, so a destination without consent never receives the event.
 - **The setup command checks itself.** It prints the `gcloud` commands with the project and service account filled in, then requests a token and sends a `validateOnly` event. The deploy check flags a static deployment that enables a server analytics adapter.
 
-The dev server sends to the Measurement Protocol's validation endpoint and logs events locally, and `SwiftAstroTesting` can assert that an action emitted an event.
+The dev server sends to the Measurement Protocol's validation endpoint and logs events locally, and `SkerryTesting` can assert that an action emitted an event.
 
 ### Campaign links
 
@@ -1539,7 +1539,7 @@ Link(to: .post(slug: "hello"), campaign: .newsletter(issue: 42))
 - **Consistent by construction.** The medium is an enum and names are generated in lowercase, so "Email" and "email" cannot split one campaign in the reports. `CampaignParameters` has no slot for an email address or user ID, since personal data in tags leaks into analytics and logs and GA4's terms forbid it.
 - **One campaign everywhere.** App Store links get the matching provider and campaign tokens (`pt`, `ct`), QR codes carry the campaign, and the app's share links use the same type.
 - **Short links.** `/go/spring` redirects to the page with the campaign added; they are defined through the redirect system, so a renamed route cannot break a printed link or a podcast mention.
-- **A link builder.** `/_dev/links` and `swift package astro links` build campaign URLs from the typed campaigns for people who do not write Swift.
+- **A link builder.** `/_dev/links` and `swift package skerry links` build campaign URLs from the typed campaigns for people who do not write Swift.
 - **No tags on internal links.** The link checker warns on internal links with UTM tags, which restart sessions and break attribution.
 - **Arrival.** `No-Vary-Search` already ignores tracking parameters and canonical URLs never carry them (Caching). The beacon reads the campaign on arrival and attaches it to the page view; with analytics consent it stays with the first-party session, so a later conversion from an action handler is credited to it. The Measurement Protocol does not derive traffic sources, so the GA4 adapter sends them explicitly; the exact field is to be checked. On-demand routes and actions read a typed `context.campaign`. With JS, the beacon then removes the tags from the address bar (`history.replaceState`), so shared copies of the page do not inflate the campaign.
 - **Click IDs are advertising data.** `gclid`, `fbclid`, `msclkid` and similar are per-person ad identifiers, not campaign labels: without advertising consent they are dropped and never stored or forwarded, and with it the GA4 and Ads adapters pass them on.
@@ -1561,7 +1561,7 @@ let reset = Email(.transactional) {
 - **Marketing mail** sets the campaign once; every link gets the tags, with `utm_content` from its typed `id`, as an absolute URL, in both the HTML and plain-text parts. It cannot be built without `List-Unsubscribe` and `List-Unsubscribe-Post` (one-click unsubscribe, RFC 8058), which Gmail and Yahoo require of bulk senders, and the unsubscribe link itself is never tagged.
 - **Transactional mail** (password resets, sign-in links, receipts, security alerts) takes no campaign; adding one does not compile, since links carrying tokens should stay plain.
 - **Provider tracking off by default.** Email providers' click tracking rewrites every link through their servers, and open tracking is unreliable since Apple Mail Privacy Protection preloads images, so both are opt-in and listed in the privacy report.
-- **Checked.** A dev page previews every email with its links, `SwiftAstroTesting` asserts tags on marketing mail and none on transactional mail, and the link checker covers email links.
+- **Checked.** A dev page previews every email with its links, `SkerryTesting` asserts tags on marketing mail and none on transactional mail, and the link checker covers email links.
 
 ### Experiments
 
@@ -1699,7 +1699,7 @@ Crawlers, feed readers, scripts, assistive tools and AI agents are first-class c
 
 ## For Swift app developers
 
-Swift app developers need a website and have nothing built for them, so they are the main audience to win (Adoption). The Apple-specific parts ship as a separate package, `swift-astro-apple`, with two products: `AppDeclaration`, only the `App` type and its parts with no web code and no Foundation, which the iOS app and the shared module import; and `SwiftAstroAppSite`, which the website imports for `AppSite`, badges, banners, `apple-app-site-association`, App Store fetching, Xcode project reading and the Apple-platform pieces. Badge artwork, guidelines and App Store APIs change on Apple's yearly cycle, so the package can ship those updates without bumping the core's version, and blogs and docs sites compile none of it. It is built on the integration hooks through `@_spi(Integration)` before that API is public, which is how the integration API gets designed. The site works like an extension of the app project: it reads what the app already declares, uses its colors, images and translations, and makes the web decisions for them.
+Swift app developers need a website and have nothing built for them, so they are the main audience to win (Adoption). The Apple-specific parts ship as a separate package, `skerry-apple`, with two products: `AppDeclaration`, only the `App` type and its parts with no web code and no Foundation, which the iOS app and the shared module import; and `SkerryAppSite`, which the website imports for `AppSite`, badges, banners, `apple-app-site-association`, App Store fetching, Xcode project reading and the Apple-platform pieces. Badge artwork, guidelines and App Store APIs change on Apple's yearly cycle, so the package can ship those updates without bumping the core's version, and blogs and docs sites compile none of it. It is built on the integration hooks through `@_spi(Integration)` before that API is public, which is how the integration API gets designed. The site works like an extension of the app project: it reads what the app already declares, uses its colors, images and translations, and makes the web decisions for them.
 
 ### AppSite
 
@@ -1714,8 +1714,8 @@ let site = AppSite(.main, theme: .clean(accent: .assetCatalog("AccentColor")))
 - **Familiar names, honest HTML.** Layout primitives borrow SwiftUI-like names, such as `Stack(.horizontal, spacing: 12)` and `Grid`, but render plain flexbox and grid; the non-goal on SwiftUI semantics still holds.
 - **Pages for shared links.** Each route in `opensInApp` also renders a web page from the shared models, so someone without the app who opens a shared link sees the content and an App Store badge, not a dead end.
 - **Errors in app terms.** Each web-specific error says what happened and links to a "web for Swift developers" guide that maps routes to navigation destinations, CSS to modifiers, cookies to a per-site `UserDefaults` sent with requests, cache headers to `URLCache`, `aria-label` to `accessibilityLabel` and CSP to App Sandbox entitlements.
-- **Going live.** `swift package astro deploy setup` publishes through the guided deploys, which steer app sites to Cloudflare or Netlify, cover DNS and HTTPS for a custom domain, and check that `apple-app-site-association` is served over HTTPS without a redirect, the most common universal-link failure (Guided deploys).
-- **Nothing to learn first.** Headers, SEO, accessibility markup, image sizes and caching are decided for them; `swift package astro explain` shows the decisions to anyone who wants to look.
+- **Going live.** `swift package skerry deploy setup` publishes through the guided deploys, which steer app sites to Cloudflare or Netlify, cover DNS and HTTPS for a custom domain, and check that `apple-app-site-association` is served over HTTPS without a redirect, the most common universal-link failure (Guided deploys).
+- **Nothing to learn first.** Headers, SEO, accessibility markup, image sizes and caching are decided for them; `swift package skerry explain` shows the decisions to anyone who wants to look.
 
 ### Customizing it
 
@@ -1726,7 +1726,7 @@ Each step gives more control, and nobody has to start at the top.
 | 1. Their own words | Fills typed text slots: titles, slogans, descriptions and section headings | Layout and design |
 | 2. A theme | Picks a theme package with templates for each page type and its own look | The content and every framework guarantee |
 | 3. Replace parts | Swaps one page or one section for their own Swift code | Every other page |
-| 4. Eject | `swift package astro eject home` copies a theme template into the project to edit freely | Building, checks and headers |
+| 4. Eject | `swift package skerry eject home` copies a theme template into the project to edit freely | Building, checks and headers |
 | 5. Write it all | Writes ordinary pages with the same components, such as `AppHero` and `AppStoreBadge` | What every page gets |
 
 ```swift
@@ -1744,7 +1744,7 @@ let site = AppSite(.main,
 ```
 
 - **Text slots** are typed, can be String Catalog keys, warn past about 60 characters for a title or 160 for a description (search engines cut longer ones), and fall back to the App Store details, so no page is blank.
-- **Updates.** Text, theme choices and replaced sections keep receiving theme updates. Ejected templates do not; the build report says so, and `astro eject --diff` shows what changed in the theme since.
+- **Updates.** Text, theme choices and replaced sections keep receiving theme updates. Ejected templates do not; the build report says so, and `skerry eject --diff` shows what changed in the theme since.
 
 ### Themes
 
@@ -1757,7 +1757,7 @@ Themes are integrations that provide templates and design values for page types,
 - **Design tokens.** Colors, spacing and type use the W3C Design Tokens Community Group format, so values move between design tools, the theme and the app. Its first stable version, 2025.10, is a Community Group report rather than a W3C standard ([announcement](https://www.w3.org/community/design-tokens/2025/10/28/design-tokens-specification-reaches-first-stable-version/)).
 - **Held to the integration rules.** Declared scripts only and none by default, budgets, and the accessibility checks, with WCAG A failures fatal. Framework-owned parts, such as the legal links, badge rules and universal-link setup, cannot be dropped.
 - **Checked for authors.** A theme's test suite runs its templates against sample content for WCAG A and AA including contrast, dark mode, forced colors, reduced motion, right-to-left text, budgets and screenshot comparisons, and the results show on its gallery page.
-- **Found and trusted.** A shared Swift Package Index keyword (`swift-astro-theme`) and a gallery site, built with swift-astro, that previews each theme with the visitor's own content. Every theme states its license, and its fonts and icons are tracked in the lockfile.
+- **Found and trusted.** A shared Swift Package Index keyword (`skerry-theme`) and a gallery site, built with Skerry, that previews each theme with the visitor's own content. Every theme states its license, and its fonts and icons are tracked in the lockfile.
 
 ### App promotion
 
@@ -1879,7 +1879,7 @@ Small sites, app sites included, need a few more pieces, each built from existin
 The build writes one host-neutral deployment manifest, and an adapter turns it into the files each host expects; a fully static site deploys anywhere, and only on-demand routes need a host that can run Swift.
 
 ```swift
-let site = Site(adapter: .vercel)  // or: swift package astro build --target netlify
+let site = Site(adapter: .vercel)  // or: swift package skerry build --target netlify
 ```
 
 The manifest lists every route with its rendering mode, the headers and cache policy per route (Caching, Security headers), redirects and rewrites, and the asset files. Each adapter maps what its host supports and the build prints what it could not map, as it already does for headers on static hosts.
@@ -1906,7 +1906,7 @@ Host file formats and runtime support here are from memory and change often; eac
 Most Swift developers have never deployed a website, and free hosts have traps they would not know to check, so deploying is a guided command, not only documentation.
 
 ```bash
-swift package astro deploy setup cloudflare
+swift package skerry deploy setup cloudflare
 ```
 
 - **Build in GitHub Actions, upload the result.** Netlify, Vercel and Cloudflare's build machines do not include Swift, and installing it per build is slow and fragile. The command writes a GitHub Actions workflow with the SwiftPM cache, the host's configuration files through its adapter, the list of secrets to add with links to the settings pages, and a custom-domain walkthrough covering DNS records and HTTPS.
@@ -1920,8 +1920,8 @@ swift package astro deploy setup cloudflare
 | GitHub Pages | **None**: no headers and no server-side redirects | Restricted: not for running an online business ([limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)) | 1 GB site, 100 GB a month | `actions/deploy-pages` with no secrets | The quickest start for personal and open-source sites; headers fall back to `<meta>`, which cannot carry HSTS, `frame-ancestors` or reporting |
 
 - **Universal links decide between them.** Apple's current docs require only HTTPS with a valid certificate and no redirects for `apple-app-site-association`, without naming a content type ([Apple](https://developer.apple.com/documentation/xcode/supporting-associated-domains)), but older guidance expects `application/json`, so the adapters set it wherever a host allows. GitHub Pages serves the extensionless file as `application/octet-stream` and cannot change it, so for app sites the guide steers to Cloudflare or Netlify and the deploy check warns on GitHub Pages.
-- **Sites under a path.** A GitHub Pages project site lives at `https://user.github.io/repo/`, so its URL carries a path: `Site(url: "https://user.github.io/repo")`. Routes, asset `href`s and redirects stay relative to the site's root, and `dist/` keeps those paths, since it is the folder served at `/repo/`; the framework adds `Site.basePath` (`/repo`) wherever it writes a URL path, in links, assets, `srcset`, the font stylesheet (relative URLs), `Location` headers, `_headers`, `_redirects`, robots rules and the report endpoint, while canonicals, the sitemap and JSON-LD use the full URL. The server answers only under the path, and `preview` and `dev` serve the build there. robots.txt only works at the origin's root, so a build under a path with robots rules warns to merge them into that file. Hand-written CSS that names `/_astro/…` is the site's to keep relative.
-- **Checking the live site.** `swift package astro deploy check https://example.com` fetches the deployed site and reports in plain language: HTTPS and the HTTP redirect, whether the security headers actually arrived, redirects, `apple-app-site-association` served over HTTPS without a redirect, `security.txt` and the legal pages, and the custom domain's certificate. It catches what the build cannot see, such as a host ignoring a configuration file or DNS that is not finished.
+- **Sites under a path.** A GitHub Pages project site lives at `https://user.github.io/repo/`, so its URL carries a path: `Site(url: "https://user.github.io/repo")`. Routes, asset `href`s and redirects stay relative to the site's root, and `dist/` keeps those paths, since it is the folder served at `/repo/`; the framework adds `Site.basePath` (`/repo`) wherever it writes a URL path, in links, assets, `srcset`, the font stylesheet (relative URLs), `Location` headers, `_headers`, `_redirects`, robots rules and the report endpoint, while canonicals, the sitemap and JSON-LD use the full URL. The server answers only under the path, and `preview` and `dev` serve the build there. robots.txt only works at the origin's root, so a build under a path with robots rules warns to merge them into that file. Hand-written CSS that names `/_skerry/…` is the site's to keep relative.
+- **Checking the live site.** `swift package skerry deploy check https://example.com` fetches the deployed site and reports in plain language: HTTPS and the HTTP redirect, whether the security headers actually arrived, redirects, `apple-app-site-association` served over HTTPS without a redirect, `security.txt` and the legal pages, and the custom domain's certificate. It catches what the build cannot see, such as a host ignoring a configuration file or DNS that is not finished.
 - **Server hosting.** Free hosting for a running Swift server is rare and changes often, and Netlify and Vercel functions do not run Swift. The guides recommend staying static where possible, which an app site almost always can; for real server needs they give the Docker image with guides for container hosts:
   - **Google Cloud Run**, the default: a monthly free allowance (2 million requests and 180,000 vCPU-seconds on request-based billing) that needs a billing account, and it scales to zero ([pricing](https://cloud.google.com/run/pricing)).
   - **Render**'s free web services sleep after 15 minutes without traffic and take about a minute to wake ([Render](https://render.com/docs/free)).
@@ -1950,8 +1950,8 @@ struct SiteEnv: EnvConfig {
 - **A declared schema.** Fields are property wrappers, not macros, so the key, type, scope, default, allowed values and doc comment of each field exist without running the site; the reader, the checks and the generators all use the one declaration.
 - **Scopes checked when compiling.** `ServerEnv` (runtime, server only), `BuildEnv` (read during the build) and `PublicEnv` (allowed in islands and client code): an island that reads a server value does not compile, and a static site using `ServerEnv` gets a warning, since it has no runtime.
 - **Richer types.** Enums, ranges, URLs with a required scheme, durations and lists, each with a clear message for a bad value.
-- **Generated files.** `.env.example` with each field's description and a `[scope] [type]` line, required or optional, allowed values and default; VS Code snippets for `.env` autocomplete with hover text; the Xcode scheme's environment variables with non-secret defaults filled and secrets left blank, since Xcode does not read `.env` files; and a configuration reference page for the docs. SwiftPM build plugins cannot write into the project, so `swift package astro env sync`, a command plugin, writes them, only when something changed; the dev server warns when they are out of date, and CI runs `env check`, which fails instead of writing.
-- **Checks.** `swift package astro env check --stage production` validates a deployment's values without starting the server, and `deploy setup` lists the secrets the host needs with links to where they go (Guided deploys).
+- **Generated files.** `.env.example` with each field's description and a `[scope] [type]` line, required or optional, allowed values and default; VS Code snippets for `.env` autocomplete with hover text; the Xcode scheme's environment variables with non-secret defaults filled and secrets left blank, since Xcode does not read `.env` files; and a configuration reference page for the docs. SwiftPM build plugins cannot write into the project, so `swift package skerry env sync`, a command plugin, writes them, only when something changed; the dev server warns when they are out of date, and CI runs `env check`, which fails instead of writing.
+- **Checks.** `swift package skerry env check --stage production` validates a deployment's values without starting the server, and `deploy setup` lists the secrets the host needs with links to where they go (Guided deploys).
 - **Stage files.** `.env.development` and `.env.development.local` are read only in development, never in release builds, and the build fails if any `.env` file would land in `dist/`.
 - **Secret managers.** 1Password, Doppler and the cloud providers' secret stores through integrations.
 - **Built on Apple's `swift-configuration`** (2025), which reads environment variables, files and other providers and handles secrets, if it proves mature enough; `Env` then becomes a typed schema over it rather than its own reader.
@@ -1960,7 +1960,7 @@ struct SiteEnv: EnvConfig {
 - **Generators.** Random bytes (base64 or hex), UUIDs, passwords, P-256 and Ed25519 signing keys in PEM, and a free local port, from the system's cryptographically secure generator, cover session and CSRF keys, the proof-of-work key and the Example IdP's signing keys.
 - **Generated once.** The first `env sync` or dev-server start writes them to `.env.development.local` and reuses them, so sessions and signed cookies survive restarts; `env sync --regenerate SESSION_KEY` replaces one.
 - **External keys.** Keys from outside services are marked `.external(signup:)`, so the first run lists what is missing and where to get it. An optional external key can stay unset in development, and its feature turns off with a note: analytics does not send, and the newsletter form logs instead of subscribing.
-- **Tests.** `SwiftAstroTesting` gives each test values from a fixed seed, so runs are reproducible.
+- **Tests.** `SkerryTesting` gives each test values from a fixed seed, so runs are reproducible.
 - **Never in production.** Generated values start with `dev_`, like Stripe's `sk_test_` keys, so a leaked one is recognizable, and `env check --stage production` and server startup refuse any `dev_` value outside development. Release builds never read `.local` files, the first `env sync` warns if `.env*.local` is not git-ignored and offers to add it, and `.env.example` shows `# generated in development` instead of a value.
 
 ## Middleware and auth
@@ -1971,7 +1971,7 @@ Order for an on-demand request:
 
 1. Hummingbird middleware: logging and compression.
 2. Route resolution: the URL becomes a `Route` case, or a 404.
-3. swift-astro middleware: sees the `Route` and can set typed values such as `context.user`, redirect, or throw `PageError.unauthorized`.
+3. Skerry middleware: sees the `Route` and can set typed values such as `context.user`, redirect, or throw `PageError.unauthorized`.
 4. The page's `load`, or the action handler, reads those values from `RequestContext`.
 5. Render and send, with cache and security headers for the route (Caching, Security headers).
 
@@ -2011,18 +2011,18 @@ enum Auth {
 - **Anonymous app actions**, such as subscribing without an account, carry no credential, so CSRF does not apply; abuse is handled with rate limits, optionally Apple's App Attest, and `Idempotency-Key` for safe retries.
 - **Signing a web view in** uses a one-time sign-in link requested by the app, never a bearer token copied into a cookie.
 - **Signing out.** The web clears its session with `Clear-Site-Data` and the app revokes its refresh token; signing out everywhere revokes both.
-- **Tests.** `SwiftAstroTesting` asserts on every action that a cookie-authenticated POST without a token is rejected and a bearer-authenticated call without one is accepted.
+- **Tests.** `SkerryTesting` asserts on every action that a cookie-authenticated POST without a token is rejected and a bearer-authenticated call without one is accepted.
 
 ## Integrations and extensibility
 
-Anything can be added to swift-astro and everything it produces can be read, but a guarantee can only be weakened by a named override with a reason, which the build report lists.
+Anything can be added to Skerry and everything it produces can be read, but a guarantee can only be weakened by a named override with a reason, which the build report lists.
 
 | Level | What is in it | How it is exposed |
 | --- | --- | --- |
 | **Open** | Components, middleware, content loaders, deployment adapters, font and icon providers, analytics and ad adapters, consent and spam-protection backends, cache providers, database drivers, and integrations | Public protocols. The built-in versions conform to the same protocols, with no special access |
 | **Configurable, with named overrides** | Security headers and CSP, budgets, accessibility severity, the browser floor, cache policy, CSRF, sanitizing | Typed settings. Weakening a default takes a named override with a reason, such as `.override(.cspInlineStyles, reason: "…")`; like `EscapeHatches.txt`, every override is in the build report and shows up in review when it changes |
-| **Readable** | The route table, page index, asset manifest, consent registry, budget results, headers and CSP per route, the build report as JSON, and the generated sources | Stable data formats and `SwiftAstroTesting`. `swift package astro explain .post(slug:)` prints everything the framework decided for a route |
-| **Closed** | Escaping, rendering order, CSP hash computation, the island loader's integrity checks, and the format of the generated route code | Swift's `package` access level, shared across swift-astro's modules without becoming public API. The only ways around it are `RawHTML(unsafe:)` and `import Elementary`, both allowlisted |
+| **Readable** | The route table, page index, asset manifest, consent registry, budget results, headers and CSP per route, the build report as JSON, and the generated sources | Stable data formats and `SkerryTesting`. `swift package skerry explain .post(slug:)` prints everything the framework decided for a route |
+| **Closed** | Escaping, rendering order, CSP hash computation, the island loader's integrity checks, and the format of the generated route code | Swift's `package` access level, shared across Skerry's modules without becoming public API. The only ways around it are `RawHTML(unsafe:)` and `import Elementary`, both allowlisted |
 
 The open and readable levels are semver-stable: CI runs `swift package diagnose-api-breaking-changes`, and unsettled APIs ship behind `@_spi(Experimental)` until they settle. Extensions get the same checks as built-in code: a custom component, integration or provider's markup goes through the same axe checks and WCAG severity policy, with no exception for WCAG A failures.
 
@@ -2069,7 +2069,7 @@ There is no `injectScript` and no raw HTML: scripts arrive only through declarat
 | Stage | What an integration can decide | Why it is fixed after that |
 | --- | --- | --- |
 | Compile time | The envelope, and each route's shape: name, typed parameters and page type | Typed routes must exist before the site compiles; the set of pages can still vary |
-| Fetch (`swift package astro fetch`), the only stage with network access | Remote data such as a CMS's redirect list, and remote scripts with their hashes | Results go into the lockfile, so builds are offline and reproducible |
+| Fetch (`swift package skerry fetch`), the only stage with network access | Remote data such as a CMS's redirect list, and remote scripts with their hashes | Results go into the lockfile, so builds are offline and reproducible |
 | Start of the build, with content loaded | Which declared routes exist and their pages, and which scripts, origins and headers apply | Per-page CSP hashes and preloads are written into each page |
 | While a page renders | Which of its declared scripts that page needs | Each page has its own CSP |
 | After the build | Declared files only, such as a search index, feeds or deploy manifests | Pages are written, so no new routes or scripts |
@@ -2079,11 +2079,11 @@ There is no `injectScript` and no raw HTML: scripts arrive only through declarat
 - **Upgrades show their changes.** The lockfile records each integration's envelope. When an update starts adding a script to every page or a new remote origin, the build stops and shows the difference until it is accepted.
 - **Hooks can do only what was declared.** Choosing anything outside the envelope fails the build, and the build report lists what each integration chose, such as "Math: katex.js on 14 pages".
 - **What does not carry over from Astro.** Vite plugins have no equivalent, and code generation needs the integration's own SwiftPM build plugin, since only build plugins can generate sources.
-- **Built up from extension points.** Each extension point ships in its own phase (font providers in phase 2, cache providers and database drivers in phase 3b, content loaders in phase 4). The integration hooks exist from phase 2 as `@_spi(Integration)`, used only by first-party packages (Pagefind, the themes and `swift-astro-apple`), and become the public `Integration` protocol after phase 5, once those real integrations show what the hooks need.
+- **Built up from extension points.** Each extension point ships in its own phase (font providers in phase 2, cache providers and database drivers in phase 3b, content loaders in phase 4). The integration hooks exist from phase 2 as `@_spi(Integration)`, used only by first-party packages (Pagefind, the themes and `skerry-apple`), and become the public `Integration` protocol after phase 5, once those real integrations show what the hooks need.
 
 ### Official integrations
 
-The official set stays small, because each one is maintained on swift-astro's release schedule. An integration is official only if almost every site needs it, if getting it wrong is a security or privacy risk, or if it proves an extension point the design depends on. Everything else is community-made, with a verified mark for integrations that pass the same checks.
+The official set stays small, because each one is maintained on Skerry's release schedule. An integration is official only if almost every site needs it, if getting it wrong is a security or privacy risk, or if it proves an extension point the design depends on. Everything else is community-made, with a verified mark for integrations that pass the same checks.
 
 **First wave, alongside the phases that need them.**
 
@@ -2110,7 +2110,7 @@ The official set stays small, because each one is maintained on swift-astro's re
 | Content sources: WordPress (also a migration path), Contentful, Sanity, Notion | The most requested sources, and they shape the loader API |
 | Translation sync: Weblate and Crowdin, reading and writing String Catalogs | Fits the app developer story |
 
-`swift-astro-apple` and the themes, the docs theme included, are separate packages. Most CMS sources, newsletters, comment systems, image CDNs and other single-vendor integrations are left to the community.
+`skerry-apple` and the themes, the docs theme included, are separate packages. Most CMS sources, newsletters, comment systems, image CDNs and other single-vendor integrations are left to the community.
 
 **Math.** The output is Presentation MathML, the MathML Core subset browsers implement; Chrome and Edge 109 joined Firefox and Safari in January 2023, and MDN lists it as Baseline widely available, so it renders natively with no JavaScript, and screen readers read it (VoiceOver directly, NVDA through MathCAT).
 - Content MathML is not emitted by default, since no browser renders it; the TeX source is kept in `<semantics>` as `<annotation encoding="application/x-tex">` for copying and tools, and Content MathML is an option for sites that serve math software.
@@ -2122,7 +2122,7 @@ The official set stays small, because each one is maintained on swift-astro's re
 
 ### JavaScript bridge
 
-An official, opt-in package, `swift-astro-js`, lets integrations use JavaScript-only tools (Mermaid, Shiki, Temml, KaTeX, Satori, PostCSS plugins, and bundling a site's own scripts that import npm packages) through one shared, locked-down child-process pool, instead of each integration starting its own.
+An official, opt-in package, `skerry-js`, lets integrations use JavaScript-only tools (Mermaid, Shiki, Temml, KaTeX, Satori, PostCSS plugins, and bundling a site's own scripts that import npm packages) through one shared, locked-down child-process pool, instead of each integration starting its own.
 
 ```swift
 // An integration declares what it needs from npm in its envelope
@@ -2137,13 +2137,13 @@ let mathML: String = try await context.js.call("temml", "renderToString",
 - **Runtimes.** Bun by default, since it starts fast, runs TypeScript directly, bundles and installs quickly; Node is supported, and its permission model can confine the workers, which Bun cannot. The runtime is a typed setting.
 - **Package managers, never npm.** Bun installs for the Bun runtime; with Node, pnpm is preferred and Yarn supported. npm runs every dependency's install scripts by default, the main way npm supply-chain attacks spread, so if only npm is found the build stops and names Bun or pnpm. The runtime and the package manager are separate settings.
 - **Install scripts off.** Bun runs dependencies' scripts only when they are trusted and pnpm 10 blocks them by default; Yarn's are turned off explicitly. An integration that truly needs one, such as a native build step, declares it in its envelope, and the build report lists it.
-- **Frozen, pinned installs.** Packages install only in the fetch command, into `.swift-astro-build/js/`, never into the developer's project, pinned in a lockfile with integrity hashes. Outside the fetch command installs never change it (`--frozen-lockfile` for Bun and pnpm, `--immutable` for Yarn), so CI fails instead of resolving new versions. The package manager's version is pinned through the `packageManager` field and installed by the bridge, not left to Corepack, which Node is phasing out of its default install.
+- **Frozen, pinned installs.** Packages install only in the fetch command, into `.skerry-build/js/`, never into the developer's project, pinned in a lockfile with integrity hashes. Outside the fetch command installs never change it (`--frozen-lockfile` for Bun and pnpm, `--immutable` for Yarn), so CI fails instead of resolving new versions. The package manager's version is pinned through the `packageManager` field and installed by the bridge, not left to Corepack, which Node is phasing out of its default install.
 - **A minimum release age.** Where the package manager supports it, versions published only days ago are refused by default, overridable per package, which avoids most compromised releases before they are caught; which versions of pnpm and Bun support it is to be checked.
 - **Offline and without secrets.** Builds give the workers no network and no environment variables, so no `Env` secret reaches npm code; on Node, permission flags also limit file access to the worker's own folder.
 - **Cached by input,** like images, so unchanged content never calls JavaScript again.
 - **No special treatment for output.** HTML, SVG, CSS or bundles from a worker go through the same escaping, CSP hashes, budgets and accessibility checks as Swift output, and an integration still cannot add scripts outside its envelope.
 - **Clear when missing.** Without the chosen runtime or package manager the build names what to install, and the guided deploys' CI templates install it only for sites that use the bridge.
-- **Vite as a library, not a dev server.** The bridge can run Vite for one job, bundling a site's own JavaScript or TypeScript, and later React or Svelte islands; Vite plugins are usable only in that step. swift-astro's own dev server stays in charge of pages, reloads and headers.
+- **Vite as a library, not a dev server.** The bridge can run Vite for one job, bundling a site's own JavaScript or TypeScript, and later React or Svelte islands; Vite plugins are usable only in that step. Skerry's own dev server stays in charge of pages, reloads and headers.
 - **Never in the core.** Official integrations prefer native tools (math-core, tree-sitter) and use the bridge only as an optional alternative, so a site with no JavaScript integrations never needs Bun or Node. The build report lists every npm package and the integration that pulled it in.
 
 ## Developer tooling
@@ -2152,10 +2152,10 @@ Tooling ships as SwiftPM command plugins, and the dev server skips the Swift com
 
 | Command | Does |
 | --- | --- |
-| `swift package astro new <name>` | Creates a project from the template: shared, server and client targets, a sample page, a content folder |
-| `swift package astro dev` | Builds, serves on localhost, watches files, reloads the browser over SSE |
-| `swift package astro build` | Writes `dist/` and the server binary; with islands, the Wasm module and loader |
-| `swift package astro preview` | Serves the production build locally |
+| `swift package skerry new <name>` | Creates a project from the template: shared, server and client targets, a sample page, a content folder |
+| `swift package skerry dev` | Builds, serves on localhost, watches files, reloads the browser over SSE |
+| `swift package skerry build` | Writes `dist/` and the server binary; with islands, the Wasm module and loader |
+| `swift package skerry preview` | Serves the production build locally |
 
 | Change | Dev server response |
 | --- | --- |
@@ -2173,7 +2173,7 @@ The development server adds a toolbar to every page, like Astro's dev toolbar. I
 
 | Panel | What it shows or does |
 | --- | --- |
-| Route | The current `Route` case, page type and rendering mode, `load` time, cache policy, headers and CSP: `astro explain` for the open page |
+| Route | The current `Route` case, page type and rendering mode, `load` time, cache policy, headers and CSP: `skerry explain` for the open page |
 | Audit | The page's accessibility results, budget use, live Core Web Vitals with the LCP element and layout shifts highlighted, speculation rules and back/forward-cache eligibility |
 | Islands | Each island's props, size and mount time |
 | Privacy | Cookies set, third parties loaded, and consent switches that simulate refusing, GPC or no choice |
@@ -2197,7 +2197,7 @@ let site = Site(errors: .init(
 ))
 ```
 
-- **First-party collection.** About 1 KB in the loader listens for `error` and `unhandledrejection` and posts a minimal event to `/_astro/reports`, the endpoint CSP reports already use, so there is no third-party script, no new CSP origin and almost no budget cost. The browser's Reporting API already sends CSP violations and, where supported, crash, deprecation and intervention reports to `Reporting-Endpoints`, which covers pages without JS too.
+- **First-party collection.** About 1 KB in the loader listens for `error` and `unhandledrejection` and posts a minimal event to `/_skerry/reports`, the endpoint CSP reports already use, so there is no third-party script, no new CSP origin and almost no budget cost. The browser's Reporting API already sends CSP violations and, where supported, crash, deprecation and intervention reports to `Reporting-Endpoints`, which covers pages without JS too.
 - **Cleaned on the server, then forwarded.** The server strips query strings and fragments, drops the IP address, keeps only the message, stack, route, release and browser family, groups duplicates, rate-limits per visitor and overall, and forwards in Sentry's event format.
 - **Server errors.** Swift has no official Sentry SDK, so server errors and traces go through the OpenTelemetry integration (`swift-otel`) or straight to Sentry's API; which ingestion route Sentry supports best is to be checked.
 - **Island crashes.** The loader catches Wasm traps, and stacks are made readable from debug files uploaded at deploy (source maps for JS, debug info for Swift Wasm), uploaded to the service and never served publicly.
@@ -2221,12 +2221,12 @@ extension PostCard: ComponentPreviews {
 ```
 
 - Each preview renders in light, dark, forced colors, reduced motion and right-to-left, with axe and the contrast checks per preview, so issues surface at the component rather than the page.
-- Previews double as snapshot tests in `SwiftAstroTesting`.
+- Previews double as snapshot tests in `SkerryTesting`.
 - The route exists only in the dev server and is never built for production. It lands in phase 2.
 
 ## Testing for site authors
 
-A `SwiftAstroTesting` module lets authors test pages, routes and actions with Swift Testing, without a browser or a running server.
+A `SkerryTesting` module lets authors test pages, routes and actions with Swift Testing, without a browser or a running server.
 
 - **Rendered HTML.** `render(PostPage(post: .fixture), at: .post(slug: "hello"), in: site)` returns the HTML string for snapshot or substring checks.
 - **Every route renders.** One call walks every prerendered route and every route a `Link` points at, and fails on a thrown error or a link to a route that does not render.
@@ -2235,7 +2235,7 @@ A `SwiftAstroTesting` module lets authors test pages, routes and actions with Sw
 
 ```swift
 import Testing
-import SwiftAstroTesting
+import SkerryTesting
 
 @Test func postPageHasCanonicalLink() async throws {
     let html = try await render(PostPage(post: .fixture), at: .post(slug: "hello"), in: site)
@@ -2279,7 +2279,7 @@ Sites pass Core Web Vitals unless they opt out of something. The targets are Goo
 
 **Build checks.**
 - **Reserved space.** Embeds, iframes, video and ad slots must carry a size, which the types require, and islands declare theirs, so the page reserves space before they mount.
-- **The likely LCP element per route.** The build picks the largest element a visitor sees first, usually the hero image or the first heading, and warns when it is a lazy image or a hero without `priority`; `astro explain` shows the pick.
+- **The likely LCP element per route.** The build picks the largest element a visitor sees first, usually the hero image or the first heading, and warns when it is a lazy image or a hero without `priority`; `skerry explain` shows the pick.
 - **No late insertion above content.** Framework scripts and integrations may insert content only into space reserved for it, an integration rule (Integrations).
 - **Long tasks.** Islands are measured in a browser with the Long Animation Frames API, as the phase 5 gate plans, and the loader yields during large mounts so input stays responsive.
 
@@ -2289,11 +2289,11 @@ Sites pass Core Web Vitals unless they opt out of something. The targets are Goo
 
 ## Performance
 
-Measured on 2026-10-19 after the phase 1 fixes: once compiled, swift-astro builds a Markdown blog about 4× faster than Astro 7.4 at its best setting, with about 1/30 of the memory, but a build from nothing is still 3× to 26× slower because Swift compiles its dependencies ([benchmarks/RESULTS-after-fixes.md](benchmarks/RESULTS-after-fixes.md); the first run, before the fixes, is [benchmarks/RESULTS.md](benchmarks/RESULTS.md)).
+Measured on 2026-10-19 after the phase 1 fixes: once compiled, Skerry builds a Markdown blog about 4× faster than Astro 7.4 at its best setting, with about 1/30 of the memory, but a build from nothing is still 3× to 26× slower because Swift compiles its dependencies ([benchmarks/RESULTS-after-fixes.md](benchmarks/RESULTS-after-fixes.md); the first run, before the fixes, is [benchmarks/RESULTS.md](benchmarks/RESULTS.md)).
 
 Both sites read the same Markdown files and wrote effectively identical HTML: every page has the same structure, and `sitemap.xml` and `robots.txt` match byte for byte. Medians of five runs (ten for the empty-output rows) on a MacBook Air (Apple M5, 24 GB), every run on AC power. Background load was 4 to 9, so treat small differences as noise.
 
-| Measurement (5,000 posts unless noted) | Astro 7.4 | swift-astro before fixes | swift-astro after fixes |
+| Measurement (5,000 posts unless noted) | Astro 7.4 | Skerry before fixes | Skerry after fixes |
 | --- | ---: | ---: | ---: |
 | Site build into an empty output directory | 3.3 s; 2.97 s with `build.concurrency: 32` | 56 s | 0.67 s (0.61 s budgets off) |
 | Rebuild with unchanged content | 5.15 s | 53 s | 0.58 s site build, plus a 1.9 s no-op `swift build` |
@@ -2305,7 +2305,7 @@ Both sites read the same Markdown files and wrote effectively identical HTML: ev
 
 | Scenario | Expected before measuring | Measured |
 | --- | --- | --- |
-| Rendering 10k+ static pages, warm build | Swift likely faster | Confirmed. At 10,000 posts the site build is 2.9× faster than tuned Astro (1.84 s against 5.38 s) and an unchanged rebuild about 7× faster (0.93 s against 6.61 s). swift-astro scaled a little worse than linearly from 5,000 to 10,000, so its lead narrows as sites grow |
+| Rendering 10k+ static pages, warm build | Swift likely faster | Confirmed. At 10,000 posts the site build is 2.9× faster than tuned Astro (1.84 s against 5.38 s) and an unchanged rebuild about 7× faster (0.93 s against 6.61 s). Skerry scaled a little worse than linearly from 5,000 to 10,000, so its lead narrows as sites grow |
 | Small site, cold build | Astro likely faster or comparable | Confirmed: about 26× at 50 posts (120× before the fixes), all of it compiling |
 | Build from nothing, large site | Not part of the original expectations | Astro wins, about 5× at 5,000 posts and 3× at 10,000. A straight-line extrapolation from those two points puts the crossover near 55,000 posts, which is not a measurement |
 | Memory | Not part of the original expectations | About 25 to 30 times less, which suits small containers and CI runners |
@@ -2313,26 +2313,26 @@ Both sites read the same Markdown files and wrote effectively identical HTML: ev
 | Serverless cold start | Swift likely faster | Not measured |
 | I/O- or image-heavy site | Roughly a wash | Not measured |
 
-**What the fixes changed.** Each is in `swift-astro/README.md` ("Build performance") with tests:
+**What the fixes changed.** Each is in [`docs/README.md`](docs/README.md) ("Build performance") with tests:
 
 1. **The crash** past about 4,090 pages: `brotli` now runs in batches of 500 files instead of one process with every page as an argument.
 2. **The budget pass**, which was about 75% of a large build: the default `Budgets(measurement: .estimate)` now measures each page inside its render task (Apple's Compression framework at brotli level 2 on macOS, zlib level 6 on Linux). It costs about 0.06 s at 5,000 pages and overstates the shipped size by about a fifth, so a route near its limit is flagged early. `.exact` still runs `brotli -q 11`. Routes with `.off` budgets are skipped, and sizes are cached by ETag.
 3. **A quadratic lookup** in the budget pass: routes are now looked up by path in a dictionary.
 4. **Date formatting:** ISO and HTTP dates are formatted by hand, and the display formatter is cached per language.
 5. **The pipeline:** pages render on every core and are written as they render. Unchanged files are skipped, stale ones removed, and `dist/` is no longer deleted.
-6. **The cold compile:** the static builder no longer compiles Hummingbird, SwiftNIO or swift-crypto, because the server is its own package, `swift-astro-server` (Decisions). Without it the benchmark site resolves 2 remote packages instead of 26, and a no-op build drops from 1.8 s to 0.9 s.
+6. **The cold compile:** the static builder no longer compiles Hummingbird, SwiftNIO or swift-crypto, because the server is behind the `Server` trait (Decisions). Without it the benchmark site resolves 2 remote packages instead of 26, and a no-op build drops from 1.8 s to 0.9 s.
 
 **Astro had no setting that closed the gap.** Astro 7.4 already compiles `.astro` files with its Rust compiler by default, and it renders Markdown natively with Sätteri. `build.concurrency: 32` helped by about 10%. `experimental.parallelPrerender` made it slower and heavier (12.5 s and 11.6 GB at 10,000 posts). `experimental.incrementalBuild` did not skip unchanged pages.
 
 **Where the remaining cold time goes.** A cold release compile takes 15 to 19 s:
-- the SwiftAstro framework, about 6 s;
+- the Skerry framework, about 6 s;
 - the build plugin's tool, about 4.4 s, which must finish before any site code compiles;
 - Elementary and cmark-gfm, about 5 s;
 - SwiftPM's own overhead, about 1.4 s per step.
 
 The site's own code type-checks quickly, with its slowest function body at 7 ms. Debug builds halve the dev loop: 7.6 s cold and 1.9 s per edit, against 15 to 19 s and 5.8 s in release.
 
-**The pitch.** swift-astro's case is still type safety across server, islands and Swift apps, correct-by-construction output and a small memory footprint. Build speed is now a strength for content changes once the binary exists, which covers CI with a restored SwiftPM build cache. A build from nothing stays slower than Astro's for small and medium sites. Still to measure: the end-to-end dev loop, serverless cold starts, image-heavy sites and Linux.
+**The pitch.** Skerry's case is still type safety across server, islands and Swift apps, correct-by-construction output and a small memory footprint. Build speed is now a strength for content changes once the binary exists, which covers CI with a restored SwiftPM build cache. A build from nothing stays slower than Astro's for small and medium sites. Still to measure: the end-to-end dev loop, serverless cold starts, image-heavy sites and Linux.
 
 ## Differentiators
 
@@ -2348,7 +2348,7 @@ An action's typed input, failures and verification also generate an OpenAPI desc
 
 ### A privacy manifest for websites
 
-Apps ship `PrivacyInfo.xcprivacy`; swift-astro already knows every cookie, third party, processor and analytics flow, so it publishes the website equivalent: a machine-readable privacy manifest, the generated section of the privacy policy (Legal documents) and the consent banner, all from one source, checked against the app's own manifest.
+Apps ship `PrivacyInfo.xcprivacy`; Skerry already knows every cookie, third party, processor and analytics flow, so it publishes the website equivalent: a machine-readable privacy manifest, the generated section of the privacy policy (Legal documents) and the consent banner, all from one source, checked against the app's own manifest.
 
 ### Checked guarantees and build provenance
 
@@ -2380,10 +2380,10 @@ The design's weak spots for adoption are the first hour and the audience, not fe
 
 1. **The first hour.** A 15 to 20 s compile before anything appears, against Astro's near-instant start (Performance).
    - In dev, Markdown, frontmatter and asset edits are re-rendered by the running binary without recompiling; only Swift edits rebuild, in debug, in about 2 s.
-   - `swift package astro new --template docs|blog|landing|app` starts a project with the first build cached, and CI templates restore the SwiftPM cache.
-   - `swift package astro deploy setup` and `deploy check` cover Cloudflare, Netlify, Vercel and GitHub Pages for static sites, and a Docker image on Cloud Run for the server (Guided deploys).
-2. **Lead with Swift app developers.** They have a clear need and no current answer, and swift-astro can offer what no JavaScript framework can: the app's site, support pages and legal documents in the app's package, from the app's models (For Swift app developers).
-3. **The docs example becomes a product.** A Starlight-like docs theme that is also the real swift-astro documentation, with API reference rendered from DocC, so any Swift package can get a docs site (Example projects).
+   - `swift package skerry new --template docs|blog|landing|app` starts a project with the first build cached, and CI templates restore the SwiftPM cache.
+   - `swift package skerry deploy setup` and `deploy check` cover Cloudflare, Netlify, Vercel and GitHub Pages for static sites, and a Docker image on Cloud Run for the server (Guided deploys).
+2. **Lead with Swift app developers.** They have a clear need and no current answer, and Skerry can offer what no JavaScript framework can: the app's site, support pages and legal documents in the app's package, from the app's models (For Swift app developers).
+3. **The docs example becomes a product.** A Starlight-like docs theme that is also the real Skerry documentation, with API reference rendered from DocC, so any Swift package can get a docs site (Example projects).
 4. **JavaScript libraries.** Using a chart or map library in a plain script needs no runtime: an import map with packages fetched from a CDN in the `.download` mode, version-locked and checked by SRI hash. Scripts that import npm packages are bundled through the opt-in JavaScript bridge (Integrations and extensibility).
 5. **Editors and errors.** Xcode and the VS Code Swift extension should see generated route files before the first build; frontmatter and manifest errors give numbered fixes; dev shows an in-browser error overlay.
 6. **Migrating from Astro.** Content collections carry over as Markdown with frontmatter. A guide and a command convert Astro content config into Swift schema structs; the optional `.astro` syntax (phase 6) is the long-term path.
@@ -2396,9 +2396,9 @@ Two examples test opposite ends of the framework; `SampleSite` stays as the benc
 
 ### Docs site
 
-A Starlight-like documentation site with no JavaScript beyond search, which becomes the real swift-astro documentation so the docs and the example cannot drift apart.
+A Starlight-like documentation site with no JavaScript beyond search, which becomes the real Skerry documentation so the docs and the example cannot drift apart.
 
-| What it exercises | swift-astro piece |
+| What it exercises | Skerry piece |
 | --- | --- |
 | Markdown pages with typed frontmatter, a sidebar from the route hierarchy, breadcrumbs, previous and next links | Content collections, routes and breadcrumbs from the route hierarchy |
 | Search | A Pagefind integration, the first real one: its own route, a hashed script and files written after the build |
@@ -2407,7 +2407,7 @@ A Starlight-like documentation site with no JavaScript beyond search, which beco
 | Code samples, icons, fonts, dark mode, social cards | Phase 2 assets, the SVG pass and zero-JS budgets |
 | `TechArticle` and `BreadcrumbList` | The generated schema.org types |
 
-**Documentation with DocC.** DocC is the documentation format for Swift packages, swift-astro's own included: Swift developers already write `///` comments and `.docc` articles, double-backtick symbol links (` ``Site`` `) are resolved by the toolchain, and the same text feeds Xcode's Quick Help. Sites without a Swift package (marketing pages, blogs, help centers written by non-developers) keep plain Markdown, since DocC's directive set is narrower than a content site needs. The docs theme reads both: a `.docc` catalog is a first-class content source, and DocC-style directives (`@Metadata`, `@Row` and `@Column`, `@TabNavigator`, `> Note:` callouts) also work in plain Markdown collections, so authors learn one dialect.
+**Documentation with DocC.** DocC is the documentation format for Swift packages, Skerry's own included: Swift developers already write `///` comments and `.docc` articles, double-backtick symbol links (` ``Site`` `) are resolved by the toolchain, and the same text feeds Xcode's Quick Help. Sites without a Swift package (marketing pages, blogs, help centers written by non-developers) keep plain Markdown, since DocC's directive set is narrower than a content site needs. The docs theme reads both: a `.docc` catalog is a first-class content source, and DocC-style directives (`@Metadata`, `@Row` and `@Column`, `@TabNavigator`, `> Note:` callouts) also work in plain Markdown collections, so authors learn one dialect.
 
 **Rendering it.** DocC's web output is not hosted: Swift-DocC-Render is a JavaScript single-page app that renders in the browser, against the zero-JS promise, and would look unlike the rest of the site. DocC already writes each page as RenderNode JSON (under `data/documentation/`, with a published schema), so a content loader renders that instead.
 - **Generate, then load.** The fetch or assets step runs `swift package generate-documentation` (or `docc convert`), and a `.docc(...)` loader reads the RenderNode JSON into typed content: symbol pages, articles, declarations with linked types, availability, topics and "See also".
@@ -2418,17 +2418,17 @@ A Starlight-like documentation site with no JavaScript beyond search, which beco
 - **Not rebuilt.** Symbol resolution, links and inheritance stay DocC's job; there is no separate symbol-graph-to-HTML pipeline.
 - **In apps too.** The same content tree feeds native app content (Differentiators), so a package's docs can ship inside an app.
 
-**Managing a catalog.** The usual DocC pain points, and what swift-astro adds:
+**Managing a catalog.** The usual DocC pain points, and what Skerry adds:
 
-| Pain point | What swift-astro does |
+| Pain point | What Skerry does |
 | --- | --- |
 | Code samples that silently drift from the API, as the landing page's README snippets did | Every sample is a DocC `@Snippet`, real Swift in a `Snippets/` folder that CI compiles, so a sample cannot drift; the README's own samples move to snippets too |
 | Hand-curated topic groups, where new symbols land in an automatic "Other" group | A report lists symbols missing from every `## Topics` group and suggests group skeletons to paste in |
 | Undocumented public API | DocC's documentation coverage becomes a budget-like check, a warning by default, with an optional minimum that fails the build |
 | Broken `<doc:Article>` and symbol links found late | Checked on every build with "did you mean" suggestions, together with the site's typed links |
 | Image naming rules such as `name@2x~dark.png` | One source image; the image pipeline makes the sizes and the dark variant as a `light-dark` `<picture>` |
-| Starting pages | `swift package astro docs new article <name>` and `docs new tutorial <name>` write correctly structured files |
-| Previewing | `astro dev` watches the catalog, re-runs DocC incrementally and shows it in the site's theme, unlike `preview-documentation`'s default look |
+| Starting pages | `swift package skerry docs new article <name>` and `docs new tutorial <name>` write correctly structured files |
+| Previewing | `skerry dev` watches the catalog, re-runs DocC incrementally and shows it in the site's theme, unlike `preview-documentation`'s default look |
 | Versions and deprecations | Each release's docs stay at their own URL through route history, and availability data marks "introduced in" and "deprecated in" automatically |
 
 The documentation coverage option's exact name and status in current DocC, and how incremental `docc convert` can be, are to be checked.
@@ -2496,10 +2496,10 @@ The largest risks are Wasm bundle size, the immaturity of the client-side Swift 
 | Wasm bundle size under real props and `Codable` | Could erase the zero-JS advantage; measured: Embedded islands are 20 to 80 KB brotli, standard Swift is about 1 MB | Retired for Embedded Swift; the remaining risks are the Embedded subset and the slow cold builds |
 | Can ElementaryUI mount into server-rendered DOM? | Resolved: no hydration; it mounts fresh and appends | Use custom-element islands with a removed placeholder; true hydration needs upstream work |
 | WebAPIKit stability and coverage | Last commit Jan 2026; no Embedded Swift support | Resolved: skip it; use JavaScriptKit 0.59.0, adding BridgeJS imports once stable |
-| Image pipeline on Linux | ImageIO and Core Image are Apple-only | Decided: a thin libvips binding in the `swift-astro-images` package; libvips is a system dependency (Homebrew on macOS, apt on Linux) only for sites that use images |
+| Image pipeline on Linux | ImageIO and Core Image are Apple-only | Decided: a thin libvips binding in the `skerry-images` package; libvips is a system dependency (Homebrew on macOS, apt on Linux) only for sites that use images |
 | Accessibility correctness of extracted `Form`, `Dialog` | A wrong abstraction is worse than none | axe-core checks via Playwright against WCAG 2.2 AA in CI; always keep a raw escape hatch |
 | compiler-rs parser is JS/TS-only | Parser lives in the oxc fork and parses frontmatter and expressions as JS/TS; codegen targets Astro's JS runtime | Do not fork; write a standalone template parser and reuse css_scoping.rs and the syntax spec |
-| Swift compile times | Slow edit-refresh loop; island cold builds took 4 to 6 minutes (swift-syntax macros); a static site's cold build took 116 s before the 2026-10-19 fixes and 21.9 s after, against Astro's 4.2 s; most of the rest is compiling the framework, not the server stack, which is now its own package | Split the static builder from the server (Decisions), restore the SwiftPM build cache in CI, small generated units, plugin-driven incremental builds, a full-reload dev server |
+| Swift compile times | Slow edit-refresh loop; island cold builds took 4 to 6 minutes (swift-syntax macros); a static site's cold build took 116 s before the 2026-10-19 fixes and 21.9 s after, against Astro's 4.2 s; most of the rest is compiling the framework, not the server stack, which is now behind the `Server` trait | Split the static builder from the server (Decisions), restore the SwiftPM build cache in CI, small generated units, plugin-driven incremental builds, a full-reload dev server |
 | Cookie consent implications of the `js` hint | Jurisdiction-dependent | Make it optional; the consent registry classifies it (see Privacy and consent) |
 | Scope of built-ins | Astro's accreted over years | Strict build order; ship Page, Image and forms first |
 | Cross-site request forgery on actions | Every action is a plain form post, so without a check another site can submit it with the visitor's cookies | Build it into Form in phase 3a: a token per form, an Origin check on every action, SameSite=Lax cookies by default; exempt only bearer-authenticated app calls, never a claimed client type (CSRF for shared web and app actions) |
@@ -2531,7 +2531,7 @@ flowchart TB
   p1["<b>1. Page core</b><br/>Page, PageMeta, Site, typed routes, JSON-LD"] --> g1{{"Gate: sample site builds as static HTML; JSON-LD passes validation"}}
   g1 --> p2["<b>2. Assets</b><br/>Image and Font, asset symbols, libvips on Linux"] --> g2{{"Gate: hero and lazy images ship AVIF, WebP and JPEG srcset with dimensions; a local font preloads with a computed fallback; identical HTML on macOS and Linux; 5,000-post benchmark with images"}}
   g2 --> p3["<b>3a. Forms and actions</b><br/>Action, FormError, PRG flow, Session and flash cookie, CSRF, always-on checks, the enhancer"] --> g3{{"Gate: subscribe form works with JS off and through the enhancer from one handler; cross-site and tokenless posts refused; macOS and Linux, dev and Hummingbird"}}
-  g3 --> p3b["<b>3b. Actions as APIs and server data</b><br/>JSON actions and bearer tokens, SwiftAstroDatabase, route caching, OpenAPI"] --> g3b{{"Gate: a JSON call and a form post reach one handler with the same checks; a bearer call skips CSRF and a cookie call does not; an on-demand page reads a database and is invalidated by tag"}}
+  g3 --> p3b["<b>3b. Actions as APIs and server data</b><br/>JSON actions and bearer tokens, SkerryDatabase, route caching, OpenAPI"] --> g3b{{"Gate: a JSON call and a form post reach one handler with the same checks; a bearer call skips CSRF and a cookie call does not; an on-demand page reads a database and is invalidated by tag"}}
   g3b --> p4["<b>4. Content and live updates</b><br/>Collections with Codable schemas, SSE fragments"] --> g4{{"Gate: bad frontmatter fails the build; live update reuses page components"}}
   g4 --> p5["<b>5. Islands</b><br/>Loader, wasm32 build, one client:visible island"] --> g5{{"Gate: bundle size and mount time vs plain JS and Preact, in a browser"}}
   g5 --> p6["<b>6. .astro syntax (optional)</b><br/>Standalone template parser, Swift emitter"] --> g6{{"Gate: parser maps frontmatter spans so errors point at .astro lines"}}
@@ -2540,14 +2540,14 @@ flowchart TB
 The gates are proposed acceptance checks, not commitments. Extension points ship with the phase that needs them, the integration hooks exist from phase 2 as `@_spi(Integration)` for first-party packages, and the public `Integration` protocol follows phase 5 (Integrations and extensibility). The docs site starts alongside phase 2 and the Example IdP after phase 3 (Example projects). The first benchmark (a 5,000-page site against Astro) ran at the end of phase 1 on 2026-10-16 and again after the fixes on 2026-10-19, so performance claims rest on measurement (Performance).
 
 **Status and next steps (2026-10-23).** For anyone continuing from here, such as a cloud session:
-- **Merged on `main`:** phase 1, the server package split (Proxy-alt/swift-astro#1), the friction fixes with layout primitives and `extraSchema` (#3), and phase 2 assets with `SwiftAstroAssets` and the `swift-astro-images` package (#2). Getting started (#4) adds `swift-astro new` with four templates and `dev`/`build`/`preview` with `_headers` and `_redirects`. The landing-page experiment and its `FRICTION.md` are in `landing-page/`.
+- **Merged on `main`:** phase 1, the server package split (Skerry-swift/skerry#1), the friction fixes with layout primitives and `extraSchema` (#3), and phase 2 assets with `SkerryAssets` and the `skerry-images` package (#2). Getting started (#4) adds `skerry new` with four templates and `dev`/`build`/`preview` with `_headers` and `_redirects`. The landing-page experiment and its `FRICTION.md` are in `landing-page/`.
 - **Next:** the Skerry rename across code, CI, docs and this file, after the GitHub org and a domain are registered and a direct trademark search is done; a clean phase 2 compile timing on AC power on a healthy machine (the Mac froze repeatedly during the last runs); phase 3a (split accepted 2026-10-23: Decisions, "Phase 3 scope" and the three rows after it), with where actions run when a site deploys to a static host still to decide before its build check; the i18n design; the docs site with the DocC loader; the Video section, still undrafted.
 - **Working rules:** implementation sessions record deviations in the package README and do not edit this file; benchmarks run only on AC power; the user approves merges.
 
-**Phase 1 status (2026-10-21).** Phase 1's gate is met: the sample site builds to `dist/`, and its JSON-LD passes an offline schema.org check against a hand-written subset of types. The suite passes on Swift 6.4 and in the swift:6.4 Linux image, and Linux CI runs on GitHub ([Proxy-alt/swift-astro](https://github.com/Proxy-alt/swift-astro)): 3 min 15 s cold and 33 s with the cache. Route history, typed fragments, budgets, conditional requests, the eight decisions from phase 1 and the leftovers all work. The leftovers are `Env`, `500.html`, typed query parameters with defaults, minimal locale prefixes, per-page cache policy, the meta-CSP fallback, header assertions and content-model checks. The six benchmark fixes are in, and the re-run is in Performance. Built since 2026-10-19: `Site(redirects:)`, breadcrumbs from the route hierarchy, and each route's rendering mode taken from its page type alone. Still open:
+**Phase 1 status (2026-10-21).** Phase 1's gate is met: the sample site builds to `dist/`, and its JSON-LD passes an offline schema.org check against a hand-written subset of types. The suite passes on Swift 6.4 and in the swift:6.4 Linux image, and Linux CI runs on GitHub ([Skerry-swift/skerry](https://github.com/Skerry-swift/skerry)): 3 min 15 s cold and 33 s with the cache. Route history, typed fragments, budgets, conditional requests, the eight decisions from phase 1 and the leftovers all work. The leftovers are `Env`, `500.html`, typed query parameters with defaults, minimal locale prefixes, per-page cache policy, the meta-CSP fallback, header assertions and content-model checks. The six benchmark fixes are in, and the re-run is in Performance. Built since 2026-10-19: `Site(redirects:)`, breadcrumbs from the route hierarchy, and each route's rendering mode taken from its page type alone. Still open:
 - `hreflang`, String Catalogs and full i18n routing;
 - layout primitives;
 - typed cookies;
 - an online JSON-LD validator run.
 
-`SwiftAstroServer` now lives in its own package (Proxy-alt/swift-astro#1, merged 2026-10-21), so a static site resolves only the core's dependencies. Phase 2 (Assets) is decided (2026-10-21; see Decisions): libvips through a thin binding, encoding in the site's build step, WOFF2 metrics read directly, downloads only in the fetch command, and the gate in the Decisions row "Phase 2 gate" and the diagram above.
+`SkerryServer` is now behind the `Server` trait (2026-12-23; its own package from 2026-10-21), so a static site resolves only the core's dependencies. Phase 2 (Assets) is decided (2026-10-21; see Decisions): libvips through a thin binding, encoding in the site's build step, WOFF2 metrics read directly, downloads only in the fetch command, and the gate in the Decisions row "Phase 2 gate" and the diagram above.

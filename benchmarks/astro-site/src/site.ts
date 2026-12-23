@@ -1,4 +1,4 @@
-// The same site identity, head and JSON-LD that swift-astro writes, so both builds do the
+// The same site identity, head and JSON-LD that Skerry writes, so both builds do the
 // same work per page.
 export const SITE = {
   name: 'Field Notes',
@@ -13,7 +13,7 @@ export const displayDate = (d: Date) => fmt.format(d);
 export const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 export const isoTimestamp = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, 'Z');
 
-/** JSON for a <script type="application/ld+json">, with the same escapes swift-astro uses. */
+/** JSON for a <script type="application/ld+json">, with the same escapes Skerry uses. */
 export function ldJSON(value: unknown): string {
   return JSON.stringify(value)
     .replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026')

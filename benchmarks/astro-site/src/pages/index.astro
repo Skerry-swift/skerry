@@ -3,7 +3,7 @@ import { getCollection } from 'astro:content';
 import Base from '../layouts/Base.astro';
 import { SITE, collectionGraph, displayDate, isoDay } from '../site';
 
-// The 50 newest posts, as on the swift-astro side.
+// The 50 newest posts, as on the Skerry side.
 const posts = (await getCollection('posts'))
   .sort((a, b) => b.data.date.getTime() - a.data.date.getTime())
   .slice(0, 50);

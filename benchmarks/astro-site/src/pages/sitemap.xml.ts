@@ -1,7 +1,7 @@
 import { getCollection } from 'astro:content';
 import { SITE, isoDay } from '../site';
 
-// The same single sitemap.xml swift-astro writes (home, then every post with lastmod),
+// The same single sitemap.xml Skerry writes (home, then every post with lastmod),
 // rather than @astrojs/sitemap's sitemap-index.xml + sitemap-0.xml.
 export async function GET() {
   const posts = await getCollection('posts');

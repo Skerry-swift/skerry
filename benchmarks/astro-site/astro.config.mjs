@@ -4,7 +4,7 @@ import { satteri } from '@astrojs/markdown-satteri';
 
 // BENCH_ASTRO_DEFAULTS=1 keeps Astro 7's Markdown defaults: the Sätteri processor with GFM
 // and smart punctuation, and Shiki highlighting. Without it, smart punctuation and
-// highlighting are off so the Markdown output matches cmark-gfm on the swift-astro side.
+// highlighting are off so the Markdown output matches cmark-gfm on the Skerry side.
 const defaults = process.env.BENCH_ASTRO_DEFAULTS === '1';
 // Tuning knobs for the follow-up benchmark (all off unless set):
 //   BENCH_ASTRO_CONCURRENCY=N   build.concurrency (default 1)
@@ -22,13 +22,13 @@ export default defineConfig({
   site: 'https://fieldnotes.example',
   trailingSlash: 'always',
   // Outputs and caches live in *.noindex folders so Spotlight does not re-index them
-  // during the benchmark (the swift-astro side does the same).
+  // during the benchmark (the Skerry side does the same).
   outDir: './dist.noindex',
   cacheDir: './cache.noindex',
   vite: { cacheDir: './cache.noindex/vite' },
   build: {
     format: 'directory',
-    // swift-astro links styles.css as a hashed file; do the same instead of inlining it.
+    // Skerry links styles.css as a hashed file; do the same instead of inlining it.
     inlineStylesheets: 'never',
     ...(concurrency ? { concurrency } : {}),
   },

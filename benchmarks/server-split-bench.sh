@@ -1,6 +1,6 @@
 #!/bin/bash
-# usage: bench.sh <site dir> <swift-astro path> <label>
-cd "$1"; export SWIFT_ASTRO_PATH="$2"; L=$3
+# usage: bench.sh <site dir> <skerry path> <label>
+cd "$1"; export SKERRY_PATH="$2"; L=$3
 # Prints the wall time, with FAILED appended when the command exits non-zero.
 t(){ /usr/bin/perl -MTime::HiRes=time -e '$s=time; $r=system(@ARGV); printf "%.2f%s\n", time-$s, $r ? " FAILED" : ""' -- "$@"; }
 B="swift build -c release --scratch-path .b"
