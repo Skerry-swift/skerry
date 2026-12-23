@@ -37,6 +37,14 @@ public extension FormError {
     static func error(for refusal: Refusal) -> Self? { nil }
 }
 
+/// The error type of an action that cannot fail in a way its form should explain.
+public enum NoFailure: FormError {
+    public init?(rawValue: String) { nil }
+    public static var allCases: [Self] { [] }
+    public var rawValue: String { switch self {} }
+    public var message: String { switch self {} }
+}
+
 /// What a form does when it is posted. The handler gets typed, checked input; it returns
 /// where to go next, or throws a `Failure` for the form to show:
 ///
@@ -55,13 +63,17 @@ public struct Action<Input: FormInput, Failure: FormError>: Sendable {
     public let name: String
     let protection: Protection
     let access: APIAccess
+    public let requirements: [Requirement]
     let handler: Handler
 
     /// `api` says who may call the action with JSON, on a site that sets `site.actionsAPI`.
-    public init(_ name: String, protection: Protection = .standard, api access: APIAccess = .bearer, handler: @escaping Handler) {
+    /// `requires` is what the visitor must be, however they reach the action; a page's own
+    /// requirements in `site.requirements` do not cover JSON calls.
+    public init(_ name: String, protection: Protection = .standard, api access: APIAccess = .bearer, requires requirements: [Requirement] = [], handler: @escaping Handler) {
         self.name = name
         self.protection = protection
         self.access = access
+        self.requirements = requirements
         self.handler = handler
     }
 
@@ -87,24 +99,27 @@ public struct ActionResult: Sendable {
 }
 
 /// What an action's handler can see and change.
-public final class ActionContext: SiteContext {
+public final class ActionContext: VisitorContext {
     public let request: RequestInfo
     /// The page the form was on; nil for a JSON call.
     public let route: (any Routable)?
     /// Drops cached pages by tag once a change is saved.
     public let cache: RouteCache
+    /// What the site's middleware learned about the request.
+    public let values: ContextValues
     private let credential: Credential
     private let site: any SiteContext
     private let current: Mutex<Session>
 
     enum Credential: Sendable { case anonymous, session, bearer(AccessToken) }
 
-    init(request: RequestInfo, route: (any Routable)?, session: Session, credential: Credential, cache: RouteCache, site: any SiteContext) {
-        self.request = request
+    init(route: (any Routable)?, session: Session, credential: Credential, cache: RouteCache, visitor: Visitor) {
+        self.request = visitor.request
+        self.values = visitor.values
         self.route = route
         self.cache = cache
         self.credential = credential
-        self.site = site
+        self.site = visitor
         self.current = Mutex(session)
     }
 
@@ -134,6 +149,8 @@ public protocol SiteAction: Sendable {
     /// Mistakes in the action's declaration.
     var problems: [String] { get }
     var description: ActionDescription { get }
+    /// What a visitor must be to run it.
+    var requirements: [Requirement] { get }
     /// The message and field of an error code the action can produce.
     func message(for code: String) -> (message: String, field: String?)?
     /// Checks a post's fields and runs the handler.
@@ -143,7 +160,11 @@ public protocol SiteAction: Sendable {
 /// A post that names an action, for ``SiteAction/run(_:)``.
 public struct ActionPost: Sendable {
     let fields: [String: String]
+    var files: [String: ReceivedFile] = [:]
     let context: ActionContext
+    let visitor: Visitor
+    /// Set when it was refused while it arrived.
+    var refusal: Refusal?
     /// Fields a JSON call gave the wrong type of value.
     var mistyped: Set<String> = []
     let gate: Gate
@@ -187,12 +208,15 @@ extension Action: SiteAction {
             problems.append("action \"\(name)\" needs a name of lowercase letters, digits and hyphens")
         }
         let names = Input.fields.map(\.name)
-        if names.isEmpty { problems.append("action \(name): \(Input.self) has no fields") }
+        if names.isEmpty, Input.self != NoInput.self { problems.append("action \(name): \(Input.self) has no fields; use NoInput for a form that is only a button") }
         for (field, count) in Dictionary(grouping: names, by: { $0 }).mapValues(\.count) where count > 1 {
             problems.append("action \(name): \(Input.self) has \(count) fields named \(field)")
         }
         for field in names where field.isEmpty || field.hasPrefix("_") || field.contains(".") {
             problems.append("action \(name): field name \"\(field)\" is empty, starts with _ or contains a dot, which the framework uses")
+        }
+        for field in Input.fields where field.kind == .file && (field.types.isEmpty || field.maxSize.bytes <= 0) {
+            problems.append("action \(name): the file field \(field.name) needs at least one type and a maxSize above zero")
         }
         for failure in Failure.allCases {
             if let field = failure.field, !names.contains(field) {
@@ -218,6 +242,11 @@ extension Action: SiteAction {
             return ActionOutcome(kind: kind, values: kept, issued: issued)
         }
 
+        if let refusal = post.refusal {
+            var outcome = refuse(refusal)
+            if refusal == .rateLimited { outcome.retryAfter = protection.window }
+            return outcome
+        }
         guard post.settings.state.limiter.allows(name + " " + client, protection, now: now) else {
             var outcome = refuse(.rateLimited)
             outcome.retryAfter = protection.window
@@ -229,12 +258,31 @@ extension Action: SiteAction {
                   let made = FormToken(action: name, path: path, session: post.context.session).issued(token, signer: post.settings.signer, now: now)
             else { return refuse(.expired) }
             guard post.fields[honeypot]?.isEmpty ?? true else { return refuse(.honeypot) }
-            guard Int(now.timeIntervalSince1970) - made >= protection.minimumFillTime else { return refuse(.tooFast, issued: made) }
+            // A lone button takes no time to fill in.
+            guard Input.fields.isEmpty || Int(now.timeIntervalSince1970) - made >= protection.minimumFillTime else { return refuse(.tooFast, issued: made) }
             issued = made
+        }
+
+        do {
+            for requirement in requirements { try await requirement.check(post.visitor) }
+        } catch let error as PageError {
+            return ActionOutcome(kind: .page(error))
+        } catch {
+            post.log("action \(name) could not check its requirements: \(error)")
+            return ActionOutcome(kind: .failure(code: Refusal.failedCode, status: 500), values: kept, issued: issued)
         }
 
         var input = Input()
         for field in Input.fields {
+            if field.kind == .file {
+                let (file, violation) = field.check(post.files[field.name])
+                if let violation {
+                    let code = Failure.error(for: violation, in: field.name)?.rawValue ?? field.name + "." + violation.code
+                    return ActionOutcome(kind: .failure(code: code, status: 422), values: kept, issued: issued)
+                }
+                if let file { field.storeFile(&input, file) }
+                continue
+            }
             let value = field.normalized(post.fields[field.name] ?? "")
             if let violation = post.mistyped.contains(field.name) ? .malformed : field.violation(of: value) {
                 let code = Failure.error(for: violation, in: field.name)?.rawValue ?? field.name + "." + violation.code

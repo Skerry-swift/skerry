@@ -23,6 +23,13 @@ enum FieldKind: Sendable, Equatable {
     case text(String)
     case multiline
     case checkbox
+    case file
+}
+
+/// The input of an action that only needs a button, such as one that signs out.
+public struct NoInput: FormInput {
+    public init() {}
+    public static let fields: [FormField<Self>] = []
 }
 
 /// One field of a ``FormInput``.
@@ -37,6 +44,10 @@ public struct FormField<Input: FormInput>: Sendable {
     let autocomplete: String?
     let key: PartialKeyPath<Input> & Sendable
     let store: @Sendable (inout Input, String) -> Void
+    /// For a file field.
+    let types: [FileType]
+    let maxSize: ByteSize
+    let storeFile: @Sendable (inout Input, UploadedFile) -> Void
 
     /// Never sent back to the browser after an error.
     var isSecret: Bool { kind == .text("password") }
@@ -54,6 +65,9 @@ public struct FormField<Input: FormInput>: Sendable {
         self.autocomplete = autocomplete
         self.key = key
         self.store = { $0[keyPath: key] = $1 }
+        self.types = []
+        self.maxSize = ByteSize(bytes: 0)
+        self.storeFile = { _, _ in }
     }
 
     private init(checkbox label: String, name: String, required: Bool, key: WritableKeyPath<Input, Bool> & Sendable) {
@@ -66,6 +80,24 @@ public struct FormField<Input: FormInput>: Sendable {
         self.autocomplete = nil
         self.key = key
         self.store = { $0[keyPath: key] = $1 == "on" }
+        self.types = []
+        self.maxSize = ByteSize(bytes: 0)
+        self.storeFile = { _, _ in }
+    }
+
+    private init(file label: String, name: String, required: Bool, types: [FileType], maxSize: ByteSize, key: WritableKeyPath<Input, UploadedFile?> & Sendable) {
+        self.label = label
+        self.name = name
+        self.kind = .file
+        self.required = required
+        self.minLength = 0
+        self.maxLength = 0
+        self.autocomplete = nil
+        self.key = key
+        self.store = { _, _ in }
+        self.types = types
+        self.maxSize = maxSize
+        self.storeFile = { $0[keyPath: key] = $1 }
     }
 
     /// A single line of text. `autocomplete` is the HTML token, such as `name`.
@@ -113,10 +145,19 @@ public struct FormField<Input: FormInput>: Sendable {
         Self(checkbox: label, name: name, required: required, key: key)
     }
 
+    /// One file. Its size and first bytes are checked while it arrives, and the form says what
+    /// it accepts. After an error the visitor has to choose the file again, since browsers do
+    /// not let a page fill it in.
+    public static func file(
+        _ label: String, name: String, _ key: WritableKeyPath<Input, UploadedFile?> & Sendable, types: [FileType], maxSize: ByteSize, required: Bool = true
+    ) -> Self {
+        Self(file: label, name: name, required: required, types: types, maxSize: maxSize, key: key)
+    }
+
     /// The value as the input stores it: trimmed, with `\n` line endings.
     func normalized(_ raw: String) -> String {
         switch kind {
-        case .text("password"), .checkbox: raw
+        case .text("password"), .checkbox, .file: raw
         case .multiline: raw.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
         case .text: raw.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\r", with: "").replacingOccurrences(of: "\n", with: "")
         }
@@ -137,6 +178,31 @@ public struct FormField<Input: FormInput>: Sendable {
         default: return nil
         }
     }
+
+    /// The checked file, nil when none was sent for an optional field, or what is wrong.
+    func check(_ received: ReceivedFile?) -> (file: UploadedFile?, violation: FieldViolation?) {
+        switch received {
+        case nil: return (nil, required ? .missing : nil)
+        case .tooLarge: return (nil, .tooLarge(maxSize))
+        case .file(let file, let filename, let size, let start):
+            guard let type = types.first(where: { $0.matches(start) }) else { return (nil, .wrongType(types)) }
+            return (UploadedFile(filename: filename, type: type, size: ByteSize(bytes: size), file: file), nil)
+        }
+    }
+
+    /// Every way a value of this field can be wrong.
+    var possibleViolations: [FieldViolation] {
+        var violations: [FieldViolation] = required ? [.missing] : []
+        switch kind {
+        case .file: violations += [.tooLarge(maxSize), .wrongType(types)]
+        case .checkbox: violations.append(.malformed)
+        case .text, .multiline: violations += [.malformed, .tooLong(maxLength)] + (minLength > 0 ? [.tooShort(minLength)] : [])
+        }
+        return violations
+    }
+
+    /// "JPEG or PNG, up to 5 MB."
+    var fileHint: String { "\(FieldViolation.list(types)), up to \(FieldViolation.text(maxSize))." }
 
     /// The HTML standard's own rule for `type=email`, so the browser and server agree.
     static func isEmail(_ value: String) -> Bool {
@@ -160,6 +226,10 @@ public enum FieldViolation: Sendable, Equatable {
     case tooLong(Int)
     /// Not an email address, or not a URL.
     case malformed
+    /// A file over the field's limit.
+    case tooLarge(ByteSize)
+    /// A file that is none of the types the field accepts.
+    case wrongType([FileType])
 
     var code: String {
         switch self {
@@ -167,6 +237,8 @@ public enum FieldViolation: Sendable, Equatable {
         case .tooShort: "tooShort"
         case .tooLong: "tooLong"
         case .malformed: "malformed"
+        case .tooLarge: "tooLarge"
+        case .wrongType: "wrongType"
         }
     }
 
@@ -177,7 +249,20 @@ public enum FieldViolation: Sendable, Equatable {
         case .tooShort(let n): "\(label) needs at least \(n) characters."
         case .tooLong(let n): "\(label) can have at most \(n) characters."
         case .malformed: "\(label) is not in the right format."
+        case .tooLarge(let size): "\(label) can be at most \(Self.text(size))."
+        case .wrongType(let types): "\(label) must be \(Self.list(types))."
         }
+    }
+
+    static func list(_ types: [FileType]) -> String {
+        let names = types.map(\.name)
+        return names.count < 2 ? names.joined() : names.dropLast().joined(separator: ", ") + " or " + names.last!
+    }
+
+    /// "5 MB", as file managers write it.
+    static func text(_ size: ByteSize) -> String {
+        let (value, unit) = size.bytes >= 1 << 20 ? (Double(size.bytes) / 1_048_576, "MB") : (Double(size.bytes) / 1024, "KB")
+        return (value == value.rounded() ? String(Int(value)) : String(format: "%.1f", value)) + " " + unit
     }
 }
 

@@ -25,6 +25,9 @@ public protocol SiteExtension: Sendable {
     func respond(toPost request: RequestInfo, context: ExtensionPostContext) async -> ServedResponse?
     /// Answers a `POST` to a path the extension owns, or returns nil.
     func respond(toPost request: RequestInfo, at path: String, context: ExtensionServeContext) async -> ServedResponse?
+    /// Takes over the body of a `POST` to an on-demand route while it arrives, or returns nil to
+    /// have it read into memory first, up to ``SiteServer/maxBodySize``.
+    func receiver(for request: RequestInfo, context: ExtensionPostContext) async -> (any BodyReceiver)?
     /// Runs a command the extension adds to the site's executable, such as `db migrate`, or
     /// returns false.
     func run(command arguments: [String], stage: Stage) async throws -> Bool
@@ -46,6 +49,7 @@ public extension SiteExtension {
     func respond(to path: String, request: RequestInfo, context: ExtensionServeContext) async -> ServedResponse? { nil }
     func respond(toPost request: RequestInfo, context: ExtensionPostContext) async -> ServedResponse? { nil }
     func respond(toPost request: RequestInfo, at path: String, context: ExtensionServeContext) async -> ServedResponse? { nil }
+    func receiver(for request: RequestInfo, context: ExtensionPostContext) async -> (any BodyReceiver)? { nil }
     func run(command arguments: [String], stage: Stage) async throws -> Bool { false }
     func shutdown() async {}
     func problems(stage: Stage, serving: Bool) -> [String] { [] }
@@ -131,7 +135,7 @@ extension PrerenderContext: SiteContext {
     public func siteExtension<T: SiteExtension>(_ type: T.Type) -> T? { site.siteExtension(type) }
 }
 
-extension RequestContext: SiteContext {
+extension RequestContext: VisitorContext {
     public var stage: Stage { site.stage }
     public func siteExtension<T: SiteExtension>(_ type: T.Type) -> T? { site.siteExtension(type) }
 }
@@ -147,6 +151,9 @@ public struct ExtensionServeContext: SiteContext {
     public let siteName: String
     /// The site's URL, without a trailing slash.
     public let baseURL: String
+    /// Runs the site's middleware for a request without a route, starting from `values`. An
+    /// extension that acts for a visitor calls it first; it throws to refuse them.
+    public let visitor: @Sendable (_ request: RequestInfo, _ values: ContextValues) async throws -> Visitor
     public let cache: RouteCache
     public let log: @Sendable (String) -> Void
     let extensions: [any SiteExtension]
@@ -163,6 +170,11 @@ public struct ExtensionPostContext: SiteContext {
     public let baseURL: String
     /// The path of the site's root; see ``Site/basePath``.
     public let basePath: String
+    /// Runs the site's middleware and checks the route's requirements. An extension calls it
+    /// before it acts on a post; it throws to refuse the visitor.
+    public let visitor: @Sendable (_ request: RequestInfo) async throws -> Visitor
+    /// Where to sign in for this route, if the site says.
+    public let signIn: (any Routable)?
     /// Renders the route's page for `request`, as a GET would; nil when it does not answer
     /// with a page.
     public let render: @Sendable (_ request: RequestInfo) async -> RenderedPage?

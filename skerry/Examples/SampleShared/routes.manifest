@@ -11,3 +11,5 @@ search    /search?q=:query&page=:page:Int=1
 subscribe /subscribe
 thanks    /subscribe/thanks
 readers   /readers
+signIn    /sign-in
+account   /account

@@ -17,7 +17,7 @@ public struct Breadcrumb: Sendable {
 ///
 /// Each step's name is the short title its page gives with `PageMeta.breadcrumbTitle(_:)`,
 /// or that page's title. Ancestors whose page throws `PageError.notFound` or redirects are
-/// left out. Markup: `<nav aria-label="Breadcrumb"><ol class="breadcrumbs"><li>…`, the last
+/// left out, and so are ones whose ``Site/requirements`` the visitor does not meet. Markup: `<nav aria-label="Breadcrumb"><ol class="breadcrumbs"><li>…`, the last
 /// item marked `aria-current="page"`.
 public struct Breadcrumbs: HTML, Sendable {
     let label: String
@@ -71,10 +71,10 @@ final class BreadcrumbNameCache: Sendable {
 
 extension SiteRenderer {
     /// The trail for a page that opted in: its ancestors' names, then its own.
-    func breadcrumbTrail(for route: Route, meta: PageMeta<Route>) async throws -> [Breadcrumb] {
+    func breadcrumbTrail(for route: Route, meta: PageMeta<Route>, visitor: Visitor? = nil) async throws -> [Breadcrumb] {
         var trail: [Breadcrumb] = []
         for ancestor in route.ancestors {
-            guard let name = try await breadcrumbName(for: ancestor) else { continue }
+            guard let name = try await breadcrumbName(for: ancestor, visitor: visitor) else { continue }
             trail.append(Breadcrumb(name: name, path: ancestor.path, route: ancestor))
         }
         trail.append(Breadcrumb(name: meta.breadcrumbTitle ?? meta.title, path: route.path, route: route))
@@ -82,26 +82,40 @@ extension SiteRenderer {
     }
 
     /// Loads the ancestor's page for its short title; `nil` when it does not exist here.
-    private func breadcrumbName(for route: Route) async throws -> String? {
+    private func breadcrumbName(for route: Route, visitor: Visitor?) async throws -> String? {
+        let requirements = site.requirements(route)
+        if !requirements.isEmpty {
+            // Its name may be private too. The static build has no visitor to check.
+            guard let visitor else { return nil }
+            visitor.values.noteRead("whether the visitor may open \(route.path)")
+            do {
+                for requirement in requirements { try await requirement.check(visitor) }
+            } catch is PageError {
+                return nil
+            }
+            return try await loadBreadcrumbName(for: route, visitor: visitor)
+        }
         guard let cache = breadcrumbNames else { return try await loadBreadcrumbName(for: route) }
         let renderer = self
         return try await cache.name(for: route.path) { try await renderer.loadBreadcrumbName(for: route) }
     }
 
-    private func loadBreadcrumbName(for route: Route) async throws -> String? {
+    private func loadBreadcrumbName(for route: Route, visitor: Visitor? = nil) async throws -> String? {
         let page: any PageContent<Route>
         do {
             switch site.page(route) {
             case let prerendered as any PrerenderedPage<Route>.Type:
                 page = try await prerendered.load(route, in: PrerenderContext(site: site, route: route))
             case let onDemand as any OnDemandPage<Route>.Type:
-                page = try await onDemand.load(route, in: RequestContext(site: site, route: route, request: RequestInfo(method: "GET", headers: [:])))
+                page = try await onDemand.load(route, in: RequestContext(site: site, route: route, request: visitor?.request ?? RequestInfo(method: "GET", headers: [:]), values: visitor?.values ?? ContextValues()))
             default:
                 return nil
             }
         } catch PageError.notFound {
             return nil
         } catch PageError.redirect(_, _) {
+            return nil
+        } catch PageError.unauthorized, PageError.forbidden {
             return nil
         }
         return page.meta.breadcrumbTitle ?? page.meta.title

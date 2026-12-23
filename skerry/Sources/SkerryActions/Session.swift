@@ -51,6 +51,20 @@ public struct Session: Sendable, Equatable {
     }
 }
 
+enum AccessTokenKey: ContextKey { typealias Value = AccessToken }
+
+extension VisitorContext {
+    /// The visitor's session, or nil when they have none yet, or came with a bearer token.
+    /// Pages with a ``Form`` start one.
+    public var session: Session? {
+        let settings = siteExtension(ActionsExtension.self) ?? ActionsExtension()
+        return settings.cookies(stage: stage).session(in: request, now: settings.state.now())
+    }
+
+    /// Whose bearer token a JSON call came with.
+    public var accessToken: AccessToken? { values[AccessTokenKey.self] }
+}
+
 enum RandomToken {
     /// 128 random bits from the system's generator, in URL-safe base64.
     static func make() -> String {

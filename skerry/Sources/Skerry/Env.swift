@@ -157,6 +157,12 @@ public struct Secret: Sendable, CustomStringConvertible, CustomDebugStringConver
         if value.count >= 6 { SecretRegistry.register(value) }
     }
 
+    /// Whether `text` is the secret, compared in constant time.
+    public func matches(_ text: String) -> Bool {
+        // Hashes have one length, so not even the secret's length shows.
+        HMAC.equal(HMAC.sha256(key: [], message: Array(text.utf8)), HMAC.sha256(key: [], message: Array(value.utf8)))
+    }
+
     /// The value, for server-side use such as an API call. Never put it in a page.
     public func reveal() -> String { value }
 

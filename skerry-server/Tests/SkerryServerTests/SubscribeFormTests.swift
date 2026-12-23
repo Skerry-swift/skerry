@@ -16,7 +16,7 @@ struct SubscribeFormTests {
     enum Mode: String, CaseIterable { case development, production }
 
     static func environment() throws -> SampleEnv {
-        try Env.load(SampleEnv.self, from: ["SESSION_KEY": String(repeating: "k", count: 40), "API_KEY": String(repeating: "a", count: 40)])
+        try Env.load(SampleEnv.self, from: ["SESSION_KEY": String(repeating: "k", count: 40), "API_KEY": String(repeating: "a", count: 40), "EDITOR_PASSWORD": "tides-and-lanterns"])
     }
 
     static func withServer(_ mode: Mode, _ body: @Sendable (Browser) async throws -> Void) async throws {
@@ -49,16 +49,16 @@ struct SubscribeFormTests {
 
         init(client: any TestClientProtocol) { self.client = client }
 
-        func send(_ method: HTTPRequest.Method, _ uri: String, body: String? = nil, headers extra: [String: String] = [:]) async throws -> (status: Int, headers: HTTPFields, body: String) {
+        func send(_ method: HTTPRequest.Method, _ uri: String, body: String? = nil, data: Data? = nil, headers extra: [String: String] = [:]) async throws -> (status: Int, headers: HTTPFields, body: String) {
             var headers = HTTPFields()
             if !cookies.isEmpty { headers[.cookie] = cookies.map { "\($0.key)=\($0.value)" }.joined(separator: "; ") }
-            if body != nil {
+            if body != nil || data != nil {
                 // What a browser adds to a form post; the test client's Host is `localhost`.
                 headers[.contentType] = extra["Content-Type"] ?? "application/x-www-form-urlencoded"
                 headers[.origin] = "http://localhost"
             }
             for (name, value) in extra { headers[HTTPField.Name(name)!] = value }
-            let response = try await client.executeRequest(uri: uri, method: method, headers: headers, body: body.map { ByteBuffer(string: $0) })
+            let response = try await client.executeRequest(uri: uri, method: method, headers: headers, body: data.map { ByteBuffer(data: $0) } ?? body.map { ByteBuffer(string: $0) })
             for cookie in response.headers[values: .setCookie] {
                 let pair = cookie.split(separator: ";")[0].split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
                 cookies[pair[0]] = cookie.contains("Max-Age=0") ? nil : pair[1]
@@ -144,6 +144,48 @@ struct SubscribeFormTests {
             #expect(again.status == 422 && again.body.contains(#""code":"alreadySubscribed","field":"email""#))
             let description = try await browser.send(.get, "/api/openapi.json")
             #expect(description.status == 200 && description.body.contains(#""/api/subscribe""#))
+        }
+    }
+
+    /// Phase 3c: one rule on a page, a form and a JSON call, a photo, and signing out.
+    @Test(arguments: Mode.allCases)
+    func theAccount(mode: Mode) async throws {
+        try await Self.withServer(mode) { browser in
+            // Signed out: the page and a post to it go to sign in, and the API says no.
+            let refused = try await browser.send(.get, "/account/")
+            #expect(refused.status == 307 && refused.headers[.location] == "/sign-in/")
+            #expect(try await browser.send(.post, "/account/", body: "_action=sign-out").headers[.location] == "/sign-in/")
+            let key = ["Authorization": "Bearer " + String(repeating: "a", count: 40), "Content-Type": "application/json"]
+            #expect(try await browser.send(.post, "/api/sign-out", body: "{}", headers: key).status == 403)
+
+            let form = try await browser.send(.get, "/sign-in/")
+            try await Task.sleep(for: .seconds(4))
+            let signedIn = try await browser.send(.post, "/sign-in/", body: "_action=sign-in&_token=\(Browser.token(form.body))&password=tides-and-lanterns")
+            #expect(signedIn.status == 303 && signedIn.headers[.location] == "/account/")
+            let account = try await browser.send(.get, "/account/")
+            #expect(account.status == 200 && account.body.contains("Signed in as Ada Example."))
+
+            func upload(_ bytes: Int, headers: [String: String] = [:]) async throws -> (status: Int, headers: HTTPFields, body: String) {
+                let token = Browser.token(try await browser.send(.get, "/account/").body)
+                try await Task.sleep(for: .seconds(4))
+                var data = Data("--XX\r\nContent-Disposition: form-data; name=\"_action\"\r\n\r\nset-photo\r\n--XX\r\nContent-Disposition: form-data; name=\"_token\"\r\n\r\n\(token)\r\n--XX\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"harbour.png\"\r\nContent-Type: image/png\r\n\r\n".utf8)
+                data += [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] + Data(count: bytes - 8) + Data("\r\n--XX--\r\n".utf8)
+                return try await browser.send(.post, "/account/", data: data, headers: ["Content-Type": "multipart/form-data; boundary=XX"].merging(headers) { $1 })
+            }
+            // Bigger than any other body may be, and within the field's 2 MB.
+            let saved = try await upload(1_500_000)
+            #expect(saved.status == 303 && saved.headers[.location] == "/account/")
+            #expect(try await browser.send(.get, "/account/").body.contains("Your photo: harbour.png (PNG, 1464.8 KB)."))
+            let tooLarge = try await upload(8_000_000, headers: ["X-Enhanced": "1"])
+            #expect(tooLarge.status == 422 && tooLarge.body.contains("Photo can be at most 2 MB."))
+
+            let last = try await browser.send(.get, "/account/").body
+            let token = last.matches(of: /name="_action" value="([^"]+)"><input type="hidden" name="_token" value="([^"]+)"/).first { $0.1 == "sign-out" }?.2 ?? ""
+            let signedOut = try await browser.send(.post, "/account/", body: "_action=sign-out&_token=\(token)")
+            #expect(signedOut.status == 303 && signedOut.headers[.location] == "/")
+            #expect(signedOut.headers[HTTPField.Name("Clear-Site-Data")!] == #""cache", "cookies", "storage""#)
+            #expect(browser.cookies.isEmpty)
+            #expect(try await browser.send(.get, "/account/").status == 307)
         }
     }
 

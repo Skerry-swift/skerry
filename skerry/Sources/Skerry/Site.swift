@@ -73,6 +73,14 @@ public struct Site<Route: Routable>: Sendable {
     public var cacheRules: @Sendable (Route) -> CacheRule? = { _ in nil }
     /// Where reused pages are kept; this process's memory by default.
     public var cacheProvider: any RouteCacheProvider = MemoryRouteCache()
+    /// Runs before on-demand pages, form posts and JSON calls; see ``Middleware``.
+    public var middleware: [Middleware<Route>] = []
+    /// What a visitor must be to open a route or post to a form on it; see ``Requirement``.
+    /// Only on-demand routes can have any, and the build checks that. An action that JSON
+    /// calls can reach needs its own `requires:`, since such a call has no route.
+    public var requirements: @Sendable (Route) -> [Requirement] = { _ in [] }
+    /// Where a visitor goes who has to sign in for a route, instead of a plain 401.
+    public var signIn: (@Sendable (_ wanted: Route) -> Route)?
     public var stage: Stage
     /// Text of the skip link `Page` puts first in `<body>`.
     public var skipLinkText: String
