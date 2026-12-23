@@ -4,7 +4,7 @@
 
 From an empty folder to a site running in your browser. No web experience is assumed; every command below is meant to be copied as it is.
 
-**1. Install.** You need Swift 6.4 or later: Xcode on macOS 15 or later, or the swift.org toolchain on Linux. Check with `swift --version`. Skerry has no release yet, so clone it next to where your sites will live:
+**1. Install.** You need Swift 6.4 or later: Xcode on macOS 15 or later, or the swift.org toolchain on Linux. Check with `swift --version`. Skerry has no release yet, so clone it for the tool that creates sites:
 
 ```bash
 git clone https://github.com/Skerry-swift/skerry.git
@@ -16,7 +16,7 @@ git clone https://github.com/Skerry-swift/skerry.git
 swift run --package-path skerry skerry new my-site --template landing
 ```
 
-This builds the `skerry` tool from the clone (7 s the first time on an M-series Mac) and writes `my-site/`: a Swift package with the site, its tests, a stylesheet, a `.gitignore` and a README that explains each file. The package depends on your clone by path:
+This builds the `skerry` tool from the clone (7 s the first time on an M-series Mac) and writes `my-site/`: a Swift package with the site, its tests, a stylesheet, a `.gitignore` and a README that explains each file. The package gets Skerry from GitHub, so once the site exists you can move or delete the clone:
 
 ```swift
 // swift-tools-version: 6.2
@@ -26,7 +26,7 @@ let package = Package(
     name: "my-site",
     platforms: [.macOS(.v15)],
     dependencies: [
-        .package(path: "../skerry"),
+        .package(url: "https://github.com/Skerry-swift/skerry.git", branch: "main"),
     ],
     targets: [
         // The site: routes, pages, layout and the files in Public/.
@@ -54,7 +54,9 @@ let package = Package(
 )
 ```
 
-and the whole program is:
+`branch: "main"` means the newest Skerry when the site is first built. SwiftPM then keeps that version, recorded in `Package.resolved`, until you run `swift package update`. After the first release, new sites will ask for a version instead. To build a site against a copy of Skerry you are changing, add `--skerry <path to the copy>` to the command.
+
+The whole program is:
 
 ```swift
 import Foundation
@@ -237,7 +239,7 @@ A content-only change, once phase 4's collections load Markdown at build time, n
 Two packages. A static-only site depends on `skerry`, uses the `Skerry` product and calls `SiteCommand.run(site)`, which can `build`. The localhost server behind `dev` and `preview` is in the `skerry` tool, not in the site, so a static site never compiles it. A site that also serves turns on the package's `Server` trait, uses the `SkerryServer` product and calls `ServerCommand.run(site)` instead; the sample's executable does this. A site with a database turns on `Database` and uses `SkerryDatabase`:
 
 ```swift
-.package(path: "../skerry", traits: ["Server", "Database"]),
+.package(url: "https://github.com/Skerry-swift/skerry.git", branch: "main", traits: ["Server", "Database"]),
 ```
 
 Without its trait, each product holds only an error saying which trait to turn on. The traits keep Hummingbird, SwiftNIO (with SSL and HTTP/2), swift-crypto and swift-certificates out of static-only builds, and also keeps SwiftPM from resolving and loading the manifests of their packages on every build (see "Where the rest of an incremental build goes"). Sites that render `Image` also depend on the second package, `skerry-images`, for the libvips encoder:
@@ -246,7 +248,7 @@ Without its trait, each product holds only an error saying which trait to turn o
 .package(url: "https://github.com/Skerry-swift/skerry-images.git", branch: "main"),
 ```
 
-It depends on Skerry by URL, and your copy stands in for that one as long as its folder is named `skerry`; SwiftPM warns that it made the swap. A trait is not enough there, because SwiftPM evaluates a system library's pkg-config tree on every build of any package graph that declares it, used or not: with the encoder in this package, every site's no-op build took about 2 s longer, images or not. `PackageLayoutTests` checks that the package resolves only Elementary with its traits off and has no libvips target, and builds the static sample kit in its own scratch directory, failing if any server-stack module is compiled.
+It depends on Skerry by URL too, so both share one copy. If your site uses a local copy of Skerry instead, that copy stands in as long as its folder is named `skerry`, and SwiftPM warns that it made the swap. A trait is not enough there, because SwiftPM evaluates a system library's pkg-config tree on every build of any package graph that declares it, used or not: with the encoder in this package, every site's no-op build took about 2 s longer, images or not. `PackageLayoutTests` checks that the package resolves only Elementary with its traits off and has no libvips target, and builds the static sample kit in its own scratch directory, failing if any server-stack module is compiled.
 
 | Target | Role |
 | --- | --- |
@@ -1089,7 +1091,7 @@ The first-hour path in Getting started rests on four commands (DESIGN.md, Develo
     - **A large generated file.** Image symbols are computed properties that index into one raw string, the `ImageAssetTable`, which is parsed at first use, rather than one `ImageAsset(...)` initializer call per image. With 5,000 images the old form cost about 20 s and 2.2 GB of compiling on every edit; the table form compiles in under a second.
 35. **AVIF effort depends on the build:** 0 in debug builds and on the development stage, 4 in release builds for staging and production, overridable per site or with `SKERRY_AVIF_EFFORT` (see Images and fonts). A debug build's HTML names different AVIF variants than a release build's, so macOS-against-Linux parity is checked between builds of the same configuration.
 36. **The developer commands are a tool, not a plugin.** DESIGN.md lists `swift package astro new|dev|build|preview`. They are `swift run skerry …` instead, because a declared command plugin slows every site's no-op build (Developer commands, `dev`). `new` runs from the clone with `swift run --package-path skerry skerry new my-site`, since an empty folder has no package to run it in. Other options considered for `new`: `swift package experimental-install` puts the tool on `PATH` but is still experimental; Homebrew or Mint need a published release; `swift package init` followed by a plugin step is two commands and leaves `init`'s files to delete. Once Skerry is a package at a repository root, `swift run --package-url` (or an install command) can replace the clone.
-37. **New projects depend on the clone by path.** Skerry has no release yet, so `new` writes `.package(path: "../skerry")`. The path is relative when the clone is within three folders of the project, and absolute otherwise; `--skerry <path>` overrides it. SwiftPM names a path dependency after its folder, so `.product(name:package:)` uses the clone folder's name: `skerry` normally, and `src` for a clone mounted at `/src` in Docker, which the Linux template test caught. Such a project builds only where the clone sits beside it, which includes CI. The package moved from `skerry/` to the top of the repository on 2026-12-23, which is what depending on it by URL needs; the server and database followed as traits.
+37. **New projects depend on Skerry by URL.** `new` writes `.package(url: "https://github.com/Skerry-swift/skerry.git", branch: "main")` while there is no release. Setting `SkerrySource.latestRelease` in the commit that is tagged changes that to `.upToNextMinor(from: "0.1.0")`: before 1.0 a minor version may break a site, so sites take only patches on their own. `--skerry <path>` uses a local copy instead, relative when it is within three folders of the project and absolute otherwise. SwiftPM names a path dependency after its folder, so `.product(name:package:)` then uses that folder's name: `src` for a clone mounted at `/src` in Docker, which the Linux template test caught. Until 2026-12-23 every project depended on the clone by path, and built only where the clone sat beside it.
 38. **No sandbox flag.** As a command plugin, `astro dev|build|preview` needed `swift package --disable-sandbox` on macOS: SwiftPM's plugin sandbox blocks `bind()` even when the plugin declares `.allowNetworkConnections(scope: .local(ports: []))` and the user passes `--allow-network-connections local` (tested with a toy plugin running `python3 -m http.server`), and it blocks writing `dist/`. A plugin command also held the package's build lock until it stopped. The tool started by `swift run` runs outside both, so neither applies.
 39. **What `dev` does not do yet.** DESIGN.md's dev server reloads the browser over SSE and skips the compiler for CSS and content edits. Phase 1 pages ship `script-src 'none'` and no scripts, so there's no reload script; the reader reloads by hand. A CSS edit still recompiles, because the plugin hashes `Public/` into the asset symbols (friction report item 5). `new` writes one site target and a test target, not DESIGN's "shared, server and client targets, a sample page, a content folder", because there are no client targets or content collections yet.
 40. **Templates.** `app` is a placeholder for the planned `AppSite`, since skerry-apple doesn't exist yet: ordinary pages filled from an `AppInfo` enum, with a comment pointing at `AppSite`. No template uses `Image` yet. Encoding needs the libvips encoder from the separate skerry-images package, and libvips installed on the machine (`brew install vips`, or `libvips-dev` on Linux). That would make the first build depend on a system library a new user may not have, so images are a follow-up: an opt-in `--images` flag on `new`, or images in the `landing` and `app` templates once there's an encoder that needs no system library. None of the templates needs the server. Blog posts and docs topics are Swift values until content collections exist. The templates' styles are plain CSS with `light-dark()`. There is no contrast check in the build yet, so the palette was checked by hand against WCAG AA. Text and links on both backgrounds score 5.25:1 or more in light mode and 7.19:1 or more in dark mode, and white on the buttons scores 5.18:1 or more.

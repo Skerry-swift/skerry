@@ -10,16 +10,13 @@ import SkerryScaffold
 //     swift run --package-path <checkout> skerry preview --dist my-site/dist
 
 let usage = """
-    usage: skerry new <name> [--template \(ProjectTemplate.allCases.map(\.rawValue).joined(separator: "|"))] [--skerry <path>]
+    usage: skerry new <name> [--template \(ProjectTemplate.allCases.map(\.rawValue).joined(separator: "|"))] [--skerry <path to a local copy>]
            skerry dev [--port 4321] [--host 127.0.0.1] [--product <name>]
            skerry build [--out dist] [--product <name>]
            skerry preview [--dist dist] [--port 4321] [--host 127.0.0.1]
            skerry templates
 
     """
-
-/// This checkout's Skerry package, which new projects depend on by path.
-let checkout = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
 var arguments = Array(CommandLine.arguments.dropFirst())
 
@@ -44,13 +41,19 @@ case "new":
     guard let template = ProjectTemplate(rawValue: templateName) else {
         fail("unknown template \(templateName); choose one of \(ProjectTemplate.allCases.map(\.rawValue).joined(separator: ", "))", code: 64)
     }
-    let skerry = option("--skerry").map { URL(fileURLWithPath: $0, relativeTo: cwd) } ?? checkout
-    guard FileManager.default.fileExists(atPath: skerry.appending(path: "Package.swift").path) else {
-        fail("no Skerry package at \(skerry.path); pass --skerry <path to your Skerry checkout>", code: 64)
+    var skerry = SkerrySource.published
+    if let path = option("--skerry") {
+        let folder = URL(fileURLWithPath: path, relativeTo: cwd)
+        guard FileManager.default.fileExists(atPath: folder.appending(path: "Package.swift").path) else {
+            fail("no Skerry package at \(folder.path); pass --skerry <path to your copy of Skerry>, or leave it out to use the one on GitHub", code: 64)
+        }
+        skerry = .local(folder)
+    } else if arguments.contains("--skerry") {
+        fail("--skerry needs the path to your copy of Skerry", code: 64)
     }
     guard let name = arguments.first, !name.hasPrefix("-") else { fail("name the project: skerry new my-site\n\(usage)", code: 64) }
     do {
-        let generator = try ProjectGenerator(name: name, template: template, skerryPath: skerry, destination: cwd)
+        let generator = try ProjectGenerator(name: name, template: template, skerry: skerry, destination: cwd)
         let files = try generator.write(into: cwd)
         print("Created \(name)/ from the \(template.rawValue) template (\(files.count) files). \(template.summary)")
         print("""

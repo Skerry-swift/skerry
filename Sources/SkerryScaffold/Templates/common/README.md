@@ -12,6 +12,8 @@ Open http://127.0.0.1:4321/. When you save a Swift file, the stylesheet or `rout
 
 `skerry` is the tool that comes with Skerry, so `swift run` builds it the first time. `swift build` and `swift test` work in another terminal while `dev` runs; they wait only while it rebuilds.
 
+Skerry stays at the version recorded in `Package.resolved` until you run `swift package update`, so commit that file.
+
 ## Where things are
 
 | File | What it is |

@@ -18,7 +18,7 @@ struct ScaffoldTests {
     func everyTemplateHasTheWholeProject(template: ProjectTemplate) throws {
         let (workspace, skerry) = try makeWorkspace()
         defer { try? FileManager.default.removeItem(at: workspace) }
-        let generator = try ProjectGenerator(name: "my-site", template: template, skerryPath: skerry, destination: workspace)
+        let generator = try ProjectGenerator(name: "my-site", template: template, skerry: .local(skerry), destination: workspace)
         let files = Dictionary(uniqueKeysWithValues: try generator.files().map { ($0.path, $0.contents) })
         for path in [
             "Package.swift", ".gitignore", "README.md",
@@ -50,7 +50,7 @@ struct ScaffoldTests {
     @Test func writesIntoANewFolderAndRefusesAFullOne() throws {
         let (workspace, skerry) = try makeWorkspace()
         defer { try? FileManager.default.removeItem(at: workspace) }
-        let generator = try ProjectGenerator(name: "blog", template: .blog, skerryPath: skerry, destination: workspace)
+        let generator = try ProjectGenerator(name: "blog", template: .blog, skerry: .local(skerry), destination: workspace)
         let written = try generator.write(into: workspace)
         #expect(written.contains("Sources/Blog/Posts.swift"))
         #expect(FileManager.default.fileExists(atPath: workspace.appending(path: "blog/.gitignore").path))
@@ -63,12 +63,24 @@ struct ScaffoldTests {
         #expect(ProjectGenerator.targetName(for: "Blog") == "Blog")
         let (workspace, skerry) = try makeWorkspace()
         defer { try? FileManager.default.removeItem(at: workspace) }
-        #expect(try ProjectGenerator(name: "my-app-site", template: .app, skerryPath: skerry, destination: workspace).siteName == "My App Site")
+        #expect(try ProjectGenerator(name: "my-app-site", template: .app, skerry: .local(skerry), destination: workspace).siteName == "My App Site")
         for bad in ["", "1site", "my site", "café", "../x", "skerry", "route", "site"] {
             #expect(throws: ScaffoldError.self, "\(bad)") {
-                try ProjectGenerator(name: bad, template: .landing, skerryPath: skerry, destination: workspace)
+                try ProjectGenerator(name: bad, template: .landing, skerry: .local(skerry), destination: workspace)
             }
         }
+    }
+
+    /// Unless told to use a local copy, a site asks for Skerry by URL.
+    @Test func sitesUseThePublishedSkerry() throws {
+        let manifest = try #require(try ProjectGenerator(name: "my-site", template: .landing, destination: FileManager.default.temporaryDirectory)
+            .files().first { $0.path == "Package.swift" }?.contents)
+        #expect(manifest.contains("        \(SkerrySource.publishedDependency()),\n"))
+        #expect(manifest.contains(#".product(name: "Skerry", package: "skerry")"#))
+        #expect(!manifest.contains("path:"))
+        #expect(SkerrySource.publishedDependency(release: nil) == #".package(url: "https://github.com/Skerry-swift/skerry.git", branch: "main")"#)
+        // Patches only: before 1.0, a minor version may break a site.
+        #expect(SkerrySource.publishedDependency(release: "0.1.0") == #".package(url: "https://github.com/Skerry-swift/skerry.git", .upToNextMinor(from: "0.1.0"))"#)
     }
 
     @Test func theDependencyIsNamedAfterItsFolder() throws {
@@ -76,7 +88,7 @@ struct ScaffoldTests {
         defer { try? FileManager.default.removeItem(at: workspace) }
         let clone = workspace.appending(path: "Src")
         try FileManager.default.createDirectory(at: clone, withIntermediateDirectories: true)
-        let manifest = try #require(try ProjectGenerator(name: "my-site", template: .landing, skerryPath: clone, destination: workspace)
+        let manifest = try #require(try ProjectGenerator(name: "my-site", template: .landing, skerry: .local(clone), destination: workspace)
             .files().first { $0.path == "Package.swift" }?.contents)
         #expect(manifest.contains(#".package(path: "../Src")"#))
         #expect(manifest.contains(#".product(name: "Skerry", package: "src")"#))
@@ -102,9 +114,8 @@ struct ScaffoldTests {
         let blocks = section.components(separatedBy: "```swift\n").dropFirst().map { $0.components(separatedBy: "```")[0] }
         #expect(blocks.count >= 2)
 
-        let (workspace, skerry) = try makeWorkspace()
-        defer { try? FileManager.default.removeItem(at: workspace) }
-        let files = try ProjectGenerator(name: "my-site", template: .landing, skerryPath: skerry, destination: workspace).files()
+        let workspace = FileManager.default.temporaryDirectory
+        let files = try ProjectGenerator(name: "my-site", template: .landing, destination: workspace).files()
         for block in blocks {
             #expect(files.contains { $0.contents.contains(block) }, "README snippet is not in the generated landing project:\n\(block)")
         }

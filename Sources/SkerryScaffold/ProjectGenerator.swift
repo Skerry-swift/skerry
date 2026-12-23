@@ -42,6 +42,27 @@ public struct ScaffoldError: Error, CustomStringConvertible {
     public init(_ description: String) { self.description = description }
 }
 
+/// Where a new project gets Skerry from.
+public enum SkerrySource: Sendable, Equatable {
+    /// The newest published Skerry: `latestRelease`, or `main` while there is none.
+    case published
+    /// A copy on this machine: the folder holding Skerry's `Package.swift`.
+    case local(URL)
+
+    /// The newest release's version, such as `"0.1.0"`. Set it in the commit that is tagged,
+    /// so the tool in every release makes sites that ask for that release.
+    static let latestRelease: String? = nil
+
+    static let url = "https://github.com/Skerry-swift/skerry.git"
+
+    /// The `.package(…)` line for a published Skerry. Before 1.0 a minor version may break a
+    /// site, so a site takes only patches until its owner changes the number.
+    static func publishedDependency(release: String? = latestRelease) -> String {
+        let version = release.map { ".upToNextMinor(from: \"\($0)\")" } ?? "branch: \"main\""
+        return ".package(url: \"\(url)\", \(version))"
+    }
+}
+
 /// Writes a new Skerry project from a template.
 public struct ProjectGenerator: Sendable {
     /// The package name and folder, such as `my-site`.
@@ -49,22 +70,28 @@ public struct ProjectGenerator: Sendable {
     public let template: ProjectTemplate
     /// The `.package(…)` line for Skerry in the new `Package.swift`.
     public let dependency: String
-    /// What the new `Package.swift` calls Skerry in `.product(name:package:)`. SwiftPM
-    /// names a path dependency after its folder, so a clone checked out as `/src` is `src`.
+    /// What the new `Package.swift` calls Skerry in `.product(name:package:)`: `skerry`, from
+    /// its URL, or a local copy's folder name, so a clone checked out as `/src` is `src`.
     public let packageIdentity: String
 
     /// - Parameters:
-    ///   - skerryPath: the Skerry package folder (the one holding its
-    ///     `Package.swift`); written relative to the new project when it is nearby, such as
-    ///     `../skerry`, and as an absolute path otherwise.
+    ///   - skerry: where the project gets Skerry from. A local copy's path is written relative
+    ///     to the new project when it is nearby, such as `../skerry`, and as an absolute path
+    ///     otherwise.
     ///   - destination: the folder the project will be created in.
-    public init(name: String, template: ProjectTemplate, skerryPath: URL, destination: URL) throws {
+    public init(name: String, template: ProjectTemplate, skerry: SkerrySource = .published, destination: URL) throws {
         try Self.validate(name: name)
         self.name = name
         self.template = template
-        let relative = Self.relativePath(from: destination.appending(path: name), to: skerryPath)
-        dependency = ".package(path: \"\(relative)\")"
-        packageIdentity = skerryPath.standardizedFileURL.lastPathComponent.lowercased()
+        switch skerry {
+        case .published:
+            dependency = SkerrySource.publishedDependency()
+            packageIdentity = "skerry"
+        case .local(let path):
+            let relative = Self.relativePath(from: destination.appending(path: name), to: path)
+            dependency = ".package(path: \"\(relative)\")"
+            packageIdentity = path.standardizedFileURL.lastPathComponent.lowercased()
+        }
     }
 
     /// The executable target and module name: `my-site` becomes `MySite`.

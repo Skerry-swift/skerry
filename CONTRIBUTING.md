@@ -14,6 +14,7 @@ swift test
 - `Examples/SampleSite` needs libvips: `brew install vips` on macOS. The Linux packages are in [the guide](docs/README.md#run-it).
 - The server and databases are behind traits, off by default. Test them too with `swift test --traits Server,Database`. That adds their dependencies to `Package.resolved`; leave that change out of your commit, or every clone would fetch them. The database tests use SQLite, and Postgres as well when `SKERRY_TEST_POSTGRES` holds a connection URL.
 - The libvips encoder is in [skerry-images](https://github.com/Skerry-swift/skerry-images). To run its tests against your copy of Skerry: `cd "$(./scripts/images-package.sh)" && swift test`. CI does the same.
+- To try a change in a site of its own, run this from the folder above your copy: `swift run --package-path skerry skerry new my-site --skerry skerry`. Without `--skerry`, the site uses the Skerry on GitHub.
 - `landing-page` is not part of CI, so run its tests when you change what the build checks.
 
 `scripts/linux.sh` runs the main packages in Docker, close to what CI does. When a page's HTML changes on purpose, record its snapshot again with `SNAPSHOT_RECORD=1 swift test`.

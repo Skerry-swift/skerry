@@ -31,12 +31,12 @@ struct DocsPage: PrerenderedPage {
                 }
                 Section {
                     Heading("Create a site", id: Anchors.install)
-                    p { "You need Swift 6.4 or later, on macOS 15 or later or on Linux. Skerry has no release yet, so clone it, then create a site next to the clone." }
+                    p { "You need Swift 6.4 or later, on macOS 15 or later or on Linux. Skerry has no release yet, so clone it to get the tool that creates sites." }
                     CodeBlock(label: "Terminal", source: """
                     git clone https://github.com/Skerry-swift/skerry.git
                     swift run --package-path skerry skerry new my-site --template landing
                     """, highlighted: false)
-                    p { "The other templates are blog, docs and app. The new site is a Swift package that finds Skerry at ../skerry, so keep the two folders side by side or change the path in Package.swift." }
+                    p { "The other templates are blog, docs and app. The new site is a Swift package that gets Skerry from GitHub, so you can delete the clone afterwards." }
                 }
                 Section {
                     Heading("Run it while you edit", id: Anchors.run)
