@@ -10,7 +10,8 @@ struct CachedTestPage: OnDemandPage {
     /// What one test's pages do; passed by task-local so tests can run at once.
     final class Behavior: Sendable {
         let renders = Atomic(0)
-        let delay = Mutex<Duration?>(nil)
+        /// While true, a render that has started does not finish.
+        let isHeld = Atomic(false)
         let load: @Sendable (RequestContext<TestRoute>) -> Void
         init(_ load: @escaping @Sendable (RequestContext<TestRoute>) -> Void) { self.load = load }
     }
@@ -23,7 +24,7 @@ struct CachedTestPage: OnDemandPage {
     static func load(_ route: TestRoute, in context: RequestContext<TestRoute>) async throws -> CachedTestPage {
         let behavior = behavior
         let render = behavior.renders.add(1, ordering: .relaxed).newValue
-        if let delay = behavior.delay.withLock({ $0 }) { try await Task.sleep(for: delay) }
+        while behavior.isHeld.load(ordering: .acquiring) { try await Task.sleep(for: .milliseconds(5)) }
         behavior.load(context)
         return CachedTestPage(render: render)
     }
@@ -89,12 +90,12 @@ struct RouteCacheTests {
 
     @Test func aPageThatWasRenderingDuringAnInvalidationIsNotKept() async throws {
         try await serve(Self.kept) { server, behavior in
-            behavior.delay.withLock { $0 = .milliseconds(300) }
+            behavior.isHeld.store(true, ordering: .releasing)
             async let slow = get(server)
-            try await Task.sleep(for: .milliseconds(100))
+            try await until { behavior.renders.load(ordering: .relaxed) == 1 }
             try await server.cache.invalidate(TestTag.item("live"))
+            behavior.isHeld.store(false, ordering: .releasing)
             #expect(await slow.html.contains("render 1"))
-            behavior.delay.withLock { $0 = nil }
             #expect(await get(server).html.contains("render 2"))
         }
     }
@@ -133,15 +134,30 @@ struct RouteCacheTests {
     }
 
     @Test func aStalePageIsSentWhileOneRequestRefreshesIt() async throws {
-        try await serve({ $0.cache.set(maxAge: .seconds(1), staleWhileRevalidate: .minutes(1)) }) { server, behavior in
+        try await serve({ $0.cache.set(maxAge: .minutes(10), staleWhileRevalidate: .hours(1)) }) { server, behavior in
             #expect(await get(server).html.contains("render 1"))
-            try await Task.sleep(for: .milliseconds(1100))
-            behavior.delay.withLock { $0 = .milliseconds(100) }
+            // Put back as if it had been stored 20 minutes ago.
+            let provider = server.cache.provider
+            let page = try #require(try await provider.page(for: "/live/"))
+            try await provider.store(Skerry.CachedPage(
+                headers: page.headers, body: page.body, lastModified: page.lastModified, stored: Date(timeIntervalSinceNow: -1200),
+                maxAge: page.maxAge, staleWhileRevalidate: page.staleWhileRevalidate, tags: page.tags
+            ), for: "/live/")
+            behavior.isHeld.store(true, ordering: .releasing)
             for _ in 0..<5 { #expect(await get(server).html.contains("render 1")) }
-            try await Task.sleep(for: .milliseconds(400))
-            #expect(await get(server).html.contains("render 2"))
+            behavior.isHeld.store(false, ordering: .releasing)
+            try await until { await get(server).html.contains("render 2") }
             #expect(behavior.renders.load(ordering: .relaxed) == 2)
         }
+    }
+
+    /// Waits for something that happens in the background, however slow the machine is.
+    func until(_ condition: () async -> Bool) async throws {
+        for _ in 0..<2000 {
+            if await condition() { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        Issue.record("it did not happen within 20 seconds")
     }
 
     @Test func rulesApplyByRouteAndThePageWins() async throws {
