@@ -172,7 +172,7 @@ SKERRY_STAGE=production SESSION_KEY="$(openssl rand -base64 32)" swift run --pac
 - `build --out <dir>` writes to another directory. The builder only touches directories it created, which it recognises by the `.skerry-build` marker file. It updates them in place: unchanged files are left alone, and files a previous build wrote that this one did not are removed.
 - `build --previous <dir>` points at the last deploy's output, so the build can warn about URLs that left the sitemap. Without it, the build reads the `sitemap.xml` already in the output directory before replacing it.
 - The build prints each route's weight (compressed HTML, CSS, JS, Wasm, images, request count, largest contributors), how it was compressed, the redirects, the headers, and any warnings.
-- The sample reads its configuration through `Env` at startup (`SampleEnv`): `SKERRY_STAGE`, `SITE_URL` (default `https://fieldnotes.example`) and the optional secrets `NEWSLETTER_API_KEY`, `SESSION_KEY` and `API_KEY`, which turns on the JSON API. A production `serve` needs `SESSION_KEY`, at least 32 characters (`openssl rand -base64 32`), because the sample has a form. A malformed value stops the process with exit code 78 and lists every problem.
+- The sample reads its configuration through `Env` at startup (`SampleEnv`): `SKERRY_STAGE`, `SITE_URL` (default `https://fieldnotes.example`) and the optional secrets `NEWSLETTER_API_KEY`, `SESSION_KEY`, `API_KEY`, which turns on the JSON API, and `EDITOR_PASSWORD`, which lets someone sign in at `/sign-in/`. A production `serve` needs `SESSION_KEY`, at least 32 characters (`openssl rand -base64 32`), because the sample has a form. A malformed value stops the process with exit code 78 and lists every problem.
 - `SKERRY_STAGE=production|staging|development` sets the stage. Outside production, every response (pages, assets, `robots.txt`, redirects, errors) carries `X-Robots-Tag: noindex`, and `robots.txt` allows crawling, because a crawler that may not fetch a URL never sees its noindex and can still index it when something links to it (FACT-CHECK.md row 1). With `.metaFallback`, pages also get `<meta name="robots" content="noindex">`. Neither HSTS nor `upgrade-insecure-requests` is sent outside production. **Put staging behind authentication too**: noindex keeps pages out of search results, not out of reach. `serve` defaults to `development` so plain-http localhost works; only `production` serves from `dist/`.
 - Snapshot tests compare against `Tests/SampleSiteTests/__Snapshots__/`. If a snapshot is missing, the test writes it and fails once. To accept changes, run `SNAPSHOT_RECORD=1 swift test`.
 - To build with a specific toolchain, run `~/Library/Developer/Toolchains/swift-6.4.1-RELEASE.xctoolchain/usr/bin/swift build`.
@@ -250,7 +250,7 @@ Three packages. A static-only site depends on this one, `skerry`, uses the `Sker
 | `SkerryScaffold` + `SkerryCLI` (product `skerry`) | The project templates and the `skerry` tool: `new <name> --template landing\|blog\|docs\|app`, and in a project `dev`, `build` and `preview`, plus `templates`. It does not depend on `Skerry`, so it builds in seconds |
 | `SkerryPlugin` + `SkerryCodegen` + `SkerryCodegenCore` | Build-tool plugin, no macros and no swift-syntax. Per target it generates the route enum from `routes.manifest`, `PublicAsset` symbols (content hash, SRI `integrity`, hashed `/_skerry/` URL) from `Public/`, `ImageAsset` and `FontFile` symbols from `Assets/` (dimensions and font metrics read in Swift), and the `Link`/`PageMeta` typealiases; it fails the build on a disallowed `import Elementary` |
 | `Examples/SampleShared` | The sample's `routes.manifest` (the generated `Route` enum), route history and posts, which a future client target can share |
-| `Examples/SampleSiteKit`, `../skerry-server/Examples/SampleSite` | The sample site: home (collection), three posts (articles), about (profile), search, subscribe and readers (on-demand), the thanks page, not-found. The kit is a library product here so the executable in the server package can use it |
+| `Examples/SampleSiteKit`, `../skerry-server/Examples/SampleSite` | The sample site: home (collection), three posts (articles), about (profile), search, subscribe, readers, sign-in and account (on-demand), the thanks page, not-found. The kit is a library product here so the executable in the server package can use it |
 
 ## Authoring in brief
 
@@ -813,6 +813,74 @@ try await context.db.transaction { … }                     // queries inside j
 | A bearer call skips CSRF and a cookie call does not | `GateTests`, `ActionsAPITests` |
 | An on-demand page reads a database and is invalidated by tag | `GateTests`, on SQLite and, in CI's `linux-database` job, on Postgres |
 
+## Middleware and sign-in rules (phase 3c)
+
+Skerry has no accounts of its own. Middleware turns a request into your own values, and a requirement says who may go where:
+
+```swift
+enum UserKey: ContextKey { typealias Value = User }
+extension VisitorContext { var user: User? { values[UserKey.self] } }
+
+extension Requirement {
+    static let signedIn = Requirement("signed in") { $0.user != nil }
+    static let admin = Requirement("an admin", otherwise: .forbidden) { $0.user?.isAdmin == true }
+}
+
+site.middleware = [{ context in
+    guard let id = context.session?["user"] else { return }
+    context.values[UserKey.self] = try await users.find(id)
+}]
+site.requirements = { route in
+    switch route {
+    case .account: [.signedIn]
+    default: []
+    }
+}
+site.signIn = { _ in .signIn }                                              // instead of a plain 401
+
+let rename = Action<RenameInput, RenameError>("rename", requires: [.signedIn]) { input, context in … }
+```
+
+- **Put `requires:` on every action that needs it.** `site.requirements` covers a route's page and the forms posted to it, but a JSON call has no route, so only the action's own rule stops it.
+- **Middleware runs** before on-demand pages, form posts and JSON calls, and before the page cache. It can set values or throw a `PageError`: `.redirect`, `.unauthorized` (401, or the sign-in page), `.forbidden` (403) or `.notFound`. It never runs for prerendered pages, files or addresses no route owns. It runs a second time when the form enhancer gets a form back with an error, since the page is rendered again.
+- **A prerendered route with a requirement fails the build**, since everyone would get the file. Values are not available to a `PrerenderedPage` at all: the compiler refuses.
+- **Caching.** A page that reads a value is never stored for others. One that only has a requirement may be, since the rule is checked before the cache, but it is always sent as `private`. If middleware itself refuses visitors by throwing, Skerry cannot know that, so don't give those pages a public cache policy; use a requirement.
+- **Bearer calls.** `context.accessToken` says whose token it is, and `context.session` is nil in middleware whatever cookies came along.
+- Breadcrumbs leave out pages the visitor may not open.
+- **Signing in and out:** call `context.session.rotate()` and set your user's id, or `context.session.signOut()`. A session is a signed cookie, so a stolen copy works until it expires: check anything you can revoke in middleware. For a form that is only a button, use `Action<NoInput, NoFailure>`.
+
+## File uploads (phase 3c)
+
+```swift
+struct PhotoInput: FormInput {
+    var photo: UploadedFile?
+
+    static let fields: [FormField<Self>] = [
+        .file("Photo", name: "photo", \.photo, types: [.jpeg, .png], maxSize: .mb(5)),
+    ]
+}
+
+let setPhoto = Action<PhotoInput, NoFailure>("set-photo", requires: [.signedIn]) { input, context in
+    try input.photo?.move(to: photos.appending(path: UUID().uuidString))
+    return .redirect(to: Route.account)
+}
+```
+
+- **Files go to disk as they arrive**, each up to its field's limit. The rest is read and dropped so that the form can explain, and the server hangs up 100 MB past the limits. Nothing is written before the form's token and the action's requirements are checked, and one address can start 30 uploads in 10 minutes.
+- **The temporary file is deleted when the action ends**, so move it or read it. With several servers, move it to storage they share.
+- **Types are recognised by the file's first bytes**, not by what the browser says. There is no type for SVG or HTML, which can run scripts as your site; write your own `FileType` only if you serve them from another domain. `filename` is for showing, never for a path.
+- **Errors** are `photo.missing`, `photo.tooLarge` and `photo.wrongType`, or your own through `FormError.error(for:in:)`. The form says what it accepts, and a script of 171 bytes warns about size when the file is chosen. After an error the visitor has to choose the file again; browsers allow nothing else.
+- One file per field, and forms only: an action with a file field is not in the JSON API.
+- A proxy in front of the server has its own body limit, often 1 MB; raise it to match.
+
+### Phase 3c gate
+
+| Gate | Held by |
+| --- | --- |
+| A signed-out visitor is refused on a page, a form and a JSON call by one rule | `MiddlewareTests`, and `SubscribeFormTests.theAccount` through Hummingbird |
+| Signing out clears the session | `theAccount`, `ActionsTests` |
+| An upload over its limit is refused without filling memory | `UploadTests`: 60 MB against a 100 KB limit, with under 1 KB held between chunks; `theAccount` |
+
 ## Decisions from phase 1 (2026-10-16)
 
 DESIGN.md records eight decisions on the questions this package raised. Here is what was built for each, and the test that holds it.
@@ -1029,3 +1097,9 @@ The first-hour path in Getting started rests on four commands (DESIGN.md, Develo
     - *The database is a package, not a target*, and `db migrate` a command of the site's executable, not a SwiftPM plugin, for the reason `skerry-server` is separate.
     - *Dates in SQLite* are ISO 8601 text, to the millisecond.
     - *Not done:* CDN cache providers, the `.sql(…)` collection loader (phase 4 has collections), typed `data` in OpenAPI, `Idempotency-Key`, issuing and refreshing access tokens, the MCP tool, and file uploads, which the API table lists under 3b but the phase's scope row does not.
+45. **Phase 3c.** `DESIGN.md` has no phase 3c yet; this is middleware and file uploads, chosen after 3b. Where it differs from the design:
+    - *The build checks requirements, not middleware.* DESIGN says it checks "any route whose middleware needs a request", but middleware is a closure the build cannot look into, so the rules it checks are `site.requirements`.
+    - *Requirements are the site's own values*, since Skerry does not know what a user is: the design's `.requires(.signedIn)` is `requires: [.signedIn]`, with `signedIn` written by the site.
+    - *`PageError.forbidden`* is new, for visitors whom signing in would not help. Code that switches over every `PageError` needs a case for it.
+    - *The field is `.file(…)`* on `FormField`, like the others, with `UploadedFile?` in the input, rather than a `FileField` type.
+    - *Not done:* several files in one field, files in the JSON API, and sending people back to the page they wanted after they sign in.

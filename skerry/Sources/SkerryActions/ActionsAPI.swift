@@ -94,10 +94,13 @@ public enum ActionToken {
 public struct ActionDescription: Sendable {
     struct Field: Sendable {
         let name: String, label: String, kind: FieldKind, required: Bool, minLength: Int, maxLength: Int
+        /// In bytes, for a file.
+        let maxSize: Int
     }
 
     let access: APIAccess
     let fields: [Field]
+    var hasFiles: Bool { fields.contains { $0.kind == .file } }
     /// Code and message of every error a call can get for its input.
     let errors: [(code: String, message: String)]
 }
@@ -106,25 +109,22 @@ extension Action {
     public var description: ActionDescription {
         var errors = Failure.allCases.map { (code: $0.rawValue, message: $0.message) }
         for field in Input.fields {
-            var violations: [FieldViolation] = [.malformed]
-            if field.required { violations.append(.missing) }
-            if field.minLength > 0 { violations.append(.tooShort(field.minLength)) }
-            if field.kind != .checkbox { violations.append(.tooLong(field.maxLength)) }
-            for violation in violations where Failure.error(for: violation, in: field.name) == nil {
+            for violation in field.possibleViolations where Failure.error(for: violation, in: field.name) == nil {
                 errors.append((field.name + "." + violation.code, violation.message(label: field.label)))
             }
         }
         return ActionDescription(
             access: access,
-            fields: Input.fields.map { .init(name: $0.name, label: $0.label, kind: $0.kind, required: $0.required, minLength: $0.minLength, maxLength: $0.maxLength) },
+            fields: Input.fields.map { .init(name: $0.name, label: $0.label, kind: $0.kind, required: $0.required, minLength: $0.minLength, maxLength: $0.maxLength, maxSize: $0.maxSize.bytes) },
             errors: errors
         )
     }
 }
 
 extension ActionsExtension {
+    /// JSON cannot carry a file, so an action that takes one is only for forms.
     private var callable: [any SiteAction] {
-        actions.filter { if case .none = $0.description.access { false } else { true } }
+        actions.filter { !$0.description.hasFiles }.filter { if case .none = $0.description.access { false } else { true } }
     }
 
     public func respond(to path: String, request: RequestInfo, context: ExtensionServeContext) async -> ServedResponse? {
@@ -149,6 +149,7 @@ extension ActionsExtension {
 
         let credential: ActionContext.Credential, gate: ActionPost.Gate
         var known: Session?
+        var asking = request, values = ContextValues()
         if let authorization = request.header("authorization") {
             // Wrong tokens never fall back to the cookie, and guessing is limited.
             let parts = authorization.split(separator: " ", maxSplits: 1).map(String.init)
@@ -166,6 +167,9 @@ extension ActionsExtension {
                 return Self.problem(401, "The bearer token is not valid.", code: "invalidToken", headers: [("WWW-Authenticate", "Bearer error=\"invalid_token\"")])
             }
             credential = .bearer(token)
+            // Its cookies count for nothing, for middleware and the handler too.
+            asking = request.removingHeaders("cookie")
+            values[AccessTokenKey.self] = token
             gate = .open(rateKey: "bearer " + token.subject)
         } else {
             guard OriginCheck.passes(request, baseURL: context.baseURL) else {
@@ -202,9 +206,29 @@ extension ActionsExtension {
             }
         }
 
-        let actionContext = ActionContext(request: request, route: nil, session: known ?? Session(now: now), credential: credential, cache: context.cache, site: context)
+        func refused(_ error: PageError, _ headers: [(String, String)] = []) -> ServedResponse {
+            switch error {
+            case .unauthorized:
+                // A valid token has already said who is calling.
+                if case .bearer = credential { return Self.problem(403, "This caller may not do that.", code: "forbidden", headers: headers) }
+                return Self.problem(401, "This action needs you to sign in.", code: "unauthorized", headers: [("WWW-Authenticate", "Bearer")] + headers)
+            case .forbidden: return Self.problem(403, "This caller may not do that.", code: "forbidden", headers: headers)
+            case .notFound: return Self.problem(404, "Not found.", code: "notFound", headers: headers)
+            case .redirect(let route, _): return Self.problem(403, "This caller has to go to \(context.baseURL + route.path) first.", code: "forbidden", headers: headers)
+            }
+        }
+        let visitor: Visitor
+        do {
+            visitor = try await context.visitor(asking, values)
+        } catch let error as PageError {
+            return refused(error)
+        } catch {
+            context.log("middleware failed: \(error)")
+            return Self.problem(500, Refusal.messages[Refusal.failedCode]!, code: Refusal.failedCode)
+        }
+        let actionContext = ActionContext(route: nil, session: known ?? Session(now: now), credential: credential, cache: context.cache, visitor: visitor)
         let before = actionContext.session
-        let outcome = await action.run(ActionPost(fields: fields, context: actionContext, mistyped: mistyped, gate: gate, settings: self, log: context.log))
+        let outcome = await action.run(ActionPost(fields: fields, context: actionContext, visitor: visitor, mistyped: mistyped, gate: gate, settings: self, log: context.log))
 
         var headers: [(String, String)] = []
         if case .session = credential {
@@ -232,8 +256,7 @@ extension ActionsExtension {
         switch outcome.kind {
         case .success(let result): return success(result.route, result.data)
         case .page(.redirect(let route, _)): return success(route, nil)
-        case .page(.unauthorized): return Self.problem(403, "This caller may not do that.", code: "forbidden", headers: headers)
-        case .page(.notFound): return Self.problem(404, "Not found.", code: "notFound", headers: headers)
+        case .page(let error): return refused(error, headers)
         case .refused(let refusal):
             if refusal == .rateLimited { return Self.limited(outcome.retryAfter ?? 60) }
             return Self.problem(refusal.status, refusal.message, code: refusal.code, headers: headers)
@@ -302,7 +325,7 @@ enum OpenAPI {
                     if type == "email" { schema["format"] = "email" }
                     if type == "url" { schema["format"] = "uri" }
                     if type == "password" { schema["writeOnly"] = true }
-                case .multiline:
+                case .multiline, .file:
                     schema["type"] = "string"
                 }
                 if field.kind != .checkbox {

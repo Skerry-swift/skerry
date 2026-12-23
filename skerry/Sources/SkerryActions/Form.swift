@@ -31,11 +31,12 @@ public struct Form<Input: FormInput, Failure: FormError, Content: HTML>: HTML {
         let state = FormMarkup.state(for: action)
         let id = FormMarkup.id(action.name)
         let path = PageRendering.currentPath ?? "/"
+        let hasFiles = Input.fields.contains { $0.kind == .file }
         let hidden = PageRendering.generatedClass("sk-offscreen", css: ".sk-offscreen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}")
         return Group {
-            Elementary.form(
-                .id(id), .custom(name: "method", value: "post"), .action(PageRendering.href(path)), .custom(name: "data-sk-form", value: action.name)
-            ) {
+            Elementary.form(attributes: [
+                .id(id), .custom(name: "method", value: "post"), .action(PageRendering.href(path)), .custom(name: "data-sk-form", value: action.name),
+            ] + (hasFiles ? [.custom(name: "enctype", value: "multipart/form-data")] : [])) {
                 if let error = state.error, error.field == nil {
                     // Focusable, so the page opens at the message.
                     p(.id(id + "-error"), .custom(name: "role", value: "alert"), .tabindex(-1), .custom(name: "autofocus", value: nil)) { error.message }
@@ -52,6 +53,7 @@ public struct Form<Input: FormInput, Failure: FormError, Content: HTML>: HTML {
                 content.environment(FormState.$current, state)
             }
             InlineScript(FormEnhancer.script)
+            if hasFiles { InlineScript(FileFieldScript.script) }
         }
     }
 }
@@ -107,6 +109,10 @@ public struct FormFieldView<Input: FormInput>: HTML, Sendable {
                 case .checkbox:
                     Elementary.input(attributes: attributes.checkbox())
                     label(.custom(name: "for", value: id)) { field.label }
+                case .file:
+                    label(.custom(name: "for", value: id)) { field.label }
+                    Elementary.input(attributes: attributes.file())
+                    p(.id(id + "-hint")) { field.fileHint }
                 }
                 if let error {
                     p(.id(id + "-error"), .custom(name: "role", value: "alert")) { error }
@@ -137,12 +143,12 @@ private struct FieldAttributes<Input: FormInput> {
     private var common: [(String, String?)] {
         var out: [(String, String?)] = [("id", id), ("name", field.name)]
         if field.required { out.append(("required", nil)) }
-        if field.kind != .checkbox {
+        if field.kind != .checkbox, field.kind != .file {
             if field.minLength > 0 { out.append(("minlength", String(field.minLength))) }
             out.append(("maxlength", String(field.maxLength)))
         }
         if let autocomplete = field.autocomplete { out.append(("autocomplete", autocomplete)) }
-        if hasError { out += [("aria-invalid", "true"), ("aria-describedby", id + "-error"), ("autofocus", nil)] }
+        if hasError { out += [("aria-invalid", "true"), ("aria-describedby", id + "-error" + (field.kind == .file ? " " + id + "-hint" : "")), ("autofocus", nil)] }
         return out
     }
 
@@ -152,6 +158,14 @@ private struct FieldAttributes<Input: FormInput> {
 
     func checkbox() -> [HTMLAttribute<HTMLTag.input>] {
         ([("type", "checkbox")] + common + (value == "on" ? [("checked", nil)] : [])).map { .custom(name: $0.0, value: $0.1) }
+    }
+
+    func file() -> [HTMLAttribute<HTMLTag.input>] {
+        let accept = field.types.flatMap { [$0.mimeType] + $0.extensions.map { "." + $0 } }.joined(separator: ",")
+        let hint: [(String, String?)] = hasError ? [] : [("aria-describedby", id + "-hint")]
+        return ([("type", "file")] + common + hint + [
+            ("accept", accept), ("data-sk-max", String(field.maxSize.bytes)), ("data-sk-big", FieldViolation.tooLarge(field.maxSize).message(label: field.label)),
+        ]).map { .custom(name: $0.0, value: $0.1) }
     }
 
     func multiline() -> [HTMLAttribute<HTMLTag.textarea>] {
@@ -250,7 +264,7 @@ enum FormMarkup {
         let parts = code.split(separator: ".").map(String.init)
         guard parts.count == 2, let field = Input.fields.first(where: { $0.name == parts[0] }) else { return nil }
         let violations: [FieldViolation] = [.missing, .tooShort(field.minLength), .tooLong(field.maxLength), .malformed]
-        return violations.first { $0.code == parts[1] }.map { FormState.Problem(message: $0.message(label: field.label), field: field.name) }
+        return (field.kind == .file ? field.possibleViolations : violations).first { $0.code == parts[1] }.map { FormState.Problem(message: $0.message(label: field.label), field: field.name) }
     }
 }
 

@@ -41,6 +41,7 @@ public func planRoutes<Route>(for site: Site<Route>) async throws -> [PlannedRou
             if ObjectIdentifier(routedTo) != ObjectIdentifier(pageType) {
                 problems.append("\(name).routes lists \(route.path), but the site routes it to \(routedTo)")
             }
+            if let problem = site.requirementProblem(for: route) { problems.append(problem) }
             if site.rendering(of: route) == .onDemand { continue }
             if !route.location.query.isEmpty {
                 problems.append("\(route.path) is prerendered but has query parameters; render it with an OnDemandPage")
@@ -439,6 +440,8 @@ public struct StaticBuilder<Route: Routable>: Sendable {
             return .failure("\(path) (\(pageName)) threw PageError.notFound while prerendering")
         } catch PageError.unauthorized {
             return .failure("\(path) (\(pageName)) threw PageError.unauthorized; prerendered pages cannot depend on a request")
+        } catch PageError.forbidden {
+            return .failure("\(path) (\(pageName)) threw PageError.forbidden; prerendered pages cannot depend on a request")
         } catch {
             return .failure("\(path) (\(pageName)) failed: \(error)")
         }
