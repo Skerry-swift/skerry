@@ -1,21 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#14121a"/>
-      <stop offset="1" stop-color="#2a1a1f"/>
-    </linearGradient>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ff8a3d"/>
-      <stop offset="1" stop-color="#f0412b"/>
-    </linearGradient>
+    <mask id="ripples" maskUnits="userSpaceOnUse" x="0" y="0" width="120" height="120">
+      <rect width="120" height="120" fill="#fff"/>
+      <line x1="0" y1="76" x2="120" y2="76" stroke="#000" stroke-width="3"/>
+      <line x1="0" y1="86" x2="120" y2="86" stroke="#000" stroke-width="3"/>
+    </mask>
   </defs>
-  <rect width="1200" height="630" fill="url(#bg)"/>
-  <g transform="translate(96 110) scale(2.2)">
-    <rect width="64" height="64" rx="14" fill="url(#g)"/>
-    <path d="M32 11 46 50h-8.4l-2.6-8H29l-2.6 8H18L32 11Zm0 14.5L30.9 29 31 37h2l.1-8L32 25.5Z" fill="#fff"/>
-    <circle cx="49" cy="15" r="3.2" fill="#fff" opacity=".9"/>
+  <rect width="1200" height="630" fill="#0F1B24"/>
+  <!-- The mark from brand/skerry-mark-dark.svg. -->
+  <g transform="translate(96 90) scale(2.4) translate(-16 -28)">
+    <path d="M16,58 C30,56 44,36 66,30 C76,27 84,30 88,36 L86,42 L94,46 L92,52 L102,56 L104,58 Z" fill="#F4F2EC"/>
+    <path d="M53.7,35 C58,32.5 62,31 66,30 C76,27 84,30 88,36 L87,39 C82,34 75,33 68,34.5 C62,35.5 58,36.5 53.7,35 Z" fill="#E0A43A"/>
+    <path d="M104,66 C90,68 76,88 54,94 C44,97 36,94 32,88 L34,82 L26,78 L28,72 L18,68 L16,66 Z" fill="#6FB3BA" mask="url(#ripples)"/>
   </g>
-  <text x="96" y="380" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="92" font-weight="700" fill="#fff">skerry</text>
-  <text x="96" y="460" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="40" fill="#d6d1dc">HTML-first websites, typed end to end in Swift.</text>
-  <text x="96" y="520" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="32" fill="#ff8a3d">Zero JavaScript by default.</text>
+  <text x="96" y="380" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="92" font-weight="700" fill="#F4F2EC">skerry</text>
+  <text x="96" y="460" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="40" fill="#F4F2EC">HTML-first websites, typed end to end in Swift.</text>
+  <text x="96" y="520" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="32" fill="#E0A43A">Zero JavaScript by default.</text>
 </svg>
