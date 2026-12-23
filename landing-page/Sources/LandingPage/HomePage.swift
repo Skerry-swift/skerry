@@ -90,7 +90,7 @@ enum Copy {
         Comparison(row: "Structured data", skerry: "Built in, validated in tests", astro: "Hand-written or via packages"),
         Comparison(row: "Site build, 5,000 posts", skerry: "0.70 s, 87 MB", astro: "2.97 s, 2.2–2.8 GB"),
         Comparison(row: "Cold build including compile", skerry: "About 22 s", astro: "About 4 s"),
-        Comparison(row: "Image and font pipeline", skerry: "In progress (phase 2)", astro: "Built in"),
+        Comparison(row: "Image and font pipeline", skerry: "Included; images need libvips", astro: "Built in"),
         Comparison(row: "Ecosystem", skerry: "New", astro: "Large and mature"),
     ]
 
@@ -101,8 +101,10 @@ enum Copy {
             answer: "Yes. The build writes plain HTML, hashed assets, a sitemap and _headers and _redirects files that Netlify and Cloudflare Pages read. Hosts that read neither get meta tags and meta-refresh pages instead."),
         FAQ(question: "What about pages that need a server?",
             answer: "Mark a page as an OnDemandPage and serve the site with the optional skerry-server package, built on Hummingbird 2. Prerendered pages are still served from the static build."),
+        FAQ(question: "Can I use forms, sign-in and a database?",
+            answer: "Yes, on a site with a server. Forms work without JavaScript and check for cross-site posts and spam. Sessions, sign-in rules, file uploads, and SQLite and Postgres are supported too. Skerry has no user accounts of its own, so you bring those."),
         FAQ(question: "Is it ready for production?",
-            answer: "Phase 1, the page core, is complete and tested on macOS and Linux. Images, fonts, content collections and islands are still to come, so it suits small static sites best today."),
+            answer: "Not yet. Skerry has no release, its API changes without notice, and nobody outside the project has reviewed its security. Static pages, images, fonts, forms and server data work today and are tested on macOS and Linux. Content collections and client islands are still to come."),
         FAQ(question: "Why are cold builds slower than Astro?",
             answer: "Swift compiles your site before it renders. The compile takes seconds and does not grow with content, so content-only rebuilds are fast while a build from nothing is not. Cache .build in CI."),
         FAQ(question: "Which platforms are supported?",
@@ -138,7 +140,7 @@ struct HomePage: PrerenderedPage {
     var content: some HTML {
         div(.class("hero")) {
             div(.class("container hero-inner")) {
-                p(.class("eyebrow")) { "Phase 1 · static sites today" }
+                p(.class("eyebrow")) { "In development · no release yet" }
                 Heading(Copy.headline)
                 p(.class("lede")) { Copy.subhead }
                 div(.class("actions")) {

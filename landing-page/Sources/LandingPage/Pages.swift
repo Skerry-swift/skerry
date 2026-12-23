@@ -125,9 +125,11 @@ struct AboutPage: PrerenderedPage {
                 Section {
                     Heading("Roadmap")
                     ol {
-                        li { "Phase 1: pages, typed routes, metadata, static build and server. Done." }
-                        li { "Phase 2: images and fonts." }
-                        li { "Later phases: content collections, forms, client islands in WebAssembly and sharing code with Swift apps." }
+                        li { "Phase 1, done: pages, typed routes, metadata, the static build and the server." }
+                        li { "Phase 2, done: images and fonts." }
+                        li { "Phase 3, done: forms and actions, sessions, a JSON API, route caching, databases, sign-in rules and file uploads." }
+                        li { "Phase 4, next: content collections and live updates." }
+                        li { "Phase 5: client islands in WebAssembly, and sharing code with Swift apps." }
                     }
                 }
             }
