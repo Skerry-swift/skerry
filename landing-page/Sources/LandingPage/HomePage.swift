@@ -111,8 +111,6 @@ enum Copy {
 }
 
 struct HomePage: PrerenderedPage {
-    let siteURL: String
-
     enum Anchors: String, PageAnchor {
         case features, code, compare, faq
     }
@@ -121,6 +119,16 @@ struct HomePage: PrerenderedPage {
         PageMeta(
             title: "HTML-first websites in Swift",
             description: "A Swift web framework modeled on Astro. Typed routes, zero JavaScript by default, strict security headers and accessibility checks built in.",
+            extraSchema: [
+                SoftwareSourceCode(
+                    name: "skerry",
+                    description: "A full-stack Swift web framework modeled on Astro: HTML-first, zero JavaScript by default, typed end to end.",
+                    codeRepository: githubURL,
+                    programmingLanguage: "Swift",
+                    runtimePlatform: "Swift 6.4"
+                ),
+                FAQPage(Copy.faqs.map { Question($0.question, answer: $0.answer) }),
+            ],
             image: socialCard
         )
         .breadcrumbTitle("Home")
@@ -228,12 +236,10 @@ struct HomePage: PrerenderedPage {
                 }
             }
         }
-
-        ExtraSchema.homeGraph(siteURL: siteURL)
     }
 
     static func routes(in site: Site<Route>) -> [Route] { [.home] }
     static func load(_ route: Route, in context: PrerenderContext<Route>) -> HomePage {
-        HomePage(siteURL: context.site.baseURL)
+        HomePage()
     }
 }

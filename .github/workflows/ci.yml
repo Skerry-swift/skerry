@@ -9,6 +9,10 @@ on:
     branches: [main]
   pull_request:
 
+# Pull requests from forks run this too, so the token can only read.
+permissions:
+  contents: read
+
 # apt in the swift:6.4 container: no prompts, retries and a timeout per request, and the index
 # update retried as a whole, so a slow or mid-sync Ubuntu mirror fails or recovers instead of
 # stalling a job (one install took 33 minutes; another update failed on "Mirror sync in progress").

@@ -15,24 +15,16 @@ let site = makeSite(url: "https://skerry.dev")
 func structuredDataIsValid(path: String) async throws {
     let check = try await checkEveryRoute(site)
     let html = try #require(check.html[path])
-    // Validate the framework's own block. The home page's hand-written second block
-    // (SoftwareSourceCode, FAQPage) is outside the validator's known types and breaks its
-    // "exactly one block" rule, so it is checked separately below.
-    let first = try #require(SchemaOrgValidator.jsonLDBlocks(in: html).first)
-    let report = SchemaOrgValidator.validate(jsonLD: first)
+    let block = try #require(SchemaOrgValidator.jsonLDBlocks(in: html).first)
+    let report = SchemaOrgValidator.validate(jsonLD: block)
     #expect(report.errors.isEmpty, "\(path): \(report)")
 }
 
-@Test func homeHasExtraSchemaBlock() async throws {
-    let html = try await render(Route.home, in: site)
-    let blocks = SchemaOrgValidator.jsonLDBlocks(in: html)
-    #expect(blocks.count == 2)
-    let extra = try #require(blocks.last)
-    let report = SchemaOrgValidator.validate(jsonLD: extra)
-    // The only errors allowed are the two types the validator does not know.
-    let unexpected = report.errors.filter { !$0.contains("unknown schema.org type SoftwareSourceCode") && !$0.contains("unknown schema.org type FAQPage") }
-    #expect(unexpected.isEmpty, "\(report)")
-    #expect(extra.contains("\"acceptedAnswer\""))
+@Test func homeDescribesTheProjectAndItsQuestions() async throws {
+    let blocks = SchemaOrgValidator.jsonLDBlocks(in: try await render(Route.home, in: site))
+    #expect(blocks.count == 1)
+    let graph = try #require(blocks.first)
+    #expect(graph.contains("SoftwareSourceCode") && graph.contains("acceptedAnswer"))
 }
 
 @Test func securityHeadersAreStrict() async throws {

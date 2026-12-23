@@ -162,7 +162,7 @@ None of these were changed in `swift-astro/`. All of them are still present in t
 
 ## Reproduce
 
-From `/Users/proxy-alt/Documents/Projects/swift-astro/benchmarks/`:
+From `benchmarks/`:
 
 ```bash
 python3 generate_posts.py

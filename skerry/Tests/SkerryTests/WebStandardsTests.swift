@@ -3,9 +3,9 @@ import Testing
 @testable import Skerry
 import SkerryTesting
 
-// Fixes from FACT-CHECK.md (rows 1, 7, 8, 9 and 23).
+// Behaviour that follows what browsers, crawlers and search engines document.
 
-@Suite("Staging is crawlable and noindex (row 1)")
+@Suite("Staging is crawlable and noindex")
 struct StagingNoindexTests {
     func staging() -> Site<TestRoute> {
         var site = makeTestSite()
@@ -58,7 +58,7 @@ struct IsolatedPage: PrerenderedPage {
     static func load(_ route: TestRoute, in context: PrerenderContext<TestRoute>) -> IsolatedPage { IsolatedPage() }
 }
 
-@Suite("Cross-origin isolation defaults to require-corp (row 7)")
+@Suite("Cross-origin isolation defaults to require-corp")
 struct IsolationTests {
     @Test func defaultIsRequireCorp() async throws {
         let site = makeTestSite(pages: [IsolatedPage.self])
@@ -100,7 +100,7 @@ struct IsolationTests {
     }
 }
 
-@Suite("Each reporting policy names its endpoint (row 8)")
+@Suite("Each reporting policy names its endpoint")
 struct ReportingTests {
     @Test func serverHeadersNameTheEndpoint() {
         let page = Dictionary(uniqueKeysWithValues: SecurityPolicy.strict.pageHeaders(stage: .production, target: .server))
@@ -128,7 +128,7 @@ struct ReportingTests {
     }
 }
 
-@Suite("AI crawlers by purpose (row 9)")
+@Suite("AI crawlers by purpose")
 struct CrawlerPurposeTests {
     typealias Crawler = Robots<TestRoute>.Crawler
 
@@ -159,7 +159,7 @@ struct CrawlerPurposeTests {
     }
 }
 
-@Suite("Sitemap splits by size too (row 23)")
+@Suite("Sitemap splits by size too")
 struct SitemapSizeTests {
     @Test func splitsPastTheByteLimit() {
         let entries = (0..<10).map { SitemapEntry(url: "https://test.example/\($0)/", lastModified: nil) }
