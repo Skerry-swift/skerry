@@ -1,0 +1,16 @@
+name: Feature request
+description: Something you need that Skerry can't do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to build?
+      description: The site or page you have in mind, and where Skerry gets in the way.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+      description: Optional. It may already be planned in DESIGN.md.

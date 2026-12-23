@@ -1,0 +1,32 @@
+name: Bug report
+description: Something doesn't work the way the documentation says
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: Include the full error message if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest page, route or command that shows it. A site made with `skerry new` is a good start.
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Skerry commit
+      description: From `git -C skerry rev-parse --short HEAD`. There are no releases yet.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Swift version and system
+      description: From `swift --version`, plus your macOS version or Linux distribution.
+    validations:
+      required: true

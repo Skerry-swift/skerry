@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Question or idea
+    url: https://github.com/Skerry-swift/skerry/discussions
+    about: Ask how to do something, or talk an idea over first.
+  - name: Security vulnerability
+    url: https://github.com/Skerry-swift/skerry/security/advisories/new
+    about: Report it privately, not as an issue.

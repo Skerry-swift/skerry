@@ -9,6 +9,12 @@
 
 <p align="center">An HTML-first web framework in Swift, modeled on Astro.</p>
 
+<p align="center">
+  <a href="https://skerry-swift.github.io/">Website</a> ·
+  <a href="https://skerry-swift.github.io/docs/">Introduction</a> ·
+  <a href="https://github.com/Skerry-swift/skerry/discussions">Discussions</a>
+</p>
+
 > [!WARNING]
 > Skerry is in early development. It has no release, its API changes without notice, and nobody outside the project has reviewed its security. Don't run a production site on it yet.
 
@@ -75,7 +81,7 @@ Then open http://127.0.0.1:4321/. The other templates are `blog`, `docs` and `ap
 
 ## Taking part
 
-Questions, bugs and ideas are welcome in [issues](https://github.com/Skerry-swift/skerry/issues). See [CONTRIBUTING.md](CONTRIBUTING.md) before you write code, and [SECURITY.md](SECURITY.md) to report a vulnerability.
+Ask questions and share ideas in [discussions](https://github.com/Skerry-swift/skerry/discussions), and report bugs in [issues](https://github.com/Skerry-swift/skerry/issues). See [CONTRIBUTING.md](CONTRIBUTING.md) before you write code, and [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 ## License
 
