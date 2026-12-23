@@ -69,7 +69,7 @@ Then open http://127.0.0.1:4321/. The other templates are `blog`, `docs` and `ap
 | [`skerry-server/`](skerry-server) | The Hummingbird server, for pages rendered on demand |
 | [`skerry-images/`](skerry-images) | Image encoding with libvips |
 | [`skerry-database/`](skerry-database) | SQLite and Postgres |
-| [`landing-page/`](landing-page) | A site built with Skerry |
+| [`landing-page/`](landing-page) | The source of [skerry-swift.github.io](https://skerry-swift.github.io/), built with Skerry |
 | [`DESIGN.md`](DESIGN.md) | The full design, built or not. It still uses the old name, swift-astro |
 | [`benchmarks/`](benchmarks), [`schema-spike/`](schema-spike), [`wasm-size/`](wasm-size) | Measurements behind design decisions |
 

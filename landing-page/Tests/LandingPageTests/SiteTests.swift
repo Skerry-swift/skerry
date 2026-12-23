@@ -3,7 +3,7 @@ import Skerry
 import SkerryTesting
 @testable import LandingPage
 
-let site = makeSite(url: "https://skerry.dev")
+let site = makeSite(url: "https://skerry-swift.github.io")
 
 @Test func everyRouteRendersAndRoundTrips() async throws {
     let check = try await checkEveryRoute(site)

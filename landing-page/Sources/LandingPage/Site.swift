@@ -28,6 +28,8 @@ func makeSite(url: String) -> Site<Route> {
         favicon: .faviconSvg,
         assets: PublicAsset.all,
         robots: .allowAll,
+        // GitHub Pages reads no _headers file.
+        staticHeaders: .metaFallback,
         stage: .fromEnvironment()
     )
 }
