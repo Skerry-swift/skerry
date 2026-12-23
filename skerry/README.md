@@ -687,7 +687,7 @@ A build into an empty `dist/` with the image cache restored takes 9.6 s.
 
 **Re-run on AC power (2026-10-24)** with [`../scripts/macos-gate.sh`](../scripts/macos-gate.sh), on a machine that did not freeze (Swift 6.4, Homebrew libvips 8.18.7). Parity held again: 17 files byte-identical, 36 variants with the same names, only the 12 AVIF files different. The compile timing (`STEPS=timing`, three interleaved runs per side, medians) was taken twice, once against `main` before phase 2 and once against the phase 2 merge, to split phase 2's cost from what came after it:
 
-| Site without images | Before phase 2 (`f5dc38a`) | Phase 2 merge (`84f8386`) | `main` after getting started |
+| Site without images | Before phase 2 (`4e7f1bb`) | Phase 2 merge (`8acd268`) | `main` after getting started |
 | --- | ---: | ---: | ---: |
 | No-op build | 1.21 s | 1.27 s | 1.57 s / 1.71 s |
 | Cold compile | 15.29 s | 16.46 s | 17.58 s / 18.11 s |

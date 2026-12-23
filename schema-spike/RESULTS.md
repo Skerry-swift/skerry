@@ -21,7 +21,7 @@ subset in the same shape takes 4.9 s / 6.1 s. No prebuilt binary is needed.
 | Machine | MacBook Air, Apple M5 (10 cores), 24 GB, macOS 27.0.1 (26A434) |
 | Toolchain | Xcode 27.0 (27A266a), Apple Swift 6.4 (swiftlang-6.4.0.34.1), `swift build` (SwiftPM on the Swift Build backend: products land in `out/Products/Debug`) |
 | Power | Timed matrix run **on AC only** (2026-10-18, 03:33–04:18). The harness checks `pmset` before every build and pauses on battery. Battery-era runs are kept separately in `results/battery-round1*.csv` and `results/trial-battery-exploratory.csv`, and are not used in the tables. |
-| Load | Other processes used about 0.6–2 cores during the matrix (XProtect scans and logd after a wake, the Music app, other Claude sessions mostly idle). The load average per build is in `results/timings.csv`. Readings of 20–40 come mostly from the build's own parallel jobs. |
+| Load | Other processes used about 0.6–2 cores during the matrix (XProtect scans and logd after a wake, the Music app, other development tools mostly idle). The load average per build is in `results/timings.csv`. Readings of 20–40 come mostly from the build's own parallel jobs. |
 
 Generator and commands: see [README.md](README.md). `gen/gen.py` is Python 3 stdlib only; one run emits
 variants a–e in 0.4 s, and regenerating reproduces `variants/` byte for byte.

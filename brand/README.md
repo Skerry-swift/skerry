@@ -2,8 +2,6 @@
 
 The Skerry mark is a rock and its reflection. The reflection is the rock turned half a turn around one point on the waterline, not mirrored, so the whole mark reads as an S. Lichen orange on the crest marks the part that ships code.
 
-The design canvas, with the other directions and the construction, is the "Skerry logo" artifact.
-
 ## Files
 
 | File | Use |

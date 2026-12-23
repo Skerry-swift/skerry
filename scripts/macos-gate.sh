@@ -23,7 +23,7 @@ cd "$(dirname "$0")/.."
 ROOT=$PWD
 OUT=${OUT:-$ROOT/.gate-macos.noindex}
 STEPS=${STEPS:-tests sample linux compare}
-BASE_REV=${BASE_REV:-f5dc38a}   # main just before "Phase 2: Image and Font assets"
+BASE_REV=${BASE_REV:-4e7f1bb}   # main just before "Phase 2: Image and Font assets"
 SITE_ENV=(SKERRY_STAGE=production SITE_URL=https://fieldnotes.example)
 mkdir -p "$OUT"
 LOG=$OUT/gate.log
