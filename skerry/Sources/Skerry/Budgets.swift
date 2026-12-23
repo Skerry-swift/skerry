@@ -16,6 +16,7 @@ public struct ByteSize: Sendable, Hashable, Comparable, CustomStringConvertible 
     public let bytes: Int
 
     public init(bytes: Int) { self.bytes = bytes }
+    public static func mb(_ megabytes: Double) -> Self { ByteSize(bytes: Int(megabytes * 1024 * 1024)) }
     public static func kb(_ kilobytes: Double) -> Self { ByteSize(bytes: Int(kilobytes * 1024)) }
     public static func < (a: Self, b: Self) -> Bool { a.bytes < b.bytes }
 

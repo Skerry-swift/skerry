@@ -18,7 +18,8 @@ enum FormEnhancer {
     if(f.getAttribute("aria-busy"))return;\
     f.setAttribute("aria-busy","true");\
     try{\
-    const r=await fetch(f.getAttribute("action"),{method:"POST",body:new URLSearchParams(new FormData(f)),headers:{"X-Enhanced":"1"}}),\
+    const b=new FormData(f),\
+    r=await fetch(f.getAttribute("action"),{method:"POST",body:f.enctype[0]=="m"?b:new URLSearchParams(b),headers:{"X-Enhanced":"1"}}),\
     l=r.headers.get("X-Location");\
     if(l)return location.assign(l);\
     const d=new DOMParser().parseFromString(await r.text(),"text/html"),n=d.querySelector("form");\

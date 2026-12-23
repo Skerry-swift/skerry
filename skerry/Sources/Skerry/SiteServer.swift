@@ -63,11 +63,26 @@ public struct SiteServer<Route: Routable>: Sendable {
     /// larger ones get 413 from the server.
     public static var maxBodySize: Int { 1 << 20 }
 
+    /// What takes this request's body as it arrives, such as a form with a file. An HTTP server
+    /// asks before it reads the body, hands over every chunk until told to stop, and then calls
+    /// ``respond(method:path:query:headers:body:clientAddress:receiver:)`` with the receiver and
+    /// no body. Nil means to read the body into memory, up to ``maxBodySize``.
+    public func receiver(method: String, path: String, query: String? = nil, headers: [String: String] = [:], clientAddress: String? = nil) async -> (any BodyReceiver)? {
+        guard method == "POST", let sitePath = sitePath(path) else { return nil }
+        let request = RequestInfo(method: method, headers: headers, query: query, clientAddress: clientAddress)
+        guard let context = postContext(request, path: sitePath) else { return nil }
+        for siteExtension in site.extensions {
+            if let receiver = await siteExtension.receiver(for: request, context: context) { return receiver }
+        }
+        return nil
+    }
+
     /// Answers a request. `path` is the URL path as requested, under the site's
     /// ``Site/basePath``; paths outside it are not found.
-    public func respond(method: String, path: String, query: String? = nil, headers: [String: String] = [:], body: Data = Data(), clientAddress: String? = nil) async -> ServedResponse {
+    public func respond(method: String, path: String, query: String? = nil, headers: [String: String] = [:], body: Data = Data(), clientAddress: String? = nil, receiver: (any BodyReceiver)? = nil) async -> ServedResponse {
         var response: ServedResponse
-        let request = RequestInfo(method: method, headers: headers, body: body, query: query, clientAddress: clientAddress)
+        var request = RequestInfo(method: method, headers: headers, body: body, query: query, clientAddress: clientAddress)
+        request.receiver = receiver
         if let sitePath = sitePath(path) {
             response = await route(request, path: sitePath)
         } else if !site.basePath.isEmpty, path == site.basePath {
@@ -105,16 +120,20 @@ public struct SiteServer<Route: Routable>: Sendable {
         return result
     }
 
-    /// A form post to an on-demand route, for the extension that handles actions.
-    private func postResponse(_ request: RequestInfo, path: String) async -> ServedResponse? {
+    /// A post to an on-demand route, for the extension that handles actions.
+    private func postContext(_ request: RequestInfo, path: String) -> ExtensionPostContext? {
         guard !site.extensions.isEmpty, let location = RouteLocation(path: path, query: request.query),
               let route = Route(location: location), site.rendering(of: route) == .onDemand else { return nil }
-        let context = ExtensionPostContext(
+        return ExtensionPostContext(
             route: route, stage: site.stage, baseURL: site.baseURL, basePath: site.basePath,
+            visitor: { try await site.visitor(for: $0, route: route) }, signIn: signIn(for: route),
             render: { request in
                 do {
-                    guard case .page(let page) = try await renderer.render(route, request: request), SecretRegistry.leaks(in: page.html) == 0 else { return nil }
+                    let visitor = try await site.visitor(for: request, route: route)
+                    guard case .page(let page) = try await renderer.render(route, request: request, cache: PageCache(routes: nil), visitor: visitor), SecretRegistry.leaks(in: page.html) == 0 else { return nil }
                     return page
+                } catch is PageError {
+                    return nil
                 } catch {
                     log("\(path) failed: \(error)")
                     return nil
@@ -122,6 +141,10 @@ public struct SiteServer<Route: Routable>: Sendable {
             },
             errorResponse: { await errorResponse() }, cache: cache, log: { log($0) }, extensions: site.extensions
         )
+    }
+
+    private func postResponse(_ request: RequestInfo, path: String) async -> ServedResponse? {
+        guard let context = postContext(request, path: path) else { return nil }
         for siteExtension in site.extensions {
             guard var response = await siteExtension.respond(toPost: request, context: context) else { continue }
             response.headers = response.headers.map { $0.0 == "Location" ? ($0.0, locationHeader($0.1)) : $0 }
@@ -140,7 +163,7 @@ public struct SiteServer<Route: Routable>: Sendable {
         }
         let context = ExtensionServeContext(
             prebuiltDirectory: prebuilt?.directory, assetHeaders: site.security.assetHeaders(stage: site.stage), stage: site.stage,
-            siteName: site.name, baseURL: site.baseURL, cache: cache, log: { log($0) }, extensions: site.extensions
+            siteName: site.name, baseURL: site.baseURL, visitor: { try await site.visitor(for: $0, route: nil, values: $1) }, cache: cache, log: { log($0) }, extensions: site.extensions
         )
         if method == "POST" {
             for siteExtension in site.extensions {
@@ -213,11 +236,51 @@ public struct SiteServer<Route: Routable>: Sendable {
         if route.path != path + (query.map { $0.isEmpty ? "" : "?" + $0 } ?? "") && route.location.segments == location.segments && !path.hasSuffix("/") {
             return ServedResponse(status: 308, headers: [("Location", locationHeader(route.path))], body: Data())
         }
-        if let prebuilt, site.rendering(of: route) == .prerender {
+        let isOnDemand = site.rendering(of: route) == .onDemand
+        if !isOnDemand, let problem = site.requirementProblem(for: route) {
+            log(problem)
+            return finish(await errorResponse(), head: isHead)
+        }
+        if let prebuilt, !isOnDemand {
             return finish(servePrebuilt(route, from: prebuilt, request: request), head: isHead)
         }
+        // Before the cache, which holds pages for everyone the rules let through.
+        var visitor: Visitor?
+        if isOnDemand {
+            do {
+                visitor = try await site.visitor(for: request, route: route)
+            } catch {
+                return finish(await failed(route, error), head: isHead)
+            }
+        }
         if let cached = await cachedResponse(for: route, request: request) { return finish(cached, head: isHead) }
-        return finish(await rendered(route, request: request), head: isHead)
+        return finish(await rendered(route, request: request, visitor: visitor), head: isHead)
+    }
+
+    /// Where a visitor signs in for `route`; nil when that is the page itself.
+    private func signIn(for route: Route) -> Route? {
+        guard let target = site.signIn?(route), target.location.segments != route.location.segments else { return nil }
+        return target
+    }
+
+    /// The answer when middleware or a page's `load` throws.
+    private func failed(_ route: Route, _ error: any Error) async -> ServedResponse {
+        switch error {
+        case PageError.notFound:
+            return await notFound()
+        case PageError.redirect(let target, let permanent):
+            // It depends on who asked, so nothing may keep it.
+            return ServedResponse(status: permanent ? 308 : 307, headers: [("Location", locationHeader(target.path)), ("Cache-Control", "no-store")], body: Data())
+        case PageError.unauthorized:
+            guard let target = signIn(for: route) else { return plain(401, "Unauthorized") }
+            return ServedResponse(status: 307, headers: [("Location", locationHeader(target.path)), ("Cache-Control", "no-store")], body: Data())
+        case PageError.forbidden:
+            return plain(403, "Forbidden")
+        default:
+            // Details are logged, never shown.
+            log("\(route.path) failed: \(error)")
+            return await errorResponse()
+        }
     }
 
     /// A stored copy of the page. One past its `maxAge` is still sent within its
@@ -254,13 +317,15 @@ public struct SiteServer<Route: Routable>: Sendable {
         return ServedResponse(status: 200, headers: headers, body: body)
     }
 
-    private func rendered(_ route: Route, request: RequestInfo) async -> ServedResponse {
+    private func rendered(_ route: Route, request: RequestInfo, visitor: Visitor? = nil) async -> ServedResponse {
         let path = route.path
         let invalidations = cache.invalidations
         let reads = RequestReads()
         let pageCache = PageCache(routes: cache)
+        let request = request.noting(reads)
+        let visitor = Visitor(request: request, values: (visitor?.values ?? ContextValues()).noting(reads), stage: site.stage, extensions: site.extensions)
         do {
-            switch try await renderer.render(route, request: request.noting(reads), cache: pageCache) {
+            switch try await renderer.render(route, request: request, cache: pageCache, visitor: visitor) {
             case .redirect(let target, let permanent):
                 return ServedResponse(status: permanent ? 308 : 307, headers: [("Location", locationHeader(target))], body: Data())
             case .page(let page):
@@ -273,7 +338,12 @@ public struct SiteServer<Route: Routable>: Sendable {
                 }
                 let body = Data(page.html.utf8)
                 let etag = DistIndex.etag(for: body)
-                var headers = [("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", page.cacheControl), ("ETag", etag)]
+                var cacheControl = page.cacheControl
+                if cacheControl.hasPrefix("public"), !site.requirements(route).isEmpty {
+                    log("\(path) asks shared caches to keep it, but not everyone may open it; it was sent as private")
+                    cacheControl = "private, no-cache"
+                }
+                var headers = [("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", cacheControl), ("ETag", etag)]
                 if let modified = page.lastModified { headers.append(("Last-Modified", HTTPDate.string(modified))) }
                 headers += site.security.pageHeaders(stage: site.stage, target: .server, basePath: site.basePath, scripts: page.scripts)
                 headers = withPageSecurity(headers, for: route) + page.responseHeaders
@@ -298,14 +368,8 @@ public struct SiteServer<Route: Routable>: Sendable {
                 }
                 return conditional(headers, body, lastModified: page.lastModified, request: request)
             }
-        } catch PageError.notFound {
-            return await notFound()
-        } catch PageError.unauthorized {
-            return plain(401, "Unauthorized")
         } catch {
-            // Details are logged, never shown.
-            log("\(path) failed: \(error)")
-            return await errorResponse()
+            return await failed(route, error)
         }
     }
 

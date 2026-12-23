@@ -69,12 +69,15 @@ public struct RequestContext<Route: Routable>: Sendable {
     public let request: RequestInfo
     /// Lets the server reuse the page for other visitors, and drops pages by tag.
     public let cache: PageCache
+    /// What the site's middleware learned about the request.
+    public let values: ContextValues
 
-    init(site: Site<Route>, route: Route, request: RequestInfo, cache: PageCache = PageCache(routes: nil)) {
+    init(site: Site<Route>, route: Route, request: RequestInfo, cache: PageCache = PageCache(routes: nil), values: ContextValues = ContextValues()) {
         self.site = site
         self.route = route
         self.request = request
         self.cache = cache
+        self.values = values
     }
 
     /// True when the browser is prefetching (`Sec-Purpose: prefetch`), so side effects can wait.
@@ -97,6 +100,9 @@ public struct RequestInfo: Sendable {
     /// proxy's; see `Site.trustedProxies` in SkerryActions.
     public var clientAddress: String? { read("the client's address"); return address }
 
+    /// Set when an extension took the body as it arrived; `body` is then empty.
+    public internal(set) var receiver: (any BodyReceiver)?
+
     private let allHeaders: [String: String]
     private let rawQuery: String?
     private let address: String?
@@ -109,6 +115,11 @@ public struct RequestInfo: Sendable {
         var copy = self
         copy.reads = reads
         return copy
+    }
+
+    /// The same request without some headers.
+    public func removingHeaders(_ names: String...) -> RequestInfo {
+        RequestInfo(method: method, headers: allHeaders.filter { !names.contains($0.key) }, body: body, query: rawQuery, clientAddress: address)
     }
 
     public init(method: String, headers: [String: String], body: Data = Data(), query: String? = nil, clientAddress: String? = nil) {
@@ -142,6 +153,8 @@ public enum PageError: Error, Sendable {
     case notFound
     /// 308 or 307 on demand; a redirect page in the static build.
     case redirect(to: any Routable, permanent: Bool)
-    /// 401 on demand; fails the static build.
+    /// 401 on demand, or a redirect when `site.signIn` is set; fails the static build.
     case unauthorized
+    /// 403 on demand: signing in would not help. Fails the static build.
+    case forbidden
 }

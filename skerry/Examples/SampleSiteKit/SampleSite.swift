@@ -30,6 +30,8 @@ public struct SampleEnv: EnvConfig {
     public let sessionKey: Secret?
     /// Lets a program subscribe people with JSON; without it there is no API.
     public let apiKey: Secret?
+    /// Signs the editor in; without it nobody can.
+    public let editorPassword: Secret?
 
     public init(from env: EnvReader) throws {
         stage = try env.stage()
@@ -37,6 +39,7 @@ public struct SampleEnv: EnvConfig {
         newsletterKey = try env.optionalSecret("NEWSLETTER_API_KEY")
         sessionKey = try env.optionalSecret("SESSION_KEY")
         apiKey = try env.optionalSecret("API_KEY")
+        editorPassword = try env.optionalSecret("EDITOR_PASSWORD")
     }
 }
 
@@ -44,6 +47,7 @@ public struct SampleEnv: EnvConfig {
 public func makeSampleSite(env: SampleEnv) -> Site<Route> {
     var site = makeSampleSite(stage: env.stage, url: env.siteURL)
     site.sessionKey = env.sessionKey
+    Editor.shared.password.withLock { $0 = env.editorPassword }
     if let key = env.apiKey { site.actionsAPI = ActionsAPI(keys: ["sample-app": key]) }
     return site
 }
@@ -56,7 +60,7 @@ public func makeSampleSite(stage: Stage = .fromEnvironment(), url: String = "htt
         description: "Notes on building a zero-JavaScript Swift web framework.",
         language: "en-US",
         publisher: .person(author),
-        pages: [HomePage.self, PostPage.self, AboutPage.self, SearchPage.self, SubscribePage.self, ThanksPage.self, ReadersPage.self],
+        pages: [HomePage.self, PostPage.self, AboutPage.self, SearchPage.self, SubscribePage.self, ThanksPage.self, ReadersPage.self, SignInPage.self, AccountPage.self],
         page: { route in
             switch route {
             case .home: HomePage.self
@@ -66,6 +70,8 @@ public func makeSampleSite(stage: Stage = .fromEnvironment(), url: String = "htt
             case .subscribe: SubscribePage.self
             case .thanks: ThanksPage.self
             case .readers: ReadersPage.self
+            case .signIn: SignInPage.self
+            case .account: AccountPage.self
             }
         },
         layout: SampleLayout(),
@@ -80,6 +86,14 @@ public func makeSampleSite(stage: Stage = .fromEnvironment(), url: String = "htt
         stage: stage
     )
     site.fonts = [.sourceSerif]
-    site.actions = [subscribe]
+    site.actions = [subscribe, signIn, signOut, setPhoto]
+    site.middleware = [findUser]
+    site.requirements = { route in
+        switch route {
+        case .account: [.signedIn]
+        default: []
+        }
+    }
+    site.signIn = { _ in .signIn }
     return site
 }

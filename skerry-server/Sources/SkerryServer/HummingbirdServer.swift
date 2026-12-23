@@ -35,21 +35,35 @@ func makeResponder<Route: Routable>(_ server: SiteServer<Route>) -> CallbackResp
         if let authority = request.head.authority { headers["Host"] = authority }
         // By hand, since an error thrown here, as `collect(upTo:)` does, is sent as a 500.
         var body = ByteBuffer()
-        for try await chunk in request.body {
+        var isCutShort = false
+        let receiver = await server.receiver(
+            method: request.method.rawValue, path: request.uri.path, query: request.uri.query, headers: headers, clientAddress: context.clientAddress
+        )
+        if let receiver {
+            for try await chunk in request.body {
+                guard await receiver.receive(Data(buffer: chunk)) else {
+                    isCutShort = true
+                    break
+                }
+            }
+        }
+        if receiver == nil { for try await chunk in request.body {
             guard body.readableBytes + chunk.readableBytes <= SiteServer<Route>.maxBodySize else {
                 return Response(status: .contentTooLarge, headers: [.contentType: "text/plain; charset=utf-8", .connection: "close"], body: ResponseBody(byteBuffer: ByteBuffer(string: "Content Too Large\n")))
             }
             body.writeImmutableBuffer(chunk)
-        }
+        } }
         let served = await server.respond(
             method: request.method.rawValue,
             path: request.uri.path,
             query: request.uri.query,
             headers: headers,
             body: Data(buffer: body),
-            clientAddress: context.clientAddress
+            clientAddress: context.clientAddress,
+            receiver: receiver
         )
         var fields = HTTPFields()
+        if isCutShort { fields[.connection] = "close" }
         for (name, value) in served.headers {
             if let name = HTTPField.Name(name) { fields.append(HTTPField(name: name, value: value)) }
         }
