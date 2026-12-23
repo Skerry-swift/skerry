@@ -18,7 +18,7 @@ public struct ServedResponse: Sendable {
 }
 
 /// Answers requests for a site: hashed assets, fixed files, generated plumbing files, prerendered and
-/// on-demand pages, the not-found page and the report endpoint. The Hummingbird adapter (SkerryServer, in the skerry-server package)
+/// on-demand pages, the not-found page and the report endpoint. The Hummingbird adapter (SkerryServer)
 /// in `serve(_:host:port:)` is a thin shell around this, so tests need no sockets.
 public struct SiteServer<Route: Routable>: Sendable {
     public let site: Site<Route>

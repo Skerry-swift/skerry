@@ -100,7 +100,7 @@ enum Copy {
         FAQ(question: "Can I deploy to a static host?",
             answer: "Yes. The build writes plain HTML, hashed assets, a sitemap and _headers and _redirects files that Netlify and Cloudflare Pages read. Hosts that read neither get meta tags and meta-refresh pages instead."),
         FAQ(question: "What about pages that need a server?",
-            answer: "Mark a page as an OnDemandPage and serve the site with the optional skerry-server package, built on Hummingbird 2. Prerendered pages are still served from the static build."),
+            answer: "Mark a page as an OnDemandPage and serve the site with Skerry's optional server, built on Hummingbird 2. Prerendered pages are still served from the static build."),
         FAQ(question: "Can I use forms, sign-in and a database?",
             answer: "Yes, on a site with a server. Forms work without JavaScript and check for cross-site posts and spam. Sessions, sign-in rules, file uploads, and SQLite and Postgres are supported too. Skerry has no user accounts of its own, so you bring those."),
         FAQ(question: "Is it ready for production?",

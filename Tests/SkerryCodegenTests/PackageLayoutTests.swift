@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-/// Gap 6: a static-only site compiles without the server stack, which is in skerry-server.
+/// Gap 6: a static-only site compiles without the server stack, which needs the Server trait.
 @Suite("Package layout", .serialized)
 struct PackageLayoutTests {
     static let serverStack = ["Hummingbird", "HummingbirdCore", "NIOCore", "NIOPosix", "NIOSSL", "NIOHTTP2", "Crypto", "X509", "HTTPTypes"]
@@ -17,21 +17,33 @@ struct PackageLayoutTests {
         return URL(fileURLWithPath: swiftc).deletingLastPathComponent().appending(path: "swift").path
     }
 
-    @Test func manifestKeepsTheServerOutOfThePackage() throws {
+    /// With its traits off, the package resolves Elementary alone, so a static site never
+    /// fetches Hummingbird, the database drivers or SwiftNIO.
+    @Test func onlyElementaryIsResolvedWithoutTraits() throws {
         // Its own scratch path: the default .build is locked by the `swift test` running us.
+        let output = BuildHarness.run(try Self.swiftTool(), ["package", "--package-path", BuildHarness.packageRoot.path, "--scratch-path", Self.scratch.path, "show-dependencies", "--format", "flatlist"])
+        let resolved = output.text.split(separator: "\n").map(String.init).filter { !$0.contains(" ") }
+        #expect(output.status == 0 && resolved == ["elementary"], "\(output.text)")
+    }
+
+    #if !Server && !Database
+    /// Forgetting the trait is an error that says which one to turn on.
+    @Test(arguments: [("SkerryServer", "ServerCommand", "Server"), ("SkerryDatabase", "Database", "Database")])
+    func aMissingTraitIsNamed(module: String, type: String, trait: String) throws {
+        let control = "import \(module)\n"
+        let swiftc = try #require(BuildHarness.compiler(passing: control), "\(BuildHarness.diagnose(control))")
+        let output = BuildHarness.typecheck(control + "let used = \(type).self\n", with: swiftc)
+        #expect(output.status != 0 && output.text.contains("Turn on Skerry's \(trait) trait"), "\(output.text)")
+    }
+    #endif
+
+    @Test func manifestKeepsLibvipsOutOfThePackage() throws {
         let output = BuildHarness.run(try Self.swiftTool(), ["package", "--package-path", BuildHarness.packageRoot.path, "--scratch-path", Self.scratch.path, "dump-package"])
         let json = try #require(try JSONSerialization.jsonObject(with: Data(output.text.utf8)) as? [String: Any], "\(output.text)")
-        // The server is in skerry-server, so static-only sites never resolve its graph.
-        let dependencies = "\(json["dependencies"] ?? "")"
-        #expect(dependencies.contains("elementary"))
-        #expect(!dependencies.contains("hummingbird"))
-        #expect(!dependencies.contains("swift-http-types"))
         let targets = (json["targets"] as? [[String: Any]])?.compactMap { $0["name"] as? String } ?? []
-        #expect(!targets.contains("SkerryServer") && !targets.contains("SampleSite"))
         let products = (json["products"] as? [[String: Any]])?.compactMap { $0["name"] as? String } ?? []
-        #expect(products.contains("Skerry") && !products.contains("SkerryServer"))
         // libvips is in skerry-images: a system library's pkg-config tree is evaluated
-        // on every build of a graph that declares it, used or not.
+        // on every build of a graph that declares it, used or not, trait or not.
         #expect(!products.contains("SkerryImages"))
         #expect(!targets.contains { $0.contains("Vips") || $0 == "SkerryImages" }, "\(targets)")
         // Image and Font are in SkerryAssets, which the core does not depend on, so sites

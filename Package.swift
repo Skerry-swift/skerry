@@ -18,15 +18,35 @@ let package = Package(
         // `swift run --package-path <this folder> skerry new my-site` outside one. A tool,
         // not a command plugin: declaring one cost every site 0.33-0.40 s per no-op build.
         .executable(name: "skerry", targets: ["SkerryCLI"]),
-        // The sample site's pages, for the SampleSite executable in skerry-server
+        // The Hummingbird server and databases. Each needs the trait of the same name:
+        // `.package(url: …, traits: ["Server", "Database"])`.
+        .library(name: "SkerryServer", targets: ["SkerryServer"]),
+        .library(name: "SkerryDatabase", targets: ["SkerryDatabase"]),
+        // The sample site's pages, for the executable in Examples/SampleSite
         // and the libvips tests in skerry-images.
         .library(name: "SampleSiteKit", targets: ["SampleSiteKit", "SampleShared"]),
     ],
-    // The Hummingbird server is a separate package, skerry-server, so static-only
-    // sites never resolve Hummingbird's dependency graph. The libvips encoder is another,
-    // skerry-images, so sites without images never evaluate libvips' pkg-config.
+    // Both off by default, so a static site never resolves or compiles Hummingbird, the
+    // database drivers or SwiftNIO: every dependency below that needs a trait is skipped
+    // while it is off. To build or test them here: `swift test --traits Server,Database`.
+    // The libvips encoder is a package of its own, skerry-images, because SwiftPM runs
+    // pkg-config on every build of a graph that declares a system library, trait or not.
+    traits: [
+        .trait(name: "Server", description: "SkerryServer: pages rendered on demand, forms and the JSON API, on Hummingbird 2"),
+        .trait(name: "Database", description: "SkerryDatabase: SQLite and Postgres"),
+        .default(enabledTraits: []),
+    ],
     dependencies: [
         .package(url: "https://github.com/elementary-swift/elementary.git", from: "0.8.2"),
+        // Server
+        .package(url: "https://github.com/hummingbird-project/hummingbird.git", from: "2.27.0"),
+        .package(url: "https://github.com/apple/swift-http-types.git", from: "1.4.0"),
+        // Database
+        .package(url: "https://github.com/vapor/sqlite-nio.git", from: "1.12.0"),
+        .package(url: "https://github.com/vapor/postgres-nio.git", from: "1.29.0"),
+        .package(url: "https://github.com/apple/swift-nio-ssl.git", from: "2.30.0"),
+        .package(url: "https://github.com/apple/swift-nio.git", from: "2.80.0"),
+        .package(url: "https://github.com/apple/swift-log.git", from: "1.6.0"),
     ],
     targets: [
         // Shared module: types both the server and (later) the wasm client use.
@@ -62,6 +82,29 @@ let package = Package(
             dependencies: ["Skerry", .product(name: "Elementary", package: "elementary")]
         ),
 
+        // `serve(_:host:port:)` and `ServerCommand.run(site)`, which is `SiteCommand` with
+        // `serve` wired to Hummingbird. Without its trait it holds only a message saying so.
+        .target(
+            name: "SkerryServer",
+            dependencies: [
+                "Skerry",
+                .product(name: "Hummingbird", package: "hummingbird", condition: .when(traits: ["Server"])),
+                .product(name: "HTTPTypes", package: "swift-http-types", condition: .when(traits: ["Server"])),
+            ]
+        ),
+
+        // SQLite and Postgres behind `context.db`, with migrations and a fresh database per test.
+        .target(
+            name: "SkerryDatabase",
+            dependencies: [
+                "Skerry",
+                .product(name: "SQLiteNIO", package: "sqlite-nio", condition: .when(traits: ["Database"])),
+                .product(name: "PostgresNIO", package: "postgres-nio", condition: .when(traits: ["Database"])),
+                .product(name: "NIOSSL", package: "swift-nio-ssl", condition: .when(traits: ["Database"])),
+                .product(name: "Logging", package: "swift-log", condition: .when(traits: ["Database"])),
+            ]
+        ),
+
         // A dependency-free HTTP/1.1 server on POSIX sockets for localhost only, behind the
         // tool's `preview` and `dev`: it serves a built folder with its _headers
         // and _redirects applied the way Cloudflare Pages and Netlify do. Skerry does not
@@ -78,7 +121,7 @@ let package = Package(
         .executableTarget(name: "SkerryCodegen", dependencies: ["SkerryCodegenCore"]),
         .plugin(name: "SkerryPlugin", capability: .buildTool(), dependencies: ["SkerryCodegen"]),
 
-        // Sample site. Its executable, which serves, is in skerry-server.
+        // Sample site. Its executable is a package of its own, Examples/SampleSite.
         .target(
             name: "SampleShared",
             dependencies: ["SkerryShared"],
@@ -103,14 +146,32 @@ let package = Package(
         .testTarget(
             name: "SkerryCodegenTests",
             // Skerry and the codegen tool are built first so the compile-check and
-            // import-check tests can run against them.
-            dependencies: ["SkerryCodegenCore", "SkerryShared", "Skerry", "SkerryCodegen"],
+            // import-check tests can run against them, the server and database for their
+            // message about a missing trait.
+            dependencies: ["SkerryCodegenCore", "SkerryShared", "Skerry", "SkerryCodegen", "SkerryServer", "SkerryDatabase"],
             exclude: ["Fixtures"]
         ),
         .testTarget(
             name: "SampleSiteTests",
             dependencies: ["SampleSiteKit", "SampleShared", "Skerry", "SkerryTesting", "SkerryAssets", "SkerryActions"],
             exclude: ["__Snapshots__"]
+        ),
+        // The sample site over real sockets, through Hummingbird. Empty without the trait.
+        .testTarget(
+            name: "SkerryServerTests",
+            dependencies: [
+                "SkerryServer", "SampleSiteKit", "SkerryActions", "SkerryAssets",
+                .product(name: "Hummingbird", package: "hummingbird", condition: .when(traits: ["Server"])),
+                .product(name: "HummingbirdTesting", package: "hummingbird", condition: .when(traits: ["Server"])),
+            ]
+        ),
+        // Empty without the trait.
+        .testTarget(
+            name: "SkerryDatabaseTests",
+            dependencies: [
+                "SkerryDatabase", "Skerry", "SkerryActions",
+                .product(name: "NIOCore", package: "swift-nio", condition: .when(traits: ["Database"])),
+            ]
         ),
     ]
 )

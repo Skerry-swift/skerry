@@ -1,3 +1,4 @@
+#if Server
 import Foundation
 import Hummingbird
 import HummingbirdTesting
@@ -206,3 +207,4 @@ struct SubscribeFormTests {
         #expect(throws: SiteBuildError.self) { try SiteServer(site: site, prebuilt: out.appending(path: "dist")) }
     }
 }
+#endif

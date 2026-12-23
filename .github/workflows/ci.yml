@@ -1,6 +1,7 @@
 # Linux CI for the Skerry packages (DESIGN.md: "add a Linux CI job before phase 2").
 # The core package is the top of the repository, the libvips image encoder in skerry-images/,
-# the databases in skerry-database/, and the Hummingbird server, with the sample site's executable, in skerry-server/;
+# and the sample site's executable in Examples/SampleSite/. The Hummingbird server and the
+# databases are in the core package behind the Server and Database traits;
 # benchmarks/ and the spikes are not built here.
 name: CI
 
@@ -70,8 +71,9 @@ jobs:
       - run: swift build --build-tests
       - run: swift test --skip-build
 
-  # Every database test on SQLite and on a real Postgres.
-  linux-database:
+  # The core package with its traits on: form posts through Hummingbird, in development and
+  # from a production build, and every database test on SQLite and on a real Postgres.
+  linux-traits:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     container: swift:6.4
@@ -81,52 +83,44 @@ jobs:
         env:
           POSTGRES_PASSWORD: skerry
         options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
-    defaults:
-      run:
-        working-directory: skerry-database
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/cache@v4
         with:
-          path: skerry-database/.build
-          key: swift-6.4-database-${{ runner.os }}-${{ hashFiles('skerry-database/Package.resolved', 'Package.resolved') }}
+          path: .build
+          key: swift-6.4-traits-${{ runner.os }}-${{ hashFiles('Package.swift', 'Examples/SampleSite/Package.resolved') }}
           restore-keys: |
-            swift-6.4-database-${{ runner.os }}-
+            swift-6.4-traits-${{ runner.os }}-
 
-      - run: for i in 1 2 3 4 5; do apt-get update -qq $APT && break; [ $i = 5 ] && exit 1; sleep 20; done && apt-get install -y -qq --no-install-recommends $APT zlib1g-dev
+      - run: for i in 1 2 3 4 5; do apt-get update -qq $APT && break; [ $i = 5 ] && exit 1; sleep 20; done && apt-get install -y -qq --no-install-recommends $APT zlib1g-dev brotli
 
-      - run: swift build --build-tests
-      - run: swift test --skip-build
+      - run: swift build --build-tests --traits Server,Database
+      - run: swift test --skip-build --traits Server,Database
         env:
           SKERRY_TEST_POSTGRES: postgres://postgres:skerry@postgres:5432/postgres?sslmode=disable
 
-  # The server package depends on the core package by path, so it builds that package too.
-  linux-server:
+  # The sample site end to end: codegen plugin, static build, sitemap and budgets, with
+  # images encoded by libvips.
+  linux-sample:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     container: swift:6.4
     defaults:
       run:
-        working-directory: skerry-server
+        working-directory: Examples/SampleSite
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/cache@v4
         with:
-          path: skerry-server/.build
-          key: swift-6.4-server-${{ runner.os }}-${{ hashFiles('skerry-server/Package.resolved', 'Package.resolved', 'skerry-images/Package.resolved') }}
+          path: Examples/SampleSite/.build
+          key: swift-6.4-sample-${{ runner.os }}-${{ hashFiles('Examples/SampleSite/Package.resolved') }}
           restore-keys: |
-            swift-6.4-server-${{ runner.os }}-
+            swift-6.4-sample-${{ runner.os }}-
 
       - run: for i in 1 2 3 4 5; do apt-get update -qq $APT && break; [ $i = 5 ] && exit 1; sleep 20; done && apt-get install -y -qq --no-install-recommends $APT zlib1g-dev brotli libvips-dev libheif-plugin-aomenc
 
-      - run: swift build --build-tests
-
-      # Form posts through Hummingbird, in development and from a production build.
-      - run: swift test --skip-build
-
-      # The sample site end to end: codegen plugin, static build, sitemap and budgets.
       - run: swift run SampleSite build --out dist
         env:
           SKERRY_STAGE: production

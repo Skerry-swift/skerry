@@ -47,7 +47,7 @@ power() { pmset -g batt | head -1 | grep -q "AC Power" && echo ac || echo batter
 # build_sample <dist> <image cache>: the sample site on this Mac
 build_sample() {
     rm -rf "$1" "$2"
-    (cd skerry-server &&
+    (cd Examples/SampleSite &&
      env "${SITE_ENV[@]}" swift run -c release SampleSite build --out "$1" --image-cache "$2") 2>&1 | tee -a "$LOG" ||
         fail "macOS sample build"
 }
@@ -75,7 +75,7 @@ for step in $STEPS; do
         # The build directory is a volume and the image cache is under $OUT, so the Linux
         # build does not touch the Mac's .build folders or image cache.
         docker run --rm -v "$ROOT:/src" -v "$OUT:/out" -v skerry-gate-linux-build:/build \
-            -w /src/skerry-server -e SKERRY_STAGE=production -e SITE_URL=https://fieldnotes.example \
+            -w /src/Examples/SampleSite -e SKERRY_STAGE=production -e SITE_URL=https://fieldnotes.example \
             -e DEBIAN_FRONTEND=noninteractive swift:6.4 bash -c '
                 apt-get update -qq && apt-get install -y -qq --no-install-recommends \
                     zlib1g-dev brotli libvips-dev libheif-plugin-aomenc >/dev/null &&

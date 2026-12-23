@@ -60,7 +60,7 @@ struct PreviewTests {
         #expect(await SiteCommand.run(site, arguments: ["deploy"]) == 64)
     }
 
-    /// A site with a server (skerry-server's `ServerCommand`) keeps `dev`, rendering on
+    /// A site with a server (`ServerCommand`) keeps `dev`, rendering on
     /// request in the development stage on port 4321.
     @Test func devWithAServerRendersOnRequest() async {
         actor Calls { var served: [(String, Int, Stage)] = []; func add(_ call: (String, Int, Stage)) { served.append(call) } }

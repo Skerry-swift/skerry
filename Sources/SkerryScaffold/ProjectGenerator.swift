@@ -1,7 +1,7 @@
 import Foundation
 
 /// The project templates `skerry new` can write. Every one is static-only: it depends
-/// on Skerry alone, never on skerry-server.
+/// on Skerry alone, never on its Server trait.
 public enum ProjectTemplate: String, CaseIterable, Sendable {
     case landing, blog, docs, app
 

@@ -4,7 +4,7 @@ import Testing
 
 /// `skerry dev` and `build` find the site in `swift package describe --type json`.
 /// The fixtures keep the fields SwiftPM 6.4 prints for a static site and for a site with
-/// a server whose SkerryServer is a target of the same package (skerry-server).
+/// a server whose SkerryServer is a target of the same package.
 @Suite("site executables from swift package describe")
 struct SitePackageTests {
     static let staticSite = #"""
@@ -18,7 +18,7 @@ struct SitePackageTests {
     """#
 
     static let serverSite = #"""
-    {"name": "skerry-server", "products": [
+    {"name": "site-with-server", "products": [
       {"name": "SkerryServer", "type": {"library": ["automatic"]}, "targets": ["SkerryServer"]},
       {"name": "SampleSite", "type": {"executable": null}, "targets": ["SampleSite"]},
       {"name": "migrate", "type": {"executable": null}, "targets": ["Migrate"]}],

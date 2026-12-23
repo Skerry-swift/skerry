@@ -1,3 +1,4 @@
+#if Database
 import Foundation
 
 /// A value a query sends or a row holds.
@@ -283,3 +284,4 @@ enum SQLDate {
         return try? whole.parse(text.replacingOccurrences(of: " ", with: "T") + "Z")
     }
 }
+#endif

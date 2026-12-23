@@ -124,7 +124,7 @@ public struct ExtensionBuildResult: Sendable {
 
 /// Something that belongs to a site and can reach its extensions: the contexts that a page's
 /// `load` and an action's handler get. Extension modules add their own properties to it, as
-/// skerry-database adds `context.db`.
+/// SkerryDatabase adds `context.db`.
 public protocol SiteContext: Sendable {
     var stage: Stage { get }
     func siteExtension<T: SiteExtension>(_ type: T.Type) -> T?

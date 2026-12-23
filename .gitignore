@@ -9,7 +9,7 @@
 dist/
 # Encoded image cache (skerry build)
 .skerry-build*/
-# Development database (skerry-database)
+# Development database (SkerryDatabase)
 .skerry/
 
 # Node / Astro

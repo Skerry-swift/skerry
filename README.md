@@ -71,14 +71,12 @@ Then open http://127.0.0.1:4321/. The other templates are `blog`, `docs` and `ap
 
 | Folder | What it is |
 | --- | --- |
-| [`Sources/`](Sources) | The framework and the `skerry` command |
+| [`Sources/`](Sources) | The framework, with the server and databases behind the `Server` and `Database` traits, and the `skerry` command |
 | [`docs/`](docs) | The guide, and a record of how each part was built |
-| [`Examples/`](Examples) | The sample site's pages, and a CI workflow for your own site |
-| [`skerry-server/`](skerry-server) | The Hummingbird server, for pages rendered on demand |
+| [`Examples/`](Examples) | The sample site, and a CI workflow for your own site |
 | [`skerry-images/`](skerry-images) | Image encoding with libvips |
-| [`skerry-database/`](skerry-database) | SQLite and Postgres |
 | [`landing-page/`](landing-page) | The source of [skerry-swift.github.io](https://skerry-swift.github.io/), built with Skerry |
-| [`DESIGN.md`](DESIGN.md) | The full design, built or not. It still uses the old name, swift-astro |
+| [`DESIGN.md`](DESIGN.md) | The full design, built or not |
 | [`benchmarks/`](benchmarks), [`schema-spike/`](schema-spike), [`wasm-size/`](wasm-size) | Measurements behind design decisions |
 
 ## Taking part

@@ -1,3 +1,4 @@
+#if Database
 import Foundation
 internal import Logging
 internal import NIOSSL
@@ -159,3 +160,4 @@ private struct PostgresLoan: DatabaseConnection {
         }
     }
 }
+#endif

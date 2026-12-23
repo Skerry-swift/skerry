@@ -1,3 +1,4 @@
+#if Database
 import Foundation
 import NIOCore
 import Skerry
@@ -277,3 +278,4 @@ struct DatabaseTests {
         #expect(DatabaseExtension(database: Database(url: secret("DATABASE_URL", "nope"))).problems(stage: .development, serving: false)[0].contains("DATABASE_URL"))
     }
 }
+#endif

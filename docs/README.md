@@ -111,7 +111,7 @@ The rest of this README is the framework's design record: what each phase built,
 
 > **Compatibility note (phase 1 leftovers).** `ul`, `ol` and `li` are now typed: `li` is not `HTML`, so it compiles only directly inside `ul { }` or `ol { }`, and those take only `li`. Build items with `for` loops; `ForEach { li … }` and `li` outside a list no longer compile. `Site(...)` gained `error:` and `staticHeaders:`, both with defaults. The `_headers` file now sets `Cache-Control` per page instead of on `/*`. `routes.manifest`, `PrerenderedPage` and the rest of `Site` are unchanged.
 
-This package is phases 1 and 2 of the framework described in [`../DESIGN.md`](../DESIGN.md). Phase 2 (assets) adds responsive images encoded with libvips and self-hosted fonts with metric-matched fallbacks; see [Images and fonts](#images-and-fonts-phase-2). Phase 1 covers pages, typed routes, head and SEO metadata, and one JSON-LD `@graph` per page. It also has a static build, `sitemap.xml`, `robots.txt`, security headers and a Hummingbird 2 server (in the sibling package [`../skerry-server`](../skerry-server)), plus the later phase 1 additions: route history, typed fragments, budgets and conditional requests. The client and Wasm targets come in phase 5, and the `wasm-split-spike/` folder is a separate spike.
+This package is phases 1 and 2 of the framework described in [`../DESIGN.md`](../DESIGN.md). Phase 2 (assets) adds responsive images encoded with libvips and self-hosted fonts with metric-matched fallbacks; see [Images and fonts](#images-and-fonts-phase-2). Phase 1 covers pages, typed routes, head and SEO metadata, and one JSON-LD `@graph` per page. It also has a static build, `sitemap.xml`, `robots.txt`, security headers and a Hummingbird 2 server (behind the package's `Server` trait), plus the later phase 1 additions: route history, typed fragments, budgets and conditional requests. The client and Wasm targets come in phase 5, and the `wasm-split-spike/` folder is a separate spike.
 
 ## Run it
 
@@ -151,22 +151,22 @@ swift build
 swift test
 ```
 
-The sample site's executable serves, so it lives in the server package, `../skerry-server`; its pages (`SampleSiteKit`) and tests are in the core package. From the top of the repository, write the sample site to `dist/`:
+The sample site's executable is a package of its own, [`Examples/SampleSite`](../Examples/SampleSite), because it encodes images with libvips; its pages (`SampleSiteKit`) and tests are in the core package. From the top of the repository, write the sample site to `dist/`:
 
 ```bash
-swift run --package-path skerry-server SampleSite build
+swift run --package-path Examples/SampleSite SampleSite build
 ```
 
 Development server: renders every route, prerendered and on-demand, on each request, so edits show without a build:
 
 ```bash
-swift run --package-path skerry-server SampleSite serve --port 8080
+swift run --package-path Examples/SampleSite SampleSite serve --port 8080
 ```
 
 Production server: serves the prebuilt `dist/` for prerendered routes and renders only on-demand routes. Run `build` first; `--dist` defaults to `dist`:
 
 ```bash
-SKERRY_STAGE=production SESSION_KEY="$(openssl rand -base64 32)" swift run --package-path skerry-server SampleSite serve --dist dist
+SKERRY_STAGE=production SESSION_KEY="$(openssl rand -base64 32)" swift run --package-path Examples/SampleSite SampleSite serve --dist dist
 ```
 
 - `build --out <dir>` writes to another directory. The builder only touches directories it created, which it recognises by the `.skerry-build` marker file. It updates them in place: unchanged files are left alone, and files a previous build wrote that this one did not are removed.
@@ -183,7 +183,7 @@ SKERRY_STAGE=production SESSION_KEY="$(openssl rand -base64 32)" swift run --pac
 
 Compiling is the slow part of a skerry build: a cold release compile of the 5,000-post benchmark site takes about 15–18 s on an M5. Rendering is fast once compiled. Two habits keep the compile out of the way.
 
-**While editing, run a debug build of the server.** `swift run SampleSite serve` (from `../skerry-server`) builds in debug (the SwiftPM default) and renders each page when it's requested. On the benchmark site:
+**While editing, run a debug build of the server.** `swift run SampleSite serve` (from `Examples/SampleSite`) builds in debug (the SwiftPM default) and renders each page when it's requested. On the benchmark site:
 
 | | Debug | Release |
 | --- | --- | --- |
@@ -225,6 +225,7 @@ A restored cache compiles nothing that hasn't changed, even though a fresh check
 | Load the package graph alone (`show-dependencies`) | 4.1–4.8 s (one run 6.7 s) | 0.9–1.1 s |
 
 - **Hummingbird's dependency graph was the biggest fixed cost**, so the server now lives in its own package. The benchmark site never imports the server, but SwiftPM still resolved and evaluated the manifests of the 24 packages Hummingbird and swift-http-types bring in, on every build where its manifest cache missed. A static-only site now saves about 0.9 s on every build and about 4 s whenever manifests are re-read. A site that serves depends on both packages and still pays that cost.
+- **Back in this package, behind a trait (2026-12-23).** The server and databases returned as targets whose dependencies are skipped while their traits are off. The benchmark site still resolves two packages, and its builds take as long as with separate packages: medians of six, before and after, are 1.5 s and 1.5 s for a no-op, 3.6 s and 3.5 s for a one-line edit, and 2.9 s and 3.0 s with manifests re-read; one cold compile took 30.4 s and 30.3 s. These ran on AC power with other work on the machine, interleaved, so compare them with each other and not with the table.
 - **Earlier figures.** The proposal measured a trimmed copy of the package without the server: no-op 0.8–1.3 s, edit 2.0–2.2 s. The real split lands close to that. The earlier script never restored `Pages.swift` between edits, so a second round in the same site directory redeclares a constant and every edit build fails early; if the earlier second round reused its directory, its edit times are too low. The script now restores the file before each edit and marks failed builds; the raw results are in [`benchmarks/results-after-fixes/server-split-after.txt`](../benchmarks/results-after-fixes/server-split-after.txt).
 - **The codegen plugin is not the cost.** The tool runs in under 10 ms. Building it takes about 4 s from scratch, in parallel with larger modules, so shipping it prebuilt would save at most a second or two of a cold build.
 - **The compile itself is small.** The site's own module compiles and links in well under a second; most of an edit build is SwiftPM planning and the plugin sandbox.
@@ -233,24 +234,30 @@ A content-only change, once phase 4's collections load Markdown at build time, n
 
 ## Layout
 
-Three packages. A static-only site depends on this one, `skerry`, uses the `Skerry` product and calls `SiteCommand.run(site)`, which can `build`. The localhost server behind `dev` and `preview` is in the `skerry` tool, not in the site, so a static site never compiles it. A site that also serves depends on the sibling package `skerry-server` as well, uses its `SkerryServer` product and calls `ServerCommand.run(site)` instead; the sample's executable does this. Keeping the server in its own package keeps Hummingbird, SwiftNIO (with SSL and HTTP/2), swift-crypto and swift-certificates out of static-only builds, and also keeps SwiftPM from resolving and loading the manifests of their 24 packages on every build (see "Where the rest of an incremental build goes"). Sites that render `Image` also depend on `skerry-images`, for the libvips encoder. It is a package of its own because SwiftPM evaluates a system library's pkg-config tree on every build of any package graph that declares it, used or not: with the encoder in this package, every site's no-op build took about 2 s longer, images or not. `PackageLayoutTests` checks that this package's manifest has no Hummingbird, swift-http-types or libvips target, and builds the static sample kit in its own scratch directory, failing if any server-stack module is compiled.
+Two packages. A static-only site depends on `skerry`, uses the `Skerry` product and calls `SiteCommand.run(site)`, which can `build`. The localhost server behind `dev` and `preview` is in the `skerry` tool, not in the site, so a static site never compiles it. A site that also serves turns on the package's `Server` trait, uses the `SkerryServer` product and calls `ServerCommand.run(site)` instead; the sample's executable does this. A site with a database turns on `Database` and uses `SkerryDatabase`:
+
+```swift
+.package(path: "../skerry", traits: ["Server", "Database"]),
+```
+
+Without its trait, each product holds only an error saying which trait to turn on. The traits keep Hummingbird, SwiftNIO (with SSL and HTTP/2), swift-crypto and swift-certificates out of static-only builds, and also keeps SwiftPM from resolving and loading the manifests of their packages on every build (see "Where the rest of an incremental build goes"). Sites that render `Image` also depend on the second package, `skerry-images`, for the libvips encoder. A trait is not enough there, because SwiftPM evaluates a system library's pkg-config tree on every build of any package graph that declares it, used or not: with the encoder in this package, every site's no-op build took about 2 s longer, images or not. `PackageLayoutTests` checks that the package resolves only Elementary with its traits off and has no libvips target, and builds the static sample kit in its own scratch directory, failing if any server-stack module is compiled.
 
 | Target | Role |
 | --- | --- |
 | `SkerryShared` | Shared module, no Foundation: `Routable`, `Rendering` (`.prerender` / `.onDemand`), `RouteLocation`, route history, `Fragment`/`PageAnchor`, percent-encoding, SHA-256 |
 | `Skerry` | Core and static build, with no networking dependencies, and a `SiteExtension` point that feature modules such as `SkerryAssets` plug into: `PrerenderedPage`, `OnDemandPage`, `PageMeta`, `PageKind` JSON-LD and `extraSchema:` nodes, `Site`, typed elements, layout primitives, `RawHTML(unsafe:)`, the static builder, sitemap, robots, security headers, budgets, the socket-free `SiteServer` (development and prebuilt), and `SiteCommand` (`build`). Static-only sites depend on this alone. |
-| `SkerryServer` (package `../skerry-server`) | The Hummingbird 2 HTTP server: `serve(_:host:port:)` and `ServerCommand.run(site)`, which is `SiteCommand` with `serve` wired up. Add the package only for `serve` or on-demand routes in production. It depends on this package by path and brings Hummingbird, SwiftNIO and swift-http-types. |
+| `SkerryServer` (trait `Server`) | The Hummingbird 2 HTTP server: `serve(_:host:port:)` and `ServerCommand.run(site)`, which is `SiteCommand` with `serve` wired up. Turn the trait on only for `serve` or on-demand routes in production. It brings Hummingbird, SwiftNIO and swift-http-types. |
 | `CZlib` | System zlib, for budget measurement where brotli is unavailable |
 | `SkerryAssets` | `Image`, `ImageAsset`, `FontFamily`, `FontFile`, the encoded-variant cache and the asset build and server steps, plugged into the core as a `SiteExtension`. Only sites with an `Assets/` folder depend on it. Also `PlaceholderImageEncoder`, for building sites with images in tests without libvips |
 | `SkerryActions` | `Form`, `Action`, `FormInput`, `FormError`, `Session`, the CSRF and spam checks and the form enhancer, plugged into the core as a `SiteExtension`. Only sites whose on-demand pages take form posts depend on it |
-| `SkerryDatabase` (package `../skerry-database`) | `context.db`: SQLite and Postgres, migrations and temporary databases for tests, in its own package so only sites with a database resolve the drivers and SwiftNIO |
+| `SkerryDatabase` (trait `Database`) | `context.db`: SQLite and Postgres, migrations and temporary databases for tests, behind a trait so only sites with a database resolve the drivers and SwiftNIO |
 | `SkerryImages` + `CVips` (package `../skerry-images`) | The libvips encoder (`site.imageEncoder = .libvips`), in its own package so only sites with images link libvips or evaluate its pkg-config. `CVips` is the system library through pkg-config, with a header of small inline C functions, because libvips takes its options as variadic arguments that Swift cannot pass |
 | `SkerryTesting` | `render(_:at:in:)`, `checkEveryRoute(_:)`, `SchemaOrgValidator`, `snapshotMismatch(_:named:)` |
 | `SkerryHTTP` | A dependency-free HTTP/1.1 server on POSIX sockets for localhost, and `StaticSitePreview`, which serves a built folder with its `_headers` and `_redirects` applied as Cloudflare Pages does. Only the `skerry` tool depends on it; `Skerry` does not, so sites never compile it |
 | `SkerryScaffold` + `SkerryCLI` (product `skerry`) | The project templates and the `skerry` tool: `new <name> --template landing\|blog\|docs\|app`, and in a project `dev`, `build` and `preview`, plus `templates`. It does not depend on `Skerry`, so it builds in seconds |
 | `SkerryPlugin` + `SkerryCodegen` + `SkerryCodegenCore` | Build-tool plugin, no macros and no swift-syntax. Per target it generates the route enum from `routes.manifest`, `PublicAsset` symbols (content hash, SRI `integrity`, hashed `/_skerry/` URL) from `Public/`, `ImageAsset` and `FontFile` symbols from `Assets/` (dimensions and font metrics read in Swift), and the `Link`/`PageMeta` typealiases; it fails the build on a disallowed `import Elementary` |
 | `Examples/SampleShared` | The sample's `routes.manifest` (the generated `Route` enum), route history and posts, which a future client target can share |
-| `Examples/SampleSiteKit`, `../skerry-server/Examples/SampleSite` | The sample site: home (collection), three posts (articles), about (profile), search, subscribe, readers, sign-in and account (on-demand), the thanks page, not-found. The kit is a library product here so the executable in the server package can use it |
+| `Examples/SampleSiteKit`, `Examples/SampleSite` | The sample site: home (collection), three posts (articles), about (profile), search, subscribe, readers, sign-in and account (on-demand), the thanks page, not-found. The kit is a library product here so its executable, a package of its own, can use it |
 
 ## Authoring in brief
 
@@ -697,7 +704,7 @@ The last column has one figure per run. Phase 2 on its own costs a site without 
 
 ## Forms and actions (phase 3a)
 
-A form is an input type, an error enum and an action. Add the `SkerryActions` product to the site's target; posts need a server, so the site also uses `skerry-server`.
+A form is an input type, an error enum and an action. Add the `SkerryActions` product to the site's target; posts need a server, so the site also turns on the `Server` trait and uses `SkerryServer`.
 
 ```swift
 import SkerryActions
@@ -739,7 +746,7 @@ Form(subscribe) { form in form.field(\.email); SubmitButton("Subscribe") }   // 
 
 | Gate | Held by |
 | --- | --- |
-| The sample's form works without JavaScript and through the enhancer, from one handler, in `dev` and production, through Hummingbird | `SubscribeFormTests.theGate` in `../skerry-server`, over real sockets |
+| The sample's form works without JavaScript and through the enhancer, from one handler, in `dev` and production, through Hummingbird | `SubscribeFormTests.theGate`, over real sockets |
 | Cross-site posts, posts without a token, a filled honeypot, a too-fast post and a burst are refused | The same test, and `ActionsTests` |
 | The error is announced and its field focused | Markup in both suites; the focus itself was checked by hand in Chromium, with the enhancer and with a native submit (2026-12-22) |
 | The enhancer is the only script the CSP allows, and counts toward the JS budget | `ActionsTests` |
@@ -784,7 +791,7 @@ try await context.cache.invalidate(Tag.product(id))
 
 ## Databases (phase 3b)
 
-Add the `skerry-database` package. It is not an ORM: you write SQL.
+Turn on the `Database` trait and add the `SkerryDatabase` product. It is not an ORM: you write SQL.
 
 ```swift
 import SkerryDatabase
@@ -809,7 +816,7 @@ try await context.db.transaction { … }                     // queries inside j
 
 | Gate | Held by |
 | --- | --- |
-| A JSON call and a form post reach one handler with the same checks | `GateTests` in `../skerry-database`, `ActionsAPITests`, and `SubscribeFormTests.theAPIAndTheCache` through Hummingbird |
+| A JSON call and a form post reach one handler with the same checks | `GateTests`, `ActionsAPITests`, and `SubscribeFormTests.theAPIAndTheCache` through Hummingbird |
 | A bearer call skips CSRF and a cookie call does not | `GateTests`, `ActionsAPITests` |
 | An on-demand page reads a database and is invalidated by tag | `GateTests`, on SQLite and, in CI's `linux-database` job, on Postgres |
 
@@ -941,7 +948,7 @@ These fixes come from the 5,000-page benchmark (`../benchmarks/RESULTS.md`, "ske
 | 3. Quadratic lookup | routes are looked up by path in a dictionary, and each route's path is computed once | covered by `ManyBlobTests` at 4,200 pages |
 | 4. Date formatters per call | ISO 8601 and HTTP dates are formatted by hand from `gmtime_r`; the display `DateFormatter` is cached per language behind a lock | `DateFormattingTests` (matches `ISO8601DateFormatter`; 200 concurrent calls) |
 | 5. Pipeline shape | <ul><li>pages render on every core (`StaticBuilder.concurrency`), with results kept in route order;</li><li>each page is written as soon as it renders, without `.atomic`;</li><li>a file is skipped when its ETag (pages) or bytes (other files) match;</li><li>files the previous build wrote and this one did not are removed.</li></ul>`dist/` is no longer deleted. The page index is marked incomplete while a build runs, and the production server refuses an incomplete build. | `PipelineTests` (identical output at concurrency 1 and 16; unchanged files keep their mtime; stale files removed; failed build marks the index) |
-| 6. Server in every build | Hummingbird moved to the `SkerryServer` target and product, and later to its own package, `../skerry-server` (see Layout) | `PackageLayoutTests` |
+| 6. Server in every build | Hummingbird moved to the `SkerryServer` target and product, then to its own package, and on 2026-12-23 behind the `Server` trait (see Layout) | `PackageLayoutTests` |
 
 ## JSON-LD validation (phase 1 gate)
 
@@ -959,7 +966,7 @@ Result: every sample page passes with no errors. The only warning is "Google rec
 
 **Limits of this check.** The type and property table is a hand-written subset of schema.org, covering only the types Skerry emits. Google's rules come from memory of Search Central and were not re-checked against the current docs. **No online validator was run**, since that means submitting the pages to a third-party service. To get a second opinion:
 
-1. Run `swift run --package-path skerry-server SampleSite build`.
+1. Run `swift run --package-path Examples/SampleSite SampleSite build`.
 2. Paste the `<script type="application/ld+json">` block from `dist/index.html`, `dist/about/index.html` and `dist/posts/typed-routes/index.html` into https://validator.schema.org and https://search.google.com/test/rich-results (code snippet mode).
 3. Expect 0 errors. The Rich Results Test should show "Article" for posts and may warn about the missing `image`.
 
@@ -968,7 +975,7 @@ Result: every sample page passes with no errors. The only warning is "Google rec
 The first-hour path in Getting started rests on four commands (DESIGN.md, Developer tooling; Adoption, item 1).
 
 - **`new`.** The `skerry` tool writes a project from one of four templates: `landing`, `blog`, `docs` and `app`. Each has `Package.swift` with the build plugin applied, `routes.manifest`, `main.swift`, a layout built with the layout primitives, two to four pages, a stylesheet for colors and type, a test target using `SkerryTesting`, `.gitignore` and a README that explains each file. All four are static-only. The templates are resource files in `Sources/SkerryScaffold/Templates/`: `common/` plus one folder per template, with `__Target__` in paths and `{{Target}}`-style placeholders in text.
-- **`dev`.** `swift run skerry dev` builds the site in debug, runs its `build` into `.build/skerry-dev/` in the development stage (unless `SKERRY_STAGE` says otherwise), and serves that folder on port 4321 with the tool's preview server. It polls `Sources/` and `Package.swift` every 0.7 s and builds again on a change. The server stays up, because it reads the files and both rule files on every request, so a new build shows on the next reload. A failed build leaves the previous output being served. `--host` and `--port` go to the server; other options, such as `--image-cache`, go to `build`. A static-only site's executable has no server: `swift run MySite dev` and `preview` exit with the command to use, and `serve` says the site was built without a server, as before. A site with skerry-server (`ServerCommand`) keeps `dev`, which renders every route per request through Hummingbird on port 4321, so on-demand routes work; the tool sees `SkerryServer` among the product's dependencies and restarts that process after each rebuild instead.
+- **`dev`.** `swift run skerry dev` builds the site in debug, runs its `build` into `.build/skerry-dev/` in the development stage (unless `SKERRY_STAGE` says otherwise), and serves that folder on port 4321 with the tool's preview server. It polls `Sources/` and `Package.swift` every 0.7 s and builds again on a change. The server stays up, because it reads the files and both rule files on every request, so a new build shows on the next reload. A failed build leaves the previous output being served. `--host` and `--port` go to the server; other options, such as `--image-cache`, go to `build`. A static-only site's executable has no server: `swift run MySite dev` and `preview` exit with the command to use, and `serve` says the site was built without a server, as before. A site with a server (`ServerCommand`) keeps `dev`, which renders every route per request through Hummingbird on port 4321, so on-demand routes work; the tool sees `SkerryServer` among the product's dependencies and restarts that process after each rebuild instead.
     - *Why the site has no server.* The first version put `dev` in `SiteCommand`, rendering every route per request through `SkerryHTTP`. That made the `Skerry` core depend on the server, so every site compiled it, production builds included: 0.46 s (3%) of a cold compile of the benchmark site on an M5, 4.1 s (8%) in the `swift:6.4` image on 4 cores (see Phase 2 gate). Rendering on request bought nothing a static-only site needs, since all its routes are prerendered and a build of the templates takes 0.6 s in debug.
     - *Why a tool and not a command plugin.* `dev`, `build` and `preview` were first `swift package --disable-sandbox astro …`, through an `AstroCommand` plugin. Declaring that plugin cost every site 0.33–0.40 s on every no-op build on macOS, a third of a 1.1 s no-op, though a build never runs it (Phase 2 gate, runs D to H). The tool does what the plugin did without SwiftPM's plugin API: it finds the site's executable, and whether it links `SkerryServer`, in `swift package describe --type json`, and builds with `swift build --product` and `--show-bin-path`. `swift run` releases the build lock before the tool starts, so its own `swift build` calls work. That also drops `--disable-sandbox`, and `swift build` in another terminal no longer waits for the whole `dev` session.
 - **`build`.** `swift run skerry build` builds the site's executable in release and runs `build --out dist`, passing the environment (`SITE_URL`, `SKERRY_STAGE`) through. With several site executables, `--product` picks one, for `dev` too.
@@ -1065,7 +1072,7 @@ The first-hour path in Getting started rests on four commands (DESIGN.md, Develo
 30. **Assets are a module of their own, `SkerryAssets`, set up through properties.** DESIGN.md has `Image` and `Font` among the core built-ins and configures fonts with `Site(fonts:)`. Here they live in the `SkerryAssets` target, which the core reaches through a small `SiteExtension` point: records a page makes while rendering, head preloads per page type, a build step that writes files and returns budget contributors, sitemap images, and server responses. Sites without assets don't import the module, so they don't compile it.
     - **Settings are properties on `Site`, not initializer parameters:** `site.fonts`, `site.images`, `site.imageEncoder` and `site.imageCacheDirectory`. Another module cannot add parameters to `Site`'s initializer.
     - **Pages that preload fonts conform to `UsesFonts`:** `struct PostPage: PrerenderedPage, UsesFonts { static let fonts … }`. Another module cannot add a requirement to `PageContent`.
-    - **The libvips encoder is a third package, `skerry-images`.** With its system library declared in this package, SwiftPM evaluated libvips' pkg-config on every build of every site, costing about 2 s per build. `SkerryImages` re-exports `SkerryAssets`.
+    - **The libvips encoder is a package of its own, `skerry-images`.** With its system library declared in this package, SwiftPM evaluated libvips' pkg-config on every build of every site, costing about 2 s per build. `SkerryImages` re-exports `SkerryAssets`.
     - **`PlaceholderImageEncoder` is in `SkerryAssets`,** so `SkerryTesting` stays free of asset code. The sample's pages (`SampleSiteKit`) set no encoder: the sample's executable sets `.libvips`, and the sample tests set the placeholder.
 31. **The image cache is `.skerry-build/images/` in the working directory.** The output directory's marker *file* is also named `.skerry-build`, inside `dist/`. Same name, different places. The cache stays outside `dist/`, so it survives a clean output and CI can cache it on its own.
 32. **Image budgets** count each critical-path image as its largest variant in the best format, a worst case for a wide screen, since the build cannot know the viewport. Lazy images are reported but not budgeted. Preloaded fonts count as requests, not bytes: `Budget` has no font field.
@@ -1076,10 +1083,10 @@ The first-hour path in Getting started rests on four commands (DESIGN.md, Develo
     - **A large generated file.** Image symbols are computed properties that index into one raw string, the `ImageAssetTable`, which is parsed at first use, rather than one `ImageAsset(...)` initializer call per image. With 5,000 images the old form cost about 20 s and 2.2 GB of compiling on every edit; the table form compiles in under a second.
 35. **AVIF effort depends on the build:** 0 in debug builds and on the development stage, 4 in release builds for staging and production, overridable per site or with `SKERRY_AVIF_EFFORT` (see Images and fonts). A debug build's HTML names different AVIF variants than a release build's, so macOS-against-Linux parity is checked between builds of the same configuration.
 36. **The developer commands are a tool, not a plugin.** DESIGN.md lists `swift package astro new|dev|build|preview`. They are `swift run skerry …` instead, because a declared command plugin slows every site's no-op build (Developer commands, `dev`). `new` runs from the clone with `swift run --package-path skerry skerry new my-site`, since an empty folder has no package to run it in. Other options considered for `new`: `swift package experimental-install` puts the tool on `PATH` but is still experimental; Homebrew or Mint need a published release; `swift package init` followed by a plugin step is two commands and leaves `init`'s files to delete. Once Skerry is a package at a repository root, `swift run --package-url` (or an install command) can replace the clone.
-37. **New projects depend on the clone by path.** Skerry has no release yet, so `new` writes `.package(path: "../skerry")`. The path is relative when the clone is within three folders of the project, and absolute otherwise; `--skerry <path>` overrides it. SwiftPM names a path dependency after its folder, so `.product(name:package:)` uses the clone folder's name: `skerry` normally, and `src` for a clone mounted at `/src` in Docker, which the Linux template test caught. Such a project builds only where the clone sits beside it, which includes CI. The package moved from `skerry/` to the top of the repository on 2026-12-23, which is what depending on it by URL needs; the server and database packages still have to follow.
+37. **New projects depend on the clone by path.** Skerry has no release yet, so `new` writes `.package(path: "../skerry")`. The path is relative when the clone is within three folders of the project, and absolute otherwise; `--skerry <path>` overrides it. SwiftPM names a path dependency after its folder, so `.product(name:package:)` uses the clone folder's name: `skerry` normally, and `src` for a clone mounted at `/src` in Docker, which the Linux template test caught. Such a project builds only where the clone sits beside it, which includes CI. The package moved from `skerry/` to the top of the repository on 2026-12-23, which is what depending on it by URL needs; the server and database followed as traits.
 38. **No sandbox flag.** As a command plugin, `astro dev|build|preview` needed `swift package --disable-sandbox` on macOS: SwiftPM's plugin sandbox blocks `bind()` even when the plugin declares `.allowNetworkConnections(scope: .local(ports: []))` and the user passes `--allow-network-connections local` (tested with a toy plugin running `python3 -m http.server`), and it blocks writing `dist/`. A plugin command also held the package's build lock until it stopped. The tool started by `swift run` runs outside both, so neither applies.
 39. **What `dev` does not do yet.** DESIGN.md's dev server reloads the browser over SSE and skips the compiler for CSS and content edits. Phase 1 pages ship `script-src 'none'` and no scripts, so there's no reload script; the reader reloads by hand. A CSS edit still recompiles, because the plugin hashes `Public/` into the asset symbols (friction report item 5). `new` writes one site target and a test target, not DESIGN's "shared, server and client targets, a sample page, a content folder", because there are no client targets or content collections yet.
-40. **Templates.** `app` is a placeholder for the planned `AppSite`, since skerry-apple doesn't exist yet: ordinary pages filled from an `AppInfo` enum, with a comment pointing at `AppSite`. No template uses `Image` yet. Encoding needs the libvips encoder from the separate skerry-images package, and libvips installed on the machine (`brew install vips`, or `libvips-dev` on Linux). That would make the first build depend on a system library a new user may not have, so images are a follow-up: an opt-in `--images` flag on `new`, or images in the `landing` and `app` templates once there's an encoder that needs no system library. None of the templates needs skerry-server. Blog posts and docs topics are Swift values until content collections exist. The templates' styles are plain CSS with `light-dark()`. There is no contrast check in the build yet, so the palette was checked by hand against WCAG AA. Text and links on both backgrounds score 5.25:1 or more in light mode and 7.19:1 or more in dark mode, and white on the buttons scores 5.18:1 or more.
+40. **Templates.** `app` is a placeholder for the planned `AppSite`, since skerry-apple doesn't exist yet: ordinary pages filled from an `AppInfo` enum, with a comment pointing at `AppSite`. No template uses `Image` yet. Encoding needs the libvips encoder from the separate skerry-images package, and libvips installed on the machine (`brew install vips`, or `libvips-dev` on Linux). That would make the first build depend on a system library a new user may not have, so images are a follow-up: an opt-in `--images` flag on `new`, or images in the `landing` and `app` templates once there's an encoder that needs no system library. None of the templates needs the server. Blog posts and docs topics are Swift values until content collections exist. The templates' styles are plain CSS with `light-dark()`. There is no contrast check in the build yet, so the palette was checked by hand against WCAG AA. Text and links on both backgrounds score 5.25:1 or more in light mode and 7.19:1 or more in dark mode, and white on the buttons scores 5.18:1 or more.
 41. **Follow-ups found here.**
     - `Render.swift` and `Elements.swift` call Elementary's deprecated `.environment(_:_:)`, so every new user's first build prints a page of deprecation warnings. The plugin hides warnings, but `swift build` shows them. The fix is the rename the warning names, left for its own change now that phase 2's edits to `Render.swift` have merged.
     - Browsers request `/favicon.ico` even when a page declares an SVG icon, and get a 404. The build could write one.
@@ -1094,7 +1101,7 @@ The first-hour path in Getting started rests on four commands (DESIGN.md, Develo
     - *JSON calls have their own URL*, `/api/<action>`, instead of content negotiation on the page's: a program has no page, and OpenAPI needs one path per action. The API is off until `site.actionsAPI` is set.
     - *Cache tags are written with their type* (`Tag.product(id)`), since a context generic over the route cannot infer a site's tag enum from `.product(id)`. Route rules are a closure, because route cases with values cannot be dictionary keys.
     - *There is no `.private` or per-user caching.* A page that depends on its visitor is not stored. The key is the route's path rather than following `No-Vary-Search`, which comes to the same thing for parameters the route does not have.
-    - *The database is a package, not a target*, and `db migrate` a command of the site's executable, not a SwiftPM plugin, for the reason `skerry-server` is separate.
+    - *The database needs a trait*, for the reason the server does (it was a package of its own until 2026-12-23), and `db migrate` is a command of the site's executable, not a SwiftPM plugin.
     - *Dates in SQLite* are ISO 8601 text, to the millisecond.
     - *Not done:* CDN cache providers, the `.sql(…)` collection loader (phase 4 has collections), typed `data` in OpenAPI, `Idempotency-Key`, issuing and refreshing access tokens, the MCP tool, and file uploads, which the API table lists under 3b but the phase's scope row does not.
 45. **Phase 3c.** `DESIGN.md` has no phase 3c yet; this is middleware and file uploads, chosen after 3b. Where it differs from the design:

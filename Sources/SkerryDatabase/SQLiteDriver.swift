@@ -1,3 +1,4 @@
+#if Database
 import Foundation
 internal import NIOCore
 internal import SQLiteNIO
@@ -229,3 +230,4 @@ enum StatementCheck {
         return false
     }
 }
+#endif

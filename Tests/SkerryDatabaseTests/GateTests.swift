@@ -1,3 +1,4 @@
+#if Database
 import Foundation
 import Skerry
 import SkerryActions
@@ -153,3 +154,4 @@ struct GateTests {
         await again.shutdown()
     }
 }
+#endif

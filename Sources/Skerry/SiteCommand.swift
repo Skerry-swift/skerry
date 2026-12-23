@@ -8,7 +8,7 @@ import Foundation
 ///     SKERRY_STAGE=production swift run SampleSite serve [--dist dist]
 ///
 /// `serve` and `dev` render every route per request and need an HTTP server, the
-/// `SkerryServer` product of the separate skerry-server package: use
+/// `SkerryServer` product (the package's Server trait): use
 /// `ServerCommand.run(site)` from there, or pass `serve:` yourself. A static-only site has no
 /// server of its own: the Skerry tool's `dev` (`swift run skerry dev`) builds it and
 /// serves the output while you edit, and its `preview` serves `dist/` with its `_headers` and
@@ -80,7 +80,7 @@ public enum SiteCommand {
                 return 64
             case "serve", "dev":
                 guard let serve else {
-                    FileHandle.standardError.write(Data("skerry: this site was built without a server. Add the SkerryServer product from the skerry-server package and call ServerCommand.run(site), or deploy dist/ to a static host. While you edit, run `swift run skerry dev`; to look at a build, `swift run skerry preview`.\n".utf8))
+                    FileHandle.standardError.write(Data("skerry: this site was built without a server. Turn on Skerry's Server trait in Package.swift, add the SkerryServer product and call ServerCommand.run(site), or deploy dist/ to a static host. While you edit, run `swift run skerry dev`; to look at a build, `swift run skerry preview`.\n".utf8))
                     return 64
                 }
                 var site = site

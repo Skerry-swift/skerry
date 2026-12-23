@@ -1,3 +1,4 @@
+#if Server
 import Foundation
 internal import HTTPTypes
 internal import Hummingbird
@@ -86,3 +87,7 @@ public enum ServerCommand {
         }
     }
 }
+#else
+@available(*, unavailable, message: "Turn on Skerry's Server trait in Package.swift: .package(url: \"https://github.com/Skerry-swift/skerry.git\", …, traits: [\"Server\"])")
+public enum ServerCommand {}
+#endif

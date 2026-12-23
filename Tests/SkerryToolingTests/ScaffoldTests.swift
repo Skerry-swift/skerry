@@ -37,8 +37,8 @@ struct ScaffoldTests {
         }
         let manifest = try #require(files["Package.swift"])
         #expect(manifest.contains(#".package(path: "../skerry")"#))
-        // Static-only: no template needs the server package.
-        #expect(!manifest.contains("skerry-server") && !manifest.contains("SkerryServer"))
+        // Static-only: no template needs the server.
+        #expect(!manifest.contains("traits:") && !manifest.contains("SkerryServer"))
         #expect(manifest.contains(#".plugin(name: "SkerryPlugin", package: "skerry")"#))
         #expect(files["Sources/MySite/main.swift"]?.contains("SiteCommand.run(site)") == true)
         // Layout primitives, not hand-written layout CSS.

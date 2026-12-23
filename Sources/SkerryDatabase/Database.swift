@@ -1,3 +1,4 @@
+#if Database
 import Foundation
 import Skerry
 import Synchronization
@@ -397,3 +398,7 @@ extension SiteContext {
         return database.use(stage: stage)
     }
 }
+#else
+@available(*, unavailable, message: "Turn on Skerry's Database trait in Package.swift: .package(url: \"https://github.com/Skerry-swift/skerry.git\", …, traits: [\"Database\"])")
+public enum Database {}
+#endif

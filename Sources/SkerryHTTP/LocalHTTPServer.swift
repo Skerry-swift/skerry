@@ -77,7 +77,7 @@ public struct LocalServerError: Error, CustomStringConvertible {
 }
 
 /// A small HTTP/1.1 server for local development and preview, built on POSIX sockets with
-/// no dependencies, so static-only sites can serve themselves without skerry-server.
+/// no dependencies, so static-only sites can serve themselves without SkerryServer.
 ///
 /// It is not for production: one thread per connection, `Connection: close` on every
 /// response, no TLS, bodies only with `Content-Length` and up to 1 MB, and a 10 s read timeout.
