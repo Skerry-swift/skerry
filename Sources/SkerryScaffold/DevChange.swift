@@ -4,20 +4,20 @@ import Foundation
 public enum DevChange: Equatable, Sendable {
     /// Compile, then run the site again.
     case compile
-    /// Only the contents of files in `Public/` changed, which the site reads from there under
-    /// `dev`: run it again. With only stylesheets among them, pages can stay loaded.
-    case publicFiles(stylesOnly: Bool)
+    /// Only files the site reads from its source folders under `dev` changed: the contents of
+    /// files in `Public/`, or anything in `Content/`. Run it again. With only stylesheets
+    /// among them, pages can stay loaded.
+    case files(stylesOnly: Bool)
 
     /// Compares two snapshots of the watched files: path to modification date. A file added
     /// to or removed from `Public/` changes the generated symbols, so it needs the compiler.
-    public init?(from before: [String: Date], to after: [String: Date], publicFolders: some Collection<String>) {
+    public init?(from before: [String: Date], to after: [String: Date], targetFolders: some Collection<String>) {
         guard before != after else { return nil }
-        let changed = after.filter { before[$0.key] != $0.value }.keys
-        let sameFiles = before.count == after.count && before.keys.allSatisfy { after[$0] != nil }
-        guard sameFiles, changed.allSatisfy({ path in publicFolders.contains { path.hasPrefix($0 + "/") } }) else {
-            self = .compile
-            return
+        let changed = Set(before.keys).union(after.keys).filter { before[$0] != after[$0] }
+        let skipsCompiler = changed.allSatisfy { path in
+            let isSameFile = before[path] != nil && after[path] != nil
+            return targetFolders.contains { path.hasPrefix($0 + "/Content/") || (isSameFile && path.hasPrefix($0 + "/Public/")) }
         }
-        self = .publicFiles(stylesOnly: changed.allSatisfy { $0.hasSuffix(".css") })
+        self = skipsCompiler ? .files(stylesOnly: changed.allSatisfy { $0.hasSuffix(".css") }) : .compile
     }
 }

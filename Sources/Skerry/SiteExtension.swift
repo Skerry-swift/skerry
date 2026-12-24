@@ -243,6 +243,22 @@ public enum PageRendering {
         return name
     }
 
+    /// The level the next section's heading gets: one below the heading above it.
+    package static var nextHeadingLevel: Int { Outline.current.child().level }
+
+    /// Records a heading's id, which links to it are checked against.
+    package static func recordAnchor(_ id: String) {
+        RenderContext.current?.recordAnchor(id)
+    }
+
+    /// The `href` for a root-relative path written as text, as in Markdown. A path that is one
+    /// of the site's routes counts as a link to it, checked like ``Link``'s, and gets its
+    /// canonical form; nil when it is neither a route nor a file the site serves.
+    package static func link(toPath path: String) -> String? {
+        guard let context = RenderContext.current, let resolve = context.resolveLink else { return href(path) }
+        return resolve(path, context)
+    }
+
     /// Reports a problem with the page: a build error, and a logged error on the server.
     public static func problem(_ message: String) {
         RenderContext.current?.contentModel(message)

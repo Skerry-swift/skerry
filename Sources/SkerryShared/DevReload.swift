@@ -9,8 +9,8 @@
 package struct DevReload: Sendable {
     /// Holds the event stream's port in the environment of a site that serves itself.
     package static let portVariable = "SKERRY_DEV_RELOAD_PORT"
-    /// Holds the site's `Public/` folders by target, as JSON, in a site's environment.
-    package static let publicVariable = "SKERRY_DEV_PUBLIC"
+    /// Holds the package's target folders by target name, as JSON, in a site's environment.
+    package static let sourcesVariable = "SKERRY_DEV_SOURCES"
 
     package let port: Int
     package let script: String

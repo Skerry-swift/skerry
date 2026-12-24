@@ -78,7 +78,7 @@ cd my-site
 swift run skerry dev
 ```
 
-Open http://127.0.0.1:4321/. The first run fetches and compiles Skerry (10 s on an M-series Mac; expect longer on older machines). The page follows when you save: in well under a second for the stylesheet and other files in `Public/`, and after a compile (about 3 s) for a Swift file or `routes.manifest`. Stop it with Control-C.
+Open http://127.0.0.1:4321/. The first run fetches and compiles Skerry (10 s on an M-series Mac; expect longer on older machines). The page follows when you save: in well under a second for the stylesheet, other files in `Public/` and Markdown in `Content/`, and after a compile (about 3 s) for a Swift file or `routes.manifest`. Stop it with Control-C.
 
 `skerry` is the tool that comes with skerry: `swift run` builds it the first time, then it runs `swift build` for the site as you would. `swift build` and `swift test` work in another terminal while `dev` runs; they wait only while it rebuilds.
 
@@ -232,7 +232,7 @@ A restored cache compiles nothing that hasn't changed, even though a fresh check
 - **The codegen plugin is not the cost.** The tool runs in under 10 ms. Building it takes about 4 s from scratch, in parallel with larger modules, so shipping it prebuilt would save at most a second or two of a cold build.
 - **The compile itself is small.** The site's own module compiles and links in well under a second; most of an edit build is SwiftPM planning and the plugin sandbox.
 
-A content-only change, once phase 4's collections load Markdown at build time, needs no compile beyond the no-op: about 1 s of `swift build` plus well under 2 s of `build` for 10,000 pages.
+A change to a Markdown file in `Content/` compiles no Swift: `swift build` copies the folder and `build` renders the pages.
 
 ## Layout
 
@@ -242,7 +242,7 @@ Two packages. A static-only site depends on `skerry`, uses the `Skerry` product 
 .package(url: "https://github.com/Skerry-swift/skerry.git", branch: "main", traits: ["Server", "Database"]),
 ```
 
-Without its trait, each product holds only an error saying which trait to turn on. The traits keep Hummingbird, SwiftNIO (with SSL and HTTP/2), swift-crypto and swift-certificates out of static-only builds, and also keeps SwiftPM from resolving and loading the manifests of their packages on every build (see "Where the rest of an incremental build goes"). Sites that render `Image` also depend on the second package, `skerry-images`, for the libvips encoder:
+A site with Markdown content turns on `Content` and uses `SkerryContent`. Without its trait, each product holds only an error saying which trait to turn on. The traits keep Hummingbird, SwiftNIO (with SSL and HTTP/2), swift-crypto and swift-certificates out of static-only builds, and also keeps SwiftPM from resolving and loading the manifests of their packages on every build (see "Where the rest of an incremental build goes"). Sites that render `Image` also depend on the second package, `skerry-images`, for the libvips encoder:
 
 ```swift
 .package(url: "https://github.com/Skerry-swift/skerry-images.git", branch: "main"),
@@ -259,6 +259,7 @@ It depends on Skerry by URL too, so both share one copy. If your site uses a loc
 | `SkerryAssets` | `Image`, `ImageAsset`, `FontFamily`, `FontFile`, the encoded-variant cache and the asset build and server steps, plugged into the core as a `SiteExtension`. Only sites with an `Assets/` folder depend on it. Also `PlaceholderImageEncoder`, for building sites with images in tests without libvips |
 | `SkerryActions` | `Form`, `Action`, `FormInput`, `FormError`, `Session`, the CSRF and spam checks and the form enhancer, plugged into the core as a `SiteExtension`. Only sites whose on-demand pages take form posts depend on it |
 | `SkerryDatabase` (trait `Database`) | `context.db`: SQLite and Postgres, migrations and temporary databases for tests, behind a trait so only sites with a database resolve the drivers and SwiftNIO |
+| `SkerryContent` (trait `Content`) | `Collection`, its Markdown files with typed frontmatter, and `Markdown` as page content, behind a trait so only sites with content fetch and compile swift-cmark and Yams |
 | `SkerryImages` + `CVips` (package [`skerry-images`](https://github.com/Skerry-swift/skerry-images)) | The libvips encoder (`site.imageEncoder = .libvips`), in its own package so only sites with images link libvips or evaluate its pkg-config. `CVips` is the system library through pkg-config, with a header of small inline C functions, because libvips takes its options as variadic arguments that Swift cannot pass |
 | `SkerryTesting` | `render(_:at:in:)`, `checkEveryRoute(_:)`, `SchemaOrgValidator`, `snapshotMismatch(_:named:)` |
 | `SkerryHTTP` | A dependency-free HTTP/1.1 server on POSIX sockets for localhost, and `StaticSitePreview`, which serves a built folder with its `_headers` and `_redirects` applied as Cloudflare Pages does. Only the `skerry` tool depends on it; `Skerry` does not, so sites never compile it |
@@ -439,7 +440,7 @@ generatedFiles: [
 ]
 ```
 
-- **Feeds.** `.feed` writes Atom 1.0 (the default, at `/feed.xml`), RSS 2.0 (`format: .rss`) or JSON Feed 1.1 (`format: .json`). Items are sorted newest first; each item's link and id are its route's absolute URL. `title` and `description` default to the site's. Every page gets a `<link rel="alternate">` to each feed, so readers find it. Summaries are plain text; full item content waits for content collections (deviation 42).
+- **Feeds.** `.feed` writes Atom 1.0 (the default, at `/feed.xml`), RSS 2.0 (`format: .rss`) or JSON Feed 1.1 (`format: .json`). Items are sorted newest first; each item's link and id are its route's absolute URL. `title` and `description` default to the site's. Every page gets a `<link rel="alternate">` to each feed, so readers find it. Summaries are plain text; items do not carry their full content yet (deviation 42).
 - **Other files.** `.text` and `.json` (sorted keys, so output is stable) cover files such as `humans.txt` or a search index; `GeneratedFile(_:contents:)` takes raw bytes. Each closure gets the `Site`, like `routes(in:)`.
 - **Content-Type from the extension.** Paths must end in `.txt`, `.xml` or `.json`, so a static host and `SiteServer` send the same type.
 - **Checked like pages.** The build fails on a path it writes itself (`robots.txt`, `sitemap*.xml`, `_skerry/`, `_routes.json`), a duplicate path, a file where a built route needs a directory, a feed item linking to a prerendered route no page builds, an empty feed, an untitled or repeated item, and a file containing the value of a `Secret`.
@@ -903,16 +904,68 @@ Phase 4 starts with the dev loop, because content collections will use the same 
 | Saved | What `skerry dev` does | Static site | With `SkerryServer` |
 | --- | --- | --- | --- |
 | A stylesheet in `Public/` | Runs the site again, swaps the stylesheet; the page stays loaded | 0.1–0.4 s | 0.1–0.4 s |
+| A file in `Content/`, also a new or deleted one (phase 4b) | Runs the site again, reloads the page | 0.1–0.5 s | not timed |
 | Another file in `Public/` | Runs the site again, reloads the page | 0.3 s | not timed |
 | Swift, `routes.manifest`, `Assets/`, or a file added to or removed from `Public/` | Compiles, runs the site again, reloads the page | 2.9–3.0 s | 5.8–6.3 s, once 12.4 s |
 
-Times are from the save to the browser being told, on an M5 with the landing template, three saves of each kind (2026-12-23).
+Times are from the save to the browser being told, on an M5 with the landing template, three saves of each kind (2026-12-23). The `Content/` row is the blog template, on battery power.
 
-- **Skipping the compiler.** The plugin compiles each file's hash into its `PublicAsset` symbol. Under `dev`, the tool passes the site its targets' `Public/` folders (`SKERRY_DEV_PUBLIC`), and a symbol whose source file differs from the compiled copy takes its contents and hash from the source. Adding or removing a file changes which symbols exist, so that still compiles.
+- **Skipping the compiler.** The plugin compiles each file's hash into its `PublicAsset` symbol. Under `dev`, the tool passes the site its targets' folders (`SKERRY_DEV_SOURCES`), and a symbol whose source file differs from the compiled copy takes its contents and hash from the source. Adding or removing a file changes which symbols exist, so that still compiles.
 - **Telling the browser.** The tool serves an event stream on the next port up (4322), or any free port when that one is taken. Pages get a script that listens to it.
 - **The script is never in a build.** The servers add it to pages as they send them, allow it by hash in that response's Content-Security-Policy, and send those pages `no-store`. `.build/skerry-dev/`, `skerry build` and `skerry preview` don't have it, so use `preview` to check real headers.
-- **After an error**, open pages stay as they were until a save succeeds, and that save always compiles.
+- **After an error**, open pages stay as they were until a save succeeds. If the error was in Swift, the next save compiles whatever it touches.
 - *Not done:* an error overlay in the page. Files in `Public/` of a target in another package are not watched, as before.
+
+## Content collections (phase 4b)
+
+Markdown files with typed frontmatter. `skerry new my-blog --template blog` writes a site that uses them. In a site of your own, turn on the `Content` trait, depend on the `SkerryContent` product, put the files in the target's `Content/` folder and add `.copy("Content")` to its `resources`:
+
+```swift
+struct Post: Decodable, Sendable {
+    let title: String
+    let date: Date
+    var tags: [String]?
+}
+
+let posts = Collection<Post>(loader: .files("posts/*.md", in: .module))
+```
+
+An entry's `id` is its path without the extension, so `Content/posts/hello-world.md` is `hello-world`. `"docs/**/*.md"` includes the folders inside, and those ids hold slashes. In a page:
+
+```swift
+static func routes(in site: Site<Route>) async throws -> [Route] {
+    try await posts.entries().map { .post(slug: $0.id) }
+}
+
+static func load(_ route: Route, in context: PrerenderContext<Route>) async throws -> PostPage {
+    guard case .post(let slug) = route else { throw PageError.notFound }
+    return PostPage(post: try await posts.entry(slug))   // no such post: PageError.notFound
+}
+```
+
+`post.title` reads the frontmatter, `post.body` is the Markdown, placed in `content` like any element, and `post.body.headings` lists the headings with their ids for a table of contents. Entries come in id order, so sort them by what the frontmatter holds.
+
+**A mistake fails the build and names the file and line.** All the files' mistakes are reported together:
+
+```text
+Content/posts/hello.md:3:7: error: `date` is "soon", but it must be a date like 2026-10-14, or a time like 2026-10-14T09:30:00Z
+Content/posts/other.md:2:1: error: `summary` is missing, and Post needs it; is `sumary` a misspelling of it?
+```
+
+A key the schema does not have is an error too, since a misspelled optional key would otherwise do nothing. Under `skerry dev` the paths start at the package.
+
+**The Markdown** is CommonMark with GitHub's tables, strikethrough, task lists and bare links. It follows the rules of the rest of a page:
+
+- *Headings* take their level from where the Markdown is placed, so `##` under the page's own heading is one level below it, and levels never skip. Each gets an `id` from its text.
+- *Links* starting with `/` are checked against the site's routes and files, `#` against the headings, including on other pages. Others must be `https:`, `http:` or `mailto:`.
+- *Raw HTML* is an error; comments are left out. *Images* need a description, and `site.markdownImage` says what one becomes, for example an `Image` from `Assets/`. Without it an image is an error.
+- *Text that is not in a file*, such as a row from a database, renders with `try Markdown(text)`, under the same rules. Nesting deeper than 100 levels is refused.
+
+Files are read once per process: by each build, and by a server when it starts. A server shows new content after it is deployed again.
+
+*Not done:* syntax highlighting (code blocks get a `language-…` class), `Paginated`, `.http` and `.custom` loaders, reusing pages whose entry did not change, webhooks, and full content in feeds.
+
+*Tests:* `SkerryContentTests`, which need the trait: `swift test --traits Content`.
 
 ## Decisions from phase 1 (2026-10-16)
 
@@ -1111,13 +1164,13 @@ The first-hour path in Getting started rests on four commands (DESIGN.md, Develo
 36. **The developer commands are a tool, not a plugin.** DESIGN.md lists `swift package astro new|dev|build|preview`. They are `swift run skerry …` instead, because a declared command plugin slows every site's no-op build (Developer commands, `dev`). `new` runs from the clone with `swift run --package-path skerry skerry new my-site`, since an empty folder has no package to run it in. Other options considered for `new`: `swift package experimental-install` puts the tool on `PATH` but is still experimental; Homebrew or Mint need a published release; `swift package init` followed by a plugin step is two commands and leaves `init`'s files to delete. Once Skerry is a package at a repository root, `swift run --package-url` (or an install command) can replace the clone.
 37. **New projects depend on Skerry by URL.** `new` writes `.package(url: "https://github.com/Skerry-swift/skerry.git", branch: "main")` while there is no release. Setting `SkerrySource.latestRelease` in the commit that is tagged changes that to `.upToNextMinor(from: "0.1.0")`: before 1.0 a minor version may break a site, so sites take only patches on their own. `--skerry <path>` uses a local copy instead, relative when it is within three folders of the project and absolute otherwise. SwiftPM names a path dependency after its folder, so `.product(name:package:)` then uses that folder's name: `src` for a clone mounted at `/src` in Docker, which the Linux template test caught. Until 2026-12-23 every project depended on the clone by path, and built only where the clone sat beside it.
 38. **No sandbox flag.** As a command plugin, `astro dev|build|preview` needed `swift package --disable-sandbox` on macOS: SwiftPM's plugin sandbox blocks `bind()` even when the plugin declares `.allowNetworkConnections(scope: .local(ports: []))` and the user passes `--allow-network-connections local` (tested with a toy plugin running `python3 -m http.server`), and it blocks writing `dist/`. A plugin command also held the package's build lock until it stopped. The tool started by `swift run` runs outside both, so neither applies.
-39. **What `dev` does not do yet.** It reloads the browser over SSE and skips the compiler for `Public/` edits since phase 4a, but shows errors in the terminal, not in an overlay, and an edited image or font in `Assets/` still compiles. `new` writes one site target and a test target, not DESIGN's "shared, server and client targets, a sample page, a content folder", because there are no client targets or content collections yet.
-40. **Templates.** `app` is a placeholder for the planned `AppSite`, since skerry-apple doesn't exist yet: ordinary pages filled from an `AppInfo` enum, with a comment pointing at `AppSite`. No template uses `Image` yet. Encoding needs the libvips encoder from the separate skerry-images package, and libvips installed on the machine (`brew install vips`, or `libvips-dev` on Linux). That would make the first build depend on a system library a new user may not have, so images are a follow-up: an opt-in `--images` flag on `new`, or images in the `landing` and `app` templates once there's an encoder that needs no system library. None of the templates needs the server. Blog posts and docs topics are Swift values until content collections exist. The templates' styles are plain CSS with `light-dark()`. There is no contrast check in the build yet, so the palette was checked by hand against WCAG AA. Text and links on both backgrounds score 5.25:1 or more in light mode and 7.19:1 or more in dark mode, and white on the buttons scores 5.18:1 or more.
+39. **What `dev` does not do yet.** It reloads the browser over SSE and skips the compiler for `Public/` and `Content/` edits since phase 4, but shows errors in the terminal, not in an overlay, and an edited image or font in `Assets/` still compiles. `new` writes one site target and a test target, not DESIGN's "shared, server and client targets, a sample page, a content folder", because there are no client targets yet; only the blog has a content folder.
+40. **Templates.** `app` is a placeholder for the planned `AppSite`, since skerry-apple doesn't exist yet: ordinary pages filled from an `AppInfo` enum, with a comment pointing at `AppSite`. No template uses `Image` yet. Encoding needs the libvips encoder from the separate skerry-images package, and libvips installed on the machine (`brew install vips`, or `libvips-dev` on Linux). That would make the first build depend on a system library a new user may not have, so images are a follow-up: an opt-in `--images` flag on `new`, or images in the `landing` and `app` templates once there's an encoder that needs no system library. None of the templates needs the server. Blog posts are Markdown since phase 4b; docs topics are still Swift values. The templates' styles are plain CSS with `light-dark()`. There is no contrast check in the build yet, so the palette was checked by hand against WCAG AA. Text and links on both backgrounds score 5.25:1 or more in light mode and 7.19:1 or more in dark mode, and white on the buttons scores 5.18:1 or more.
 41. **Follow-ups found here.**
     - `Render.swift` and `Elements.swift` call Elementary's deprecated `.environment(_:_:)`, so every new user's first build prints a page of deprecation warnings. The plugin hides warnings, but `swift build` shows them. The fix is the rename the warning names, left for its own change now that phase 2's edits to `Render.swift` have merged.
     - Browsers request `/favicon.ico` even when a page declares an SVG icon, and get a 404. The build could write one.
     - The CI example (`Examples/CI/github-actions.yml`) assumes the site can resolve Skerry, which a path dependency can't do in a site's own repository (deviation 37).
-42. **Feeds before content collections.** DESIGN.md builds `Feed` from a `Collection` in phase 4. Collections don't exist yet, so `.feed` takes a closure returning `FeedItem`s, the same shape as `routes(in:)`, and a collection can feed it when it lands. Items carry a plain-text summary, not rendered content: rendering a page's components outside a page (relative links, layout stylesheets, images the build must encode) needs the collection's Markdown pipeline to decide what a feed body is.
+42. **Feeds before content collections.** DESIGN.md builds `Feed` from a `Collection` in phase 4. `.feed` takes a closure returning `FeedItem`s, the same shape as `routes(in:)`, and since phase 4b the closure can read a collection's entries. Items carry a plain-text summary, not rendered content: rendering a page's components outside a page (relative links, layout stylesheets, images the build must encode) needs the collection's Markdown pipeline to decide what a feed body is.
 43. **Forms and actions, where they differ from DESIGN's sketch.**
     - *Actions are listed in `site.actions`*, not bound to a route. A hidden `_action` field names the one to run, and the token ties it to the page and the session. A form for an action the site does not list is a build problem.
     - *Fields are declared in `FormInput.fields`* with key paths, since the core has no macros to read them from the type.
@@ -1136,3 +1189,8 @@ The first-hour path in Getting started rests on four commands (DESIGN.md, Develo
     - *`PageError.forbidden`* is new, for visitors whom signing in would not help. Code that switches over every `PageError` needs a case for it.
     - *The field is `.file(…)`* on `FormField`, like the others, with `UploadedFile?` in the input, rather than a `FileField` type.
     - *Not done:* several files in one field, files in the JSON API, and sending people back to the page they wanted after they sign in.
+46. **Phase 4b, where it differs from DESIGN's sketches.**
+    - *swift-cmark, not swift-markdown.* swift-markdown wraps swift-cmark, and compiling it took about 7–9 s against about 3 s, for a tree API that Skerry does not expose. No public type mentions either.
+    - *A decoder of Skerry's own over Yams.* Yams parses the YAML, but its own decoder's errors carry no line numbers and it ignores keys the type does not have.
+    - *Content needs a trait*, for the reason the server and databases do: without it a site still resolves only Elementary.
+    - *The name `Collection`* hides the standard library's protocol in files that import `SkerryContent`; write `Swift.Collection` there for that one.

@@ -1,11 +1,14 @@
 import Skerry
+import SkerryContent
 
 struct HomePage: PrerenderedPage {
+    let posts: [Entry<Post>]
+
     var meta: PageMeta {
         PageMeta(
             title: "{{SiteName}}",
             description: "Notes and essays by \(author.name).",
-            schema: .collection(Post.all.map { CollectionItem(.post(slug: $0.slug), name: $0.title) })
+            schema: .collection(posts.map { CollectionItem(.post(slug: $0.id), name: $0.title) })
         )
         .breadcrumbTitle("Home")
     }
@@ -14,9 +17,9 @@ struct HomePage: PrerenderedPage {
         Stack(.vertical, spacing: 24) {
             Heading("{{SiteName}}")
             p(.class("lede")) { "Notes and essays by \(author.name)." }
-            for post in Post.all {
+            for post in posts {
                 Article(.class("post-card")) {
-                    Heading { Link(to: .post(slug: post.slug)) { post.title } }
+                    Heading { Link(to: .post(slug: post.id)) { post.title } }
                     p(.class("muted")) { Time(post.date) }
                     p { post.summary }
                 }
@@ -27,11 +30,13 @@ struct HomePage: PrerenderedPage {
     }
 
     static func routes(in site: Site<Route>) -> [Route] { [.home] }
-    static func load(_ route: Route, in context: PrerenderContext<Route>) -> HomePage { HomePage() }
+    static func load(_ route: Route, in context: PrerenderContext<Route>) async throws -> HomePage {
+        HomePage(posts: try await newestPosts())
+    }
 }
 
 struct PostPage: PrerenderedPage {
-    let post: Post
+    let post: Entry<Post>
 
     var meta: PageMeta {
         PageMeta(
@@ -50,9 +55,7 @@ struct PostPage: PrerenderedPage {
                 "Published "
                 Time(post.date)
             }
-            for paragraph in post.paragraphs {
-                p { paragraph }
-            }
+            post.body
             footer {
                 p { Link(to: .home) { "All posts" } }
             }
@@ -62,13 +65,13 @@ struct PostPage: PrerenderedPage {
     }
 
     /// One page per post.
-    static func routes(in site: Site<Route>) -> [Route] {
-        Post.all.map { .post(slug: $0.slug) }
+    static func routes(in site: Site<Route>) async throws -> [Route] {
+        try await posts.entries().map { .post(slug: $0.id) }
     }
 
-    static func load(_ route: Route, in context: PrerenderContext<Route>) throws -> PostPage {
-        guard case .post(let slug) = route, let post = Post.find(slug) else { throw PageError.notFound }
-        return PostPage(post: post)
+    static func load(_ route: Route, in context: PrerenderContext<Route>) async throws -> PostPage {
+        guard case .post(let slug) = route else { throw PageError.notFound }
+        return PostPage(post: try await posts.entry(slug))
     }
 }
 

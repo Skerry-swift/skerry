@@ -134,7 +134,7 @@ public struct SiteRenderer<Route: Routable>: Sendable {
         if let route, meta.showsBreadcrumbs {
             trail = try await breadcrumbTrail(for: route, meta: meta, visitor: visitor)
         }
-        let context = RenderContext(currentPath: route?.path, language: site.language, basePath: site.basePath, breadcrumbs: trail, extensions: site.extensions, stage: site.stage, request: request)
+        let context = RenderContext(currentPath: route?.path, language: site.language, basePath: site.basePath, breadcrumbs: trail, extensions: site.extensions, stage: site.stage, request: request, resolveLink: { [site] in site.resolveLink($0, in: $1) })
         let canonical: String? = switch meta.canonical {
         case .current: route.map(site.url(for:))
         case .route(let other): site.url(for: other)

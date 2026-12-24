@@ -62,16 +62,17 @@ Then open http://127.0.0.1:4321/. The other templates are `blog`, `docs` and `ap
 
 | Works | Planned |
 | --- | --- |
-| Typed routes, static builds, sitemaps, redirects, feeds, structured data, security headers | Content collections |
-| Images (AVIF and WebP through libvips) and fonts | Client islands in WebAssembly |
-| Forms and actions, sessions, spam checks, a JSON API with OpenAPI | Sharing code with Swift apps |
-| Middleware, sign-in rules, file uploads, route caching, SQLite and Postgres | Guided deploys |
+| Typed routes, static builds, sitemaps, redirects, feeds, structured data, security headers | Client islands in WebAssembly |
+| Markdown content with typed frontmatter | Live updates |
+| Images (AVIF and WebP through libvips) and fonts | Sharing code with Swift apps |
+| Forms and actions, sessions, spam checks, a JSON API with OpenAPI | Guided deploys |
+| Middleware, sign-in rules, file uploads, route caching, SQLite and Postgres | |
 
 ## In this repository
 
 | Folder | What it is |
 | --- | --- |
-| [`Sources/`](Sources) | The framework, with the server and databases behind the `Server` and `Database` traits, and the `skerry` command |
+| [`Sources/`](Sources) | The framework, with the server, databases and Markdown content behind the `Server`, `Database` and `Content` traits, and the `skerry` command |
 | [`docs/`](docs) | The guide, and a record of how each part was built |
 | [`Examples/`](Examples) | The sample site, and a CI workflow for your own site |
 | [`landing-page/`](landing-page) | The source of [skerry-swift.github.io](https://skerry-swift.github.io/), built with Skerry |

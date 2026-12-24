@@ -10,7 +10,7 @@
 # Default checks, as GitHub CI runs them:
 #   .              swift test, in plain swift:6.4 (no libvips installed)
 #   skerry-images  swift test, with libvips, cloned from its repository and run against this checkout
-#   .              swift test --traits Server,Database, in its own build folder
+#   .              swift test --traits Server,Database,Content, in its own build folder
 #   Examples/SampleSite  swift build, with libvips
 #
 # Behind an HTTPS proxy (HTTPS_PROXY set), containers use the host network, since the proxy
@@ -91,6 +91,6 @@ VIPS=$(vips_image)
 run "$VIPS" .build/skerry-images bash -c '
     swift package --scratch-path .build-linux edit skerry --path /work || true
     swift test --scratch-path .build-linux'
-run "$IMAGE" . swift test --traits Server,Database --scratch-path .build-traits
+run "$IMAGE" . swift test --traits Server,Database,Content --scratch-path .build-traits
 run "$VIPS" Examples/SampleSite swift build
 echo "all Linux checks passed" >&2

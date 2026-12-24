@@ -22,18 +22,21 @@ let package = Package(
         // `.package(url: …, traits: ["Server", "Database"])`.
         .library(name: "SkerryServer", targets: ["SkerryServer"]),
         .library(name: "SkerryDatabase", targets: ["SkerryDatabase"]),
+        // Markdown collections with typed frontmatter. Needs the Content trait.
+        .library(name: "SkerryContent", targets: ["SkerryContent"]),
         // The sample site's pages, for the executable in Examples/SampleSite
         // and the libvips tests in skerry-images.
         .library(name: "SampleSiteKit", targets: ["SampleSiteKit", "SampleShared"]),
     ],
-    // Both off by default, so a static site never resolves or compiles Hummingbird, the
-    // database drivers or SwiftNIO: every dependency below that needs a trait is skipped
-    // while it is off. To build or test them here: `swift test --traits Server,Database`.
+    // All off by default, so a static site never resolves or compiles Hummingbird, the
+    // database drivers, SwiftNIO or the Markdown and YAML parsers: every dependency below that needs a trait is skipped
+    // while it is off. To build or test them here: `swift test --traits Server,Database,Content`.
     // The libvips encoder is in a repository of its own, skerry-images, because SwiftPM runs
     // pkg-config on every build of a graph that declares a system library, trait or not.
     traits: [
         .trait(name: "Server", description: "SkerryServer: pages rendered on demand, forms and the JSON API, on Hummingbird 2"),
         .trait(name: "Database", description: "SkerryDatabase: SQLite and Postgres"),
+        .trait(name: "Content", description: "SkerryContent: collections of Markdown files with typed frontmatter"),
         .default(enabledTraits: []),
     ],
     dependencies: [
@@ -47,6 +50,9 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-nio-ssl.git", from: "2.30.0"),
         .package(url: "https://github.com/apple/swift-nio.git", from: "2.80.0"),
         .package(url: "https://github.com/apple/swift-log.git", from: "1.6.0"),
+        // Content. cmark rather than swift-markdown, which wraps it: 1 s to compile, not 6.
+        .package(url: "https://github.com/swiftlang/swift-cmark.git", from: "0.8.0"),
+        .package(url: "https://github.com/jpsim/Yams.git", from: "6.3.1"),
     ],
     targets: [
         // Shared module: types both the server and (later) the wasm client use.
@@ -105,6 +111,17 @@ let package = Package(
             ]
         ),
 
+        // Collections of Markdown files with typed frontmatter, and Markdown as page content.
+        .target(
+            name: "SkerryContent",
+            dependencies: [
+                "Skerry",
+                .product(name: "cmark-gfm", package: "swift-cmark", condition: .when(traits: ["Content"])),
+                .product(name: "cmark-gfm-extensions", package: "swift-cmark", condition: .when(traits: ["Content"])),
+                .product(name: "Yams", package: "Yams", condition: .when(traits: ["Content"])),
+            ]
+        ),
+
         // A dependency-free HTTP/1.1 server on POSIX sockets for localhost only, behind the
         // tool's `preview` and `dev`: it serves a built folder with its _headers
         // and _redirects applied the way Cloudflare Pages and Netlify do. Skerry does not
@@ -148,7 +165,7 @@ let package = Package(
             // Skerry and the codegen tool are built first so the compile-check and
             // import-check tests can run against them, the server and database for their
             // message about a missing trait.
-            dependencies: ["SkerryCodegenCore", "SkerryShared", "Skerry", "SkerryCodegen", "SkerryServer", "SkerryDatabase"],
+            dependencies: ["SkerryCodegenCore", "SkerryShared", "Skerry", "SkerryCodegen", "SkerryServer", "SkerryDatabase", "SkerryContent"],
             exclude: ["Fixtures"]
         ),
         .testTarget(
@@ -165,6 +182,8 @@ let package = Package(
                 .product(name: "HummingbirdTesting", package: "hummingbird", condition: .when(traits: ["Server"])),
             ]
         ),
+        // Empty without the trait.
+        .testTarget(name: "SkerryContentTests", dependencies: ["SkerryContent", "Skerry", "SkerryTesting"]),
         // Empty without the trait.
         .testTarget(
             name: "SkerryDatabaseTests",

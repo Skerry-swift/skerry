@@ -1,0 +1,34 @@
+// swift-tools-version: 6.2
+import PackageDescription
+
+let package = Package(
+    name: "{{PackageName}}",
+    platforms: [.macOS(.v15)],
+    dependencies: [
+        {{SkerryDependency}},
+    ],
+    targets: [
+        // The site: routes, pages, layout, the posts in Content/ and the files in Public/.
+        .executableTarget(
+            name: "{{Target}}",
+            dependencies: [
+                .product(name: "Skerry", package: "{{SkerryPackage}}"),
+                .product(name: "SkerryContent", package: "{{SkerryPackage}}"),
+            ],
+            // The build plugin reads routes.manifest and generates `enum Route`, and turns
+            // each file in Public/ into a typed asset such as `.stylesCss`.
+            exclude: ["routes.manifest"],
+            resources: [.copy("Public"), .copy("Content")],
+            plugins: [
+                .plugin(name: "SkerryPlugin", package: "{{SkerryPackage}}"),
+            ]
+        ),
+        .testTarget(
+            name: "{{Target}}Tests",
+            dependencies: [
+                "{{Target}}",
+                .product(name: "SkerryTesting", package: "{{SkerryPackage}}"),
+            ]
+        ),
+    ]
+)

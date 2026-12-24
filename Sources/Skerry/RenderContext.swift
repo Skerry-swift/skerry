@@ -25,6 +25,8 @@ final class RenderContext: Sendable {
     let stage: Stage?
     /// The request an on-demand page answers; nil for prerendered pages, in development too.
     let request: RequestInfo?
+    /// Finds what a path written as text points at; see `PageRendering.link(toPath:)`.
+    let resolveLink: (@Sendable (String, RenderContext) -> String?)?
     private let headers = Mutex<[(String, String)]>([])
     private let uncacheable = Mutex(false)
     private let inlineScripts = Mutex<[PageScript]>([])
@@ -108,7 +110,7 @@ final class RenderContext: Sendable {
         modelProblems.withLock { $0 }
     }
 
-    init(currentPath: String?, language: String, basePath: String = "", breadcrumbs: [Breadcrumb]? = nil, extensions: [any SiteExtension] = [], stage: Stage? = nil, request: RequestInfo? = nil) {
+    init(currentPath: String?, language: String, basePath: String = "", breadcrumbs: [Breadcrumb]? = nil, extensions: [any SiteExtension] = [], stage: Stage? = nil, request: RequestInfo? = nil, resolveLink: (@Sendable (String, RenderContext) -> String?)? = nil) {
         self.currentPath = currentPath
         self.language = language
         self.basePath = basePath
@@ -116,6 +118,7 @@ final class RenderContext: Sendable {
         self.extensions = extensions
         self.stage = stage
         self.request = request
+        self.resolveLink = resolveLink
     }
 
     /// The URL path for a path relative to the site's root; see ``Site/href(_:)``.

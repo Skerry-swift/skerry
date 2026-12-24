@@ -130,7 +130,7 @@ struct AboutPage: PrerenderedPage {
                         li { "Phase 1, done: pages, typed routes, metadata, the static build and the server." }
                         li { "Phase 2, done: images and fonts." }
                         li { "Phase 3, done: forms and actions, sessions, a JSON API, route caching, databases, sign-in rules and file uploads." }
-                        li { "Phase 4, next: content collections and live updates." }
+                        li { "Phase 4, under way: Markdown content with typed frontmatter works. Live updates are next." }
                         li { "Phase 5: client islands in WebAssembly, and sharing code with Swift apps." }
                     }
                 }

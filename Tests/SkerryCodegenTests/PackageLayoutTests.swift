@@ -4,7 +4,7 @@ import Testing
 /// Gap 6: a static-only site compiles without the server stack, which needs the Server trait.
 @Suite("Package layout", .serialized)
 struct PackageLayoutTests {
-    static let serverStack = ["Hummingbird", "HummingbirdCore", "NIOCore", "NIOPosix", "NIOSSL", "NIOHTTP2", "Crypto", "X509", "HTTPTypes"]
+    static let serverStack = ["Hummingbird", "HummingbirdCore", "NIOCore", "NIOPosix", "NIOSSL", "NIOHTTP2", "Crypto", "X509", "HTTPTypes", "Yams", "cmark_gfm"]
 
     static var scratch: URL {
         (BuildHarness.scratchDirectory ?? FileManager.default.temporaryDirectory).appending(path: "layout-check")
@@ -26,13 +26,13 @@ struct PackageLayoutTests {
         #expect(output.status == 0 && resolved == ["elementary"], "\(output.text)")
     }
 
-    #if !Server && !Database
+    #if !Server && !Database && !Content
     /// Forgetting the trait is an error that says which one to turn on.
-    @Test(arguments: [("SkerryServer", "ServerCommand", "Server"), ("SkerryDatabase", "Database", "Database")])
-    func aMissingTraitIsNamed(module: String, type: String, trait: String) throws {
-        let control = "import \(module)\n"
+    @Test(arguments: [("SkerryServer", "ServerCommand.self", "Server"), ("SkerryDatabase", "Database.self", "Database"), ("SkerryContent", "Collection<Int>(loader: .files(\"posts/*.md\", in: .main))", "Content"), ("SkerryContent", "Markdown.self", "Content")])
+    func aMissingTraitIsNamed(module: String, use: String, trait: String) throws {
+        let control = "import Foundation\nimport \(module)\n"
         let swiftc = try #require(BuildHarness.compiler(passing: control), "\(BuildHarness.diagnose(control))")
-        let output = BuildHarness.typecheck(control + "let used = \(type).self\n", with: swiftc)
+        let output = BuildHarness.typecheck(control + "let used = \(use)\n", with: swiftc)
         #expect(output.status != 0 && output.text.contains("Turn on Skerry's \(trait) trait"), "\(output.text)")
     }
     #endif

@@ -33,12 +33,12 @@ struct ScaffoldTests {
         }
         // Every file the README's table names exists.
         for (name, _) in template.files {
-            #expect(files["Sources/MySite/\(name)"] != nil, "\(template): README names \(name)")
+            #expect(files.keys.contains { $0.hasPrefix("Sources/MySite/\(name)") }, "\(template): README names \(name)")
         }
         let manifest = try #require(files["Package.swift"])
-        #expect(manifest.contains(#".package(path: "../skerry")"#))
-        // Static-only: no template needs the server.
-        #expect(!manifest.contains("traits:") && !manifest.contains("SkerryServer"))
+        // Static-only: no template needs the server, and only the blog has Markdown.
+        #expect(manifest.contains(template == .blog ? #".package(path: "../skerry", traits: ["Content"])"# : #".package(path: "../skerry")"#))
+        #expect(!manifest.contains("SkerryServer") && manifest.contains("SkerryContent") == (template == .blog))
         #expect(manifest.contains(#".plugin(name: "SkerryPlugin", package: "skerry")"#))
         #expect(files["Sources/MySite/main.swift"]?.contains("SiteCommand.run(site)") == true)
         // Layout primitives, not hand-written layout CSS.

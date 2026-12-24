@@ -7,7 +7,8 @@ let site = makeSite(url: "https://example.com")
 
 @Test func everyRouteRenders() async throws {
     let check = try await checkEveryRoute(site)
-    #expect(check.prerendered.sorted() == ["/", "/about/"] + Post.all.map { "/posts/\($0.slug)/" }.sorted())
+    let slugs = try await posts.entries().map(\.id)
+    #expect(check.prerendered.sorted() == ["/", "/about/"] + slugs.map { "/posts/\($0)/" }.sorted())
 }
 
 @Test func structuredDataIsValid() async throws {
@@ -23,10 +24,6 @@ let site = makeSite(url: "https://example.com")
     for (path, html) in check.html {
         #expect(html.components(separatedBy: "<h1").count == 2, "\(path) should have exactly one h1")
     }
-}
-
-@Test func postSlugsAreUnique() {
-    #expect(Set(Post.all.map(\.slug)).count == Post.all.count)
 }
 
 @Test func securityHeadersAreStrict() async {

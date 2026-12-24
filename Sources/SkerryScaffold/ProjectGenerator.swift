@@ -1,7 +1,7 @@
 import Foundation
 
 /// The project templates `skerry new` can write. Every one is static-only: it depends
-/// on Skerry alone, never on its Server trait.
+/// on Skerry alone, never on its Server or Database trait.
 public enum ProjectTemplate: String, CaseIterable, Sendable {
     case landing, blog, docs, app
 
@@ -14,6 +14,9 @@ public enum ProjectTemplate: String, CaseIterable, Sendable {
         }
     }
 
+    /// The Skerry traits its pages need.
+    var traits: [String] { self == .blog ? ["Content"] : [] }
+
     /// Template-specific rows for the project README's file table.
     var files: [(String, String)] {
         switch self {
@@ -22,7 +25,8 @@ public enum ProjectTemplate: String, CaseIterable, Sendable {
             ("PrivacyPage.swift", "The privacy policy, with the date it was last updated."),
         ]
         case .blog: [
-            ("Posts.swift", "The posts, as Swift values. Add one to the list to publish it."),
+            ("Content/posts/", "The posts, one Markdown file each. Add a file to publish it."),
+            ("Posts.swift", "What the lines at the top of a post hold."),
             ("Pages.swift", "The home page (the post list), the post page, the about page and the not-found page."),
         ]
         case .docs: [
@@ -57,9 +61,14 @@ public enum SkerrySource: Sendable, Equatable {
 
     /// The `.package(…)` line for a published Skerry. Before 1.0 a minor version may break a
     /// site, so a site takes only patches until its owner changes the number.
-    static func publishedDependency(release: String? = latestRelease) -> String {
+    static func publishedDependency(release: String? = latestRelease, traits: [String] = []) -> String {
         let version = release.map { ".upToNextMinor(from: \"\($0)\")" } ?? "branch: \"main\""
-        return ".package(url: \"\(url)\", \(version))"
+        return ".package(url: \"\(url)\", \(version)\(list(traits)))"
+    }
+
+    /// `, traits: ["Content"]`, or nothing.
+    static func list(_ traits: [String]) -> String {
+        traits.isEmpty ? "" : ", traits: [" + traits.map { "\"\($0)\"" }.joined(separator: ", ") + "]"
     }
 }
 
@@ -85,12 +94,13 @@ public struct ProjectGenerator: Sendable {
         self.template = template
         switch skerry {
         case .published:
-            dependency = SkerrySource.publishedDependency()
+            dependency = SkerrySource.publishedDependency(traits: template.traits)
             packageIdentity = "skerry"
         case .local(let path):
             let relative = Self.relativePath(from: destination.appending(path: name), to: path)
-            dependency = ".package(path: \"\(relative)\")"
-            packageIdentity = path.standardizedFileURL.lastPathComponent.lowercased()
+            dependency = ".package(path: \"\(relative)\"\(SkerrySource.list(template.traits)))"
+            // SwiftPM goes by the folder the path really leads to, as `relativePath` does.
+            packageIdentity = path.standardizedFileURL.resolvingSymlinksInPath().lastPathComponent.lowercased()
         }
     }
 
@@ -112,7 +122,7 @@ public struct ProjectGenerator: Sendable {
 
     /// Module names the new target cannot take, because the package imports them.
     static let reservedNames: Set<String> = [
-        "Skerry", "SkerryShared", "SkerryTesting", "SkerryHTTP", "Elementary",
+        "Skerry", "SkerryContent", "SkerryShared", "SkerryTesting", "SkerryHTTP", "Elementary",
         "Foundation", "Testing", "XCTest", "Route", "Site", "Swift",
     ]
 

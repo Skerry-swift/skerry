@@ -49,20 +49,23 @@ struct DevReloadTests {
     }
 
     @Test func whatASaveNeeds() {
-        let folders = ["/p/Sources/Site/Public"], old = Date(timeIntervalSince1970: 1), new = Date(timeIntervalSince1970: 2)
+        let folders = ["/p/Sources/Site"], old = Date(timeIntervalSince1970: 1), new = Date(timeIntervalSince1970: 2)
         let css = "/p/Sources/Site/Public/styles.css", svg = "/p/Sources/Site/Public/logo.svg", swift = "/p/Sources/Site/Pages.swift"
         let before = [css: old, svg: old, swift: old]
         func change(_ paths: String...) -> DevChange? {
-            DevChange(from: before, to: before.merging(paths.map { ($0, new) }) { $1 }, publicFolders: folders)
+            DevChange(from: before, to: before.merging(paths.map { ($0, new) }) { $1 }, targetFolders: folders)
         }
         #expect(change() == nil)
-        #expect(change(css) == .publicFiles(stylesOnly: true))
-        #expect(change(css, svg) == .publicFiles(stylesOnly: false))
+        #expect(change(css) == .files(stylesOnly: true))
+        #expect(change(css, svg) == .files(stylesOnly: false))
         #expect(change(css, swift) == .compile)
         // A new or deleted file changes the generated symbols.
         #expect(change("/p/Sources/Site/Public/new.css") == .compile)
-        #expect(DevChange(from: before, to: [css: old, swift: old], publicFolders: folders) == .compile)
+        #expect(DevChange(from: before, to: [css: old, swift: old], targetFolders: folders) == .compile)
         #expect(change("/p/Sources/Site/PublicPages.swift") == .compile)
+        // Content is read by the program itself, so a new or deleted entry needs no compile.
+        #expect(change("/p/Sources/Site/Content/posts/new.md") == .files(stylesOnly: false))
+        #expect(change("/p/Sources/Site/Content/posts/new.md", swift) == .compile)
     }
 
     @Test func aBrowserHearsEachEvent() throws {

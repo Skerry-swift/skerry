@@ -37,8 +37,8 @@ struct SiteRunner {
     /// process, which reads files and both rule files on every request. A site with
     /// SkerryServer renders on request through its own `dev`, restarted after each change.
     ///
-    /// Edits to files in `Public/` skip the compiler: the site reads those from the source
-    /// folder under `dev`, so running it again is enough.
+    /// Edits to files in `Public/`, and any change in `Content/`, skip the compiler: the site
+    /// reads those from the source folder under `dev`, so running it again is enough.
     func dev(arguments: [String]) async throws {
         print("skerry: building \(site.product)… (the first build fetches and compiles Skerry, which takes 10–30 s)")
         fflush(nil)
@@ -119,10 +119,11 @@ struct SiteRunner {
     /// change, saying whether to compile; it returns whether the new version is being served.
     /// Runs until `stopped` returns the exit code of a server that stopped.
     private func watch(_ reload: ReloadServer, _ changed: (_ needsCompile: Bool) -> Bool, stopped: () -> Int32? = { nil }) async throws {
-        let folders = publicFolders.values
+        let folders = targetFolders.values
         var stamp = snapshot()
-        // After a failure the next save has all of it to make up for, whatever it touches.
-        var failed = false
+        // After a failure the next save has all of it to make up for, whatever it touches: the
+        // compile, if that is what failed, and loading whole pages again.
+        var failed = false, compileIsDue = false
         while true {
             try await Task.sleep(for: .milliseconds(250))
             if let code = stopped() { throw ScaffoldError("the server stopped (exit code \(code))") }
@@ -135,13 +136,15 @@ struct SiteRunner {
                 if settled == now { break }
                 now = settled
             }
-            guard let change = DevChange(from: stamp, to: now, publicFolders: folders) else { continue }
+            guard let change = DevChange(from: stamp, to: now, targetFolders: folders) else { continue }
             stamp = now
-            let needsCompile = failed || change == .compile
-            print(needsCompile ? "skerry: a file changed; rebuilding…" : "skerry: a file in Public/ changed; no compile needed…")
+            let needsCompile = compileIsDue || change == .compile
+            print(needsCompile ? "skerry: a file changed; rebuilding…" : "skerry: a file changed; no compile needed…")
             fflush(nil)
-            failed = !changed(needsCompile)
-            if !failed { reload.send(stylesOnly: !needsCompile && change == .publicFiles(stylesOnly: true)) }
+            let isServed = changed(needsCompile)
+            if isServed { reload.send(stylesOnly: !failed && !needsCompile && change == .files(stylesOnly: true)) }
+            failed = !isServed
+            compileIsDue = needsCompile && !isServed
         }
     }
 
@@ -163,17 +166,17 @@ struct SiteRunner {
         return dates
     }
 
-    /// `Public/` folders by target, as full paths.
-    private var publicFolders: [String: String] {
-        package.publicFolders.mapValues { directory.path + "/" + $0 }
+    /// The package's target folders, as full paths.
+    private var targetFolders: [String: String] {
+        package.targetFolders.mapValues { directory.path + "/" + $0 }
     }
 
     /// Tells the site that `dev` runs it: `build` uses the development stage unless
     /// `SKERRY_STAGE` says otherwise and skips the hint that debug builds render slowly, and
-    /// `Public/` files are read from their source folders.
+    /// `Public/` and `Content/` are read from their source folders.
     private var devEnvironment: [String: String] {
-        let folders = (try? JSONEncoder().encode(publicFolders)).map { String(decoding: $0, as: UTF8.self) }
-        return ["SKERRY_DEV_WATCHED": "1", DevReload.publicVariable: folders ?? "{}"]
+        let folders = (try? JSONEncoder().encode(targetFolders)).map { String(decoding: $0, as: UTF8.self) }
+        return ["SKERRY_DEV_WATCHED": "1", DevReload.sourcesVariable: folders ?? "{}"]
     }
 
     /// Builds the site's product.

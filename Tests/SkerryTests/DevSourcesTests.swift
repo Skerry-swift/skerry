@@ -8,7 +8,7 @@ struct DevSourcesTests {
     /// A package's `Public/` folder, and the copy of it a compile put in a resource bundle.
     struct Folders {
         let root = FileManager.default.temporaryDirectory.appending(path: "skerry-dev-\(UUID().uuidString)")
-        var source: URL { root.appending(path: "Sources/My_Site/Public") }
+        var source: URL { root.appending(path: "Sources/My_Site") }
         func write(_ text: String, to path: String) throws -> URL {
             let url = root.appending(path: path)
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -33,7 +33,7 @@ struct DevSourcesTests {
     }
 
     @Test func theFoldersComeAsJSON() {
-        #expect(DevSources.parse(#"{"Site":"/p/Sources/Site/Public"}"#) == ["Site": "/p/Sources/Site/Public"])
+        #expect(DevSources.parse(#"{"Site":"/p/Sources/Site"}"#) == ["Site": "/p/Sources/Site"])
         #expect(DevSources.parse(nil).isEmpty)
         #expect(DevSources.parse("nonsense").isEmpty)
     }

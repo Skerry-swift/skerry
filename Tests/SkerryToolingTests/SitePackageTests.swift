@@ -32,7 +32,7 @@ struct SitePackageTests {
         let package = try SitePackage(describeJSON: Data(Self.staticSite.utf8))
         #expect(package.sites == [SitePackage.Site(product: "BlogSite", serves: false)])
         #expect(try package.site(named: nil).product == "BlogSite")
-        #expect(package.publicFolders == ["BlogShared": "Sources/BlogShared/Public"])
+        #expect(package.targetFolders == ["BlogShared": "Sources/BlogShared"])
     }
 
     @Test func aSiteWithAServerTargetServes() throws {
