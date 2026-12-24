@@ -12,7 +12,7 @@ let package = Package(
         // SwiftPM names a local package after its folder, and only the same name makes this
         // copy stand in for the one skerry-images asks for. SwiftPM warns that it did so.
         .package(path: "../skerry", traits: ["Server"]),
-        .package(url: "https://github.com/Skerry-swift/skerry-images.git", branch: "main"),
+        .package(url: "https://github.com/Skerry-swift/skerry-images.git", .upToNextMinor(from: "0.1.0")),
     ],
     targets: [
         .executableTarget(
