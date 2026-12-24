@@ -44,7 +44,7 @@ struct DocsPage: PrerenderedPage {
                     cd my-site
                     swift run skerry dev
                     """, highlighted: false)
-                    p { "Open http://127.0.0.1:4321/ in a browser. The first run compiles Skerry, which takes 10 to 30 seconds. After you save a file, the site builds again; reload the page to see the change." }
+                    p { "Open http://127.0.0.1:4321/ in a browser. The first run compiles Skerry, which takes 10 to 30 seconds. The page follows when you save: at once for the stylesheet, and after a few seconds for Swift code." }
                 }
                 Section {
                     Heading("Add a page", id: Anchors.page)

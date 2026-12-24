@@ -147,7 +147,7 @@ enum BuildHarness {
         let sharedFiles = ((try? FileManager.default.contentsOfDirectory(atPath: shared.path)) ?? [])
             .filter { $0.hasSuffix(".swift") }.map { shared.appending(path: $0).path }
         let binary = file.deletingLastPathComponent().appending(path: "snippet")
-        var args = [file.path] + sharedFiles + ["-o", binary.path]
+        var args = [file.path] + sharedFiles + ["-package-name", "skerry", "-o", binary.path]
         #if os(macOS)
         args += ["-target", "arm64-apple-macos15"]
         if let sdk = sdkPath { args += ["-sdk", sdk] }

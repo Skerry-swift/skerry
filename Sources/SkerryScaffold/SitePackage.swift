@@ -16,6 +16,9 @@ public struct SitePackage: Sendable {
     }
 
     public let sites: [Site]
+    /// Where each target keeps its `Public/` files, whether or not it has any: target name to
+    /// a path relative to the package.
+    public let publicFolders: [String: String]
 
     public init(describeJSON data: Data) throws {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -25,6 +28,9 @@ public struct SitePackage: Sendable {
         var byName: [String: [String: Any]] = [:]
         for target in targets {
             if let name = target["name"] as? String { byName[name] = target }
+        }
+        publicFolders = byName.compactMapValues { target in
+            (target["path"] as? String).map { $0 + "/Public" }
         }
         // The product and target names a target reaches through this package's targets.
         func reach(_ name: String, into reached: inout Set<String>) {

@@ -1,6 +1,7 @@
 import Foundation
 import SkerryHTTP
 import SkerryScaffold
+import SkerryShared
 
 /// `build` and `dev` for the package in the current folder. They run `swift package describe`
 /// and `swift build` as a person would, so they need no command plugin: no sandbox, and no
@@ -8,12 +9,14 @@ import SkerryScaffold
 /// site 0.33-0.40 s per no-op build on macOS, though no build runs it.)
 struct SiteRunner {
     let directory: URL
+    let package: SitePackage
     let site: SitePackage.Site
 
     init(directory: URL, product: String?) throws {
         self.directory = directory
         let description = try Self.capture(["package", "describe", "--type", "json"], in: directory)
-        site = try SitePackage(describeJSON: description).site(named: product)
+        package = try SitePackage(describeJSON: description)
+        site = try package.site(named: product)
     }
 
     /// Builds in release and writes the site to `dist/`, or to `--out`.
@@ -21,24 +24,24 @@ struct SiteRunner {
         print("skerry: building \(site.product) in release mode…")
         // Before the build's own output, which the child processes write directly.
         fflush(nil)
-        let executable = try build(release: true)
+        try compile(release: true)
+        let executable = try executable(release: true)
         var arguments = arguments
         if !arguments.contains("--out") { arguments += ["--out", "dist"] }
         try run(executable, ["build"] + arguments)
     }
 
-    /// Builds in debug and serves at http://127.0.0.1:4321/, building again when a file under
-    /// `Sources/` or `Package.swift` changes. A static-only site is built into
-    /// `.build/skerry-dev/` and served from there by this process, which reads files and
-    /// both rule files on every request, so a new build shows on the next reload. A site with
-    /// SkerryServer renders on request through its own `dev`, restarted after each build.
+    /// Builds in debug and serves at http://127.0.0.1:4321/, following every save under
+    /// `Sources/` or to `Package.swift`, and tells open browsers when to follow it. A
+    /// static-only site is built into `.build/skerry-dev/` and served from there by this
+    /// process, which reads files and both rule files on every request. A site with
+    /// SkerryServer renders on request through its own `dev`, restarted after each change.
+    ///
+    /// Edits to files in `Public/` skip the compiler: the site reads those from the source
+    /// folder under `dev`, so running it again is enough.
     func dev(arguments: [String]) async throws {
         print("skerry: building \(site.product)… (the first build fetches and compiles Skerry, which takes 10–30 s)")
         fflush(nil)
-        if site.serves {
-            try await devOnRequest(arguments: arguments)
-            return
-        }
         // --host and --port are the server's; the rest, such as --image-cache, go to `build`.
         var host = "127.0.0.1", port = 4321, buildArguments: [String] = []
         var remaining = arguments[...]
@@ -51,77 +54,130 @@ struct SiteRunner {
                 buildArguments.append(argument)
             }
         }
+        try compile(release: false)
+        let executable = try executable(release: false)
+        let reload = try ReloadServer(host: host, port: port == 0 ? 0 : port + 1)
+        if site.serves {
+            try await devOnRequest(executable, arguments: arguments, host: host, port: port, reload: reload)
+        } else {
+            try await devFromFolder(executable, arguments: buildArguments, host: host, port: port, reload: reload)
+        }
+    }
+
+    private func devFromFolder(_ executable: URL, arguments: [String], host: String, port: Int, reload: ReloadServer) async throws {
         let output = directory.appending(path: ".build/skerry-dev")
-        buildArguments += ["--out", output.path(percentEncoded: false)]
-        let executable = try build(release: false)
-        try run(executable, ["build"] + buildArguments, watched: true)
+        let arguments = ["build"] + arguments + ["--out", output.path(percentEncoded: false)]
+        let environment = devEnvironment
+        try run(executable, arguments, environment: environment)
         let preview = try StaticSitePreview(directory: output)
         let server = try LocalHTTPServer(host: host, port: port)
-        print("skerry: serving \(site.product) for development at \(preview.url(on: server)) (built again when you save; Control-C stops)")
+        print("skerry: serving \(site.product) for development at \(preview.url(on: server)) (the page follows when you save; Control-C stops)")
         fflush(nil)
-        server.start { preview.respond($0) }
-        try await watch {
+        server.start { reload.respond($0, with: preview.respond) }
+        try await watch(reload) { needsCompile in
             do {
-                try run(try build(release: false), ["build"] + buildArguments, watched: true)
+                if needsCompile { try compile(release: false) }
+                try run(executable, arguments, environment: environment)
+                return true
             } catch {
                 print("skerry: \(error), so the previous build is still being served. Fix the error and save.")
+                return false
             }
         }
     }
 
-    private func devOnRequest(arguments: [String]) async throws {
-        var server = try launch(try build(release: false), ["dev"] + arguments, watched: true)
-        try await watch {
-            let executable: URL
+    private func devOnRequest(_ executable: URL, arguments: [String], host: String, port: Int, reload: ReloadServer) async throws {
+        let environment = devEnvironment.merging(reload.environment) { $1 }
+        var server = try launch(executable, ["dev"] + arguments, environment: environment)
+        try await watch(reload) { needsCompile in
             do {
-                executable = try build(release: false)
+                if needsCompile { try compile(release: false) }
             } catch {
                 print("skerry: \(error), so the previous version keeps running. Fix the error and save.")
-                return
+                return false
             }
             server.terminate()
             server.waitUntilExit()
             do {
-                server = try launch(executable, ["dev"] + arguments, watched: true)
+                server = try launch(executable, ["dev"] + arguments, environment: environment)
             } catch {
                 print("skerry: could not start \(site.product): \(error)")
+                return false
             }
+            // Pages load again only once the new server answers.
+            for _ in 0..<500 where server.isRunning {
+                if LocalHTTPServer.isListening(host: host, port: port) { return true }
+                Thread.sleep(forTimeInterval: 0.02)
+            }
+            return false
         } stopped: {
             server.isRunning ? nil : server.terminationStatus
         }
     }
 
-    /// Polls `Sources/` and `Package.swift` every 0.7 s and calls `changed` after a change,
-    /// until `stopped` returns the exit code of a server that stopped.
-    private func watch(_ changed: () throws -> Void, stopped: () -> Int32? = { nil }) async throws {
+    /// Looks at `Sources/` and `Package.swift` every 0.25 s and calls `changed` after a
+    /// change, saying whether to compile; it returns whether the new version is being served.
+    /// Runs until `stopped` returns the exit code of a server that stopped.
+    private func watch(_ reload: ReloadServer, _ changed: (_ needsCompile: Bool) -> Bool, stopped: () -> Int32? = { nil }) async throws {
+        let folders = publicFolders.values
         var stamp = snapshot()
+        // After a failure the next save has all of it to make up for, whatever it touches.
+        var failed = false
         while true {
-            try await Task.sleep(for: .milliseconds(700))
+            try await Task.sleep(for: .milliseconds(250))
             if let code = stopped() { throw ScaffoldError("the server stopped (exit code \(code))") }
-            let now = snapshot()
+            var now = snapshot()
             guard now != stamp else { continue }
+            // An editor may replace a file, or save several: wait until they are all there.
+            while true {
+                try await Task.sleep(for: .milliseconds(50))
+                let settled = snapshot()
+                if settled == now { break }
+                now = settled
+            }
+            guard let change = DevChange(from: stamp, to: now, publicFolders: folders) else { continue }
             stamp = now
-            print("skerry: a file changed; rebuilding…")
+            let needsCompile = failed || change == .compile
+            print(needsCompile ? "skerry: a file changed; rebuilding…" : "skerry: a file in Public/ changed; no compile needed…")
             fflush(nil)
-            try changed()
+            failed = !changed(needsCompile)
+            if !failed { reload.send(stylesOnly: !needsCompile && change == .publicFiles(stylesOnly: true)) }
         }
     }
 
-    /// Modification dates of every file under Sources/ and of Package.swift.
+    /// Modification dates of every visible file under Sources/ and of Package.swift.
     private func snapshot() -> [String: Date] {
         var dates: [String: Date] = [:]
-        let manifest = directory.appending(path: "Package.swift")
-        dates[manifest.path] = (try? manifest.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-        let sources = directory.appending(path: "Sources")
-        guard let enumerator = FileManager.default.enumerator(at: sources, includingPropertiesForKeys: [.contentModificationDateKey]) else { return dates }
-        for case let url as URL in enumerator {
-            dates[url.path] = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        // By path, so the keys start with `directory` even when it is reached through a symlink.
+        let root = directory.path
+        func note(_ path: String) {
+            let full = root + "/" + path
+            guard let attributes = try? FileManager.default.attributesOfItem(atPath: full), attributes[.type] as? FileAttributeType != .typeDirectory else { return }
+            dates[full] = attributes[.modificationDate] as? Date
+        }
+        note("Package.swift")
+        guard let enumerator = FileManager.default.enumerator(atPath: root + "/Sources") else { return dates }
+        for case let path as String in enumerator where !path.hasPrefix(".") && !path.contains("/.") {
+            note("Sources/" + path)
         }
         return dates
     }
 
-    /// Builds the site's product and returns its executable.
-    private func build(release: Bool) throws -> URL {
+    /// `Public/` folders by target, as full paths.
+    private var publicFolders: [String: String] {
+        package.publicFolders.mapValues { directory.path + "/" + $0 }
+    }
+
+    /// Tells the site that `dev` runs it: `build` uses the development stage unless
+    /// `SKERRY_STAGE` says otherwise and skips the hint that debug builds render slowly, and
+    /// `Public/` files are read from their source folders.
+    private var devEnvironment: [String: String] {
+        let folders = (try? JSONEncoder().encode(publicFolders)).map { String(decoding: $0, as: UTF8.self) }
+        return ["SKERRY_DEV_WATCHED": "1", DevReload.publicVariable: folders ?? "{}"]
+    }
+
+    /// Builds the site's product.
+    private func compile(release: Bool) throws {
         let configuration = release ? "release" : "debug"
         // Only errors are shown: a first-time reader should not have to judge dependency warnings.
         let output = try Self.combined(["build", "--product", site.product, "-c", configuration], in: directory)
@@ -130,27 +186,29 @@ struct SiteRunner {
             print(errors.isEmpty ? output.text : errors.joined(separator: "\n"))
             throw ScaffoldError("the build failed")
         }
+    }
+
+    /// Where ``compile(release:)`` puts the site's executable. Asking SwiftPM costs up to a
+    /// second or so, and the answer stays the same between builds.
+    private func executable(release: Bool) throws -> URL {
+        let configuration = release ? "release" : "debug"
         let bin = try Self.capture(["build", "-c", configuration, "--show-bin-path"], in: directory)
         let path = String(decoding: bin, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         return URL(fileURLWithPath: path, isDirectory: true).appending(path: site.product)
     }
 
-    /// `watched` tells the site that `dev` runs it: `build` uses the development stage unless
-    /// `SKERRY_STAGE` says otherwise and skips the hint that debug builds render slowly.
-    private func launch(_ executable: URL, _ arguments: [String], watched: Bool = false) throws -> Process {
+    private func launch(_ executable: URL, _ arguments: [String], environment: [String: String] = [:]) throws -> Process {
         let process = Process()
         process.executableURL = executable
         process.arguments = arguments
         process.currentDirectoryURL = directory
-        if watched {
-            process.environment = ProcessInfo.processInfo.environment.merging(["SKERRY_DEV_WATCHED": "1"]) { $1 }
-        }
+        process.environment = ProcessInfo.processInfo.environment.merging(environment) { $1 }
         try process.run()
         return process
     }
 
-    private func run(_ executable: URL, _ arguments: [String], watched: Bool = false) throws {
-        let process = try launch(executable, arguments, watched: watched)
+    private func run(_ executable: URL, _ arguments: [String], environment: [String: String] = [:]) throws {
+        let process = try launch(executable, arguments, environment: environment)
         process.waitUntilExit()
         if process.terminationStatus != 0 {
             throw ScaffoldError("\(site.product) \(arguments.first ?? "") failed (exit code \(process.terminationStatus))")

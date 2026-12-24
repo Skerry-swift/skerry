@@ -1,4 +1,5 @@
 import Foundation
+import SkerryShared
 
 /// A response from ``SiteServer``, independent of the HTTP library serving it.
 public struct ServedResponse: Sendable {
@@ -29,6 +30,8 @@ public struct SiteServer<Route: Routable>: Sendable {
     /// Set in production: prerendered routes, assets, robots, sitemap and 404 come from
     /// the built directory, and only on-demand routes are rendered.
     let prebuilt: (directory: URL, index: DistIndex)?
+    /// Set when `skerry dev` runs this server: pages get its reload script.
+    var reload: DevReload?
 
     /// Development: every route is rendered per request, so edits show without a build.
     public init(site: Site<Route>) {
@@ -37,6 +40,9 @@ public struct SiteServer<Route: Routable>: Sendable {
         self.cache = RouteCache(provider: site.cacheProvider)
         self.assets = Dictionary(uniqueKeysWithValues: site.allAssets.map { ($0.href, $0) })
         self.prebuilt = nil
+        if site.stage == .development, let port = ProcessInfo.processInfo.environment[DevReload.portVariable].flatMap({ Int($0) }) {
+            self.reload = DevReload(port: port)
+        }
     }
 
     /// Production: serves the output of `StaticBuilder` from `directory` and renders only
@@ -81,6 +87,7 @@ public struct SiteServer<Route: Routable>: Sendable {
     /// ``Site/basePath``; paths outside it are not found.
     public func respond(method: String, path: String, query: String? = nil, headers: [String: String] = [:], body: Data = Data(), clientAddress: String? = nil, receiver: (any BodyReceiver)? = nil) async -> ServedResponse {
         var response: ServedResponse
+        let headers = reload == nil ? headers : headers.filter { !DevReload.isConditional($0.key) }
         var request = RequestInfo(method: method, headers: headers, body: body, query: query, clientAddress: clientAddress)
         request.receiver = receiver
         if let sitePath = sitePath(path) {
@@ -95,6 +102,11 @@ public struct SiteServer<Route: Routable>: Sendable {
         // crawlers can see it.
         if site.stage != .production, response.header("X-Robots-Tag") == nil {
             response.headers.append(("X-Robots-Tag", "noindex"))
+        }
+        if let reload {
+            var bytes = [UInt8](response.body)
+            reload.apply(headers: &response.headers, body: &bytes)
+            response.body = Data(bytes)
         }
         return response
     }

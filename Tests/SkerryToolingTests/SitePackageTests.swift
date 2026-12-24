@@ -13,7 +13,7 @@ struct SitePackageTests {
       {"name": "BlogShared", "type": {"library": ["automatic"]}, "targets": ["BlogShared"]}],
      "targets": [
       {"name": "BlogSite", "type": "executable", "product_dependencies": ["cmark-gfm"], "target_dependencies": ["BlogShared"]},
-      {"name": "BlogShared", "type": "library", "product_dependencies": ["Skerry", "SkerryPlugin"]},
+      {"name": "BlogShared", "type": "library", "path": "Sources/BlogShared", "product_dependencies": ["Skerry", "SkerryPlugin"]},
       {"name": "BlogSiteTests", "type": "test", "target_dependencies": ["BlogSite"]}]}
     """#
 
@@ -32,6 +32,7 @@ struct SitePackageTests {
         let package = try SitePackage(describeJSON: Data(Self.staticSite.utf8))
         #expect(package.sites == [SitePackage.Site(product: "BlogSite", serves: false)])
         #expect(try package.site(named: nil).product == "BlogSite")
+        #expect(package.publicFolders == ["BlogShared": "Sources/BlogShared/Public"])
     }
 
     @Test func aSiteWithAServerTargetServes() throws {

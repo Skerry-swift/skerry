@@ -8,7 +8,7 @@
 swift run skerry dev
 ```
 
-Open http://127.0.0.1:4321/. When you save a Swift file, the stylesheet or `routes.manifest`, the command builds the site again; reload the page to see the change. The first build takes 10–30 s while SwiftPM fetches and compiles Skerry; later ones take a few seconds.
+Open http://127.0.0.1:4321/. The page follows when you save: at once for the stylesheet, and after a few seconds of compiling for a Swift file or `routes.manifest`. The first build takes 10–30 s while SwiftPM fetches and compiles Skerry.
 
 `skerry` is the tool that comes with Skerry, so `swift run` builds it the first time. `swift build` and `swift test` work in another terminal while `dev` runs; they wait only while it rebuilds.
 

@@ -60,11 +60,14 @@ public struct HTTPResponse: Sendable {
     public var status: Int
     public var headers: [(String, String)]
     public var body: Data
+    /// Keeps the connection open and sends these events instead of `body`.
+    public var events: EventChannel?
 
-    public init(status: Int, headers: [(String, String)] = [], body: Data = Data()) {
+    public init(status: Int, headers: [(String, String)] = [], body: Data = Data(), events: EventChannel? = nil) {
         self.status = status
         self.headers = headers
         self.body = body
+        self.events = events
     }
 
     public func header(_ name: String) -> String? {
@@ -160,6 +163,20 @@ public final class LocalHTTPServer: Sendable {
         }
     }
 
+    /// True when something accepts connections at `host` and `port`.
+    public static func isListening(host: String, port: Int) -> Bool {
+        var hints = addrinfo()
+        hints.ai_family = AF_UNSPEC
+        hints.ai_socktype = streamSocket
+        var info: UnsafeMutablePointer<addrinfo>?
+        guard getaddrinfo(host, String(port), &hints, &info) == 0, let first = info else { return false }
+        defer { freeaddrinfo(info) }
+        let fd = Glue.socket(first.pointee.ai_family, streamSocket, 0)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        return connect(fd, first.pointee.ai_addr, first.pointee.ai_addrlen) == 0
+    }
+
     /// Stops accepting connections.
     public func stop() {
         shutdown(socket, Int32(SHUT_RDWR))
@@ -208,6 +225,10 @@ public final class LocalHTTPServer: Sendable {
         }
         done.wait()
         let response = box.response ?? HTTPResponse(status: 500)
+        if let events = response.events {
+            stream(events, to: client, headers: response.headers)
+            return
+        }
         send(client, response, head: request.method == "HEAD")
         if log {
             let ms = Int(Date().timeIntervalSince(started) * 1000)
@@ -251,6 +272,20 @@ public final class LocalHTTPServer: Sendable {
         return nil
     }
 
+    /// Sends events until the browser goes away, which only a write shows: hence a comment
+    /// every 15 s when there is nothing to send.
+    private static func stream(_ events: EventChannel, to client: Int32, headers: [(String, String)]) {
+        var position = events.end
+        var head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nConnection: close\r\n"
+        for (name, value) in headers { head += "\(name): \(value)\r\n" }
+        guard write(Array((head + "\r\nretry: 500\n\n").utf8), to: client) else { return }
+        while let new = events.events(after: position, timeout: 15) {
+            position += new.count
+            let text = new.isEmpty ? ":\n\n" : new.map { "event: \($0)\ndata:\n\n" }.joined()
+            guard write(Array(text.utf8), to: client) else { return }
+        }
+    }
+
     private static func send(_ client: Int32, _ response: HTTPResponse, head: Bool) {
         var text = "HTTP/1.1 \(response.status) \(reason(response.status))\r\n"
         for (name, value) in response.headers where !["content-length", "connection"].contains(name.lowercased()) {
@@ -259,12 +294,18 @@ public final class LocalHTTPServer: Sendable {
         text += "Content-Length: \(response.body.count)\r\nConnection: close\r\n\r\n"
         var bytes = Array(text.utf8)
         if !head { bytes += response.body }
+        _ = write(bytes, to: client)
+    }
+
+    /// False when the connection closed first.
+    private static func write(_ bytes: [UInt8], to client: Int32) -> Bool {
         var sent = 0
         while sent < bytes.count {
             let count = bytes[sent...].withUnsafeBytes { Glue.send(client, $0.baseAddress, $0.count) }
-            if count <= 0 { return }
+            if count <= 0 { return false }
             sent += count
         }
+        return true
     }
 
     static func reason(_ status: Int) -> String {

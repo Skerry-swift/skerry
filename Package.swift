@@ -109,12 +109,12 @@ let package = Package(
         // tool's `preview` and `dev`: it serves a built folder with its _headers
         // and _redirects applied the way Cloudflare Pages and Netlify do. Skerry does not
         // depend on it, so sites never compile it (0.46 s of a cold compile on an M5 when it did).
-        .target(name: "SkerryHTTP"),
+        .target(name: "SkerryHTTP", dependencies: ["SkerryShared"]),
 
         // Project templates and the `skerry` tool (`new`, `dev`, `build`, `preview`). The
         // tool needs no Skerry or Elementary, so `swift run skerry` starts quickly.
         .target(name: "SkerryScaffold", resources: [.copy("Templates")]),
-        .executableTarget(name: "SkerryCLI", dependencies: ["SkerryHTTP", "SkerryScaffold"]),
+        .executableTarget(name: "SkerryCLI", dependencies: ["SkerryHTTP", "SkerryScaffold", "SkerryShared"]),
 
         // Build plugin: route tables, Public/ asset symbols, site typealiases, import check.
         .target(name: "SkerryCodegenCore", dependencies: ["SkerryShared"]),
@@ -137,11 +137,11 @@ let package = Package(
             plugins: ["SkerryPlugin"]
         ),
 
-        .testTarget(name: "SkerryTests", dependencies: ["Skerry", "SkerryTesting", "SkerryAssets", "SkerryActions", "SkerryHTTP"]),
+        .testTarget(name: "SkerryTests", dependencies: ["Skerry", "SkerryShared", "SkerryTesting", "SkerryAssets", "SkerryActions", "SkerryHTTP"]),
         .testTarget(
             name: "SkerryToolingTests",
             // The tool is built first so the template tests can run it as a user would.
-            dependencies: ["SkerryHTTP", "SkerryScaffold", "SkerryCLI"]
+            dependencies: ["SkerryHTTP", "SkerryScaffold", "SkerryCLI", "SkerryShared"]
         ),
         .testTarget(
             name: "SkerryCodegenTests",

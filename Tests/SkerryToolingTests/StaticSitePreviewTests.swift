@@ -190,8 +190,20 @@ struct LocalHTTPServerTests {
     /// Sends raw bytes and reads until the server closes the connection. A raw client, so
     /// redirects are not followed and malformed requests can be sent.
     static func exchange(port: Int, _ request: String) throws -> String {
-        let fd = Glue.socket(AF_INET, streamType, 0)
+        let fd = try connection(port: port, sending: request)
         defer { close(fd) }
+        var out = [UInt8](), buffer = [UInt8](repeating: 0, count: 65536)
+        while true {
+            let count = recv(fd, &buffer, buffer.count, 0)
+            if count <= 0 { break }
+            out += buffer[0..<count]
+        }
+        return String(decoding: out, as: UTF8.self)
+    }
+
+    /// Opens a connection and sends `request`; the caller reads from it and closes it.
+    static func connection(port: Int, sending request: String) throws -> Int32 {
+        let fd = Glue.socket(AF_INET, streamType, 0)
         var address = sockaddr_in()
         address.sin_family = sa_family_t(AF_INET)
         address.sin_port = in_port_t(UInt16(port).bigEndian)
@@ -202,13 +214,7 @@ struct LocalHTTPServerTests {
         try #require(connected == 0, "connect: \(Glue.lastError)")
         let bytes = Array(request.utf8)
         _ = bytes.withUnsafeBytes { Glue.send(fd, $0.baseAddress, $0.count) }
-        var out = [UInt8](), buffer = [UInt8](repeating: 0, count: 65536)
-        while true {
-            let count = recv(fd, &buffer, buffer.count, 0)
-            if count <= 0 { break }
-            out += buffer[0..<count]
-        }
-        return String(decoding: out, as: UTF8.self)
+        return fd
     }
 
     @Test func servesRequestsOverASocket() async throws {

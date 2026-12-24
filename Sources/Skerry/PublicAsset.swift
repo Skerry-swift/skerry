@@ -15,11 +15,20 @@ public struct PublicAsset: Sendable, Hashable {
     let contents: Data?
 
     public init(source: String, contentHash: String, integrity: String, url: URL?) {
+        // Under `skerry dev`, the file may have changed since the symbol was generated.
+        if let edited = DevSources.edited(source, bundled: url, folders: DevSources.folders) {
+            self = PublicAsset(source: source, contents: edited)
+        } else {
+            self = PublicAsset(source: source, contentHash: contentHash, integrity: integrity, url: url, contents: nil)
+        }
+    }
+
+    private init(source: String, contentHash: String, integrity: String, url: URL?, contents: Data?) {
         self.source = source
         self.contentHash = contentHash
         self.integrity = integrity
         self.url = url
-        self.contents = nil
+        self.contents = contents
     }
 
     /// An asset generated in memory, hashed like a `Public/` file.
