@@ -44,7 +44,7 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/elementary-swift/elementary.git", from: "0.8.2"),
         // Server
-        .package(url: "https://github.com/hummingbird-project/hummingbird.git", from: "2.27.0"),
+        .package(url: "https://github.com/hummingbird-project/hummingbird.git", from: "2.29.0"),
         .package(url: "https://github.com/apple/swift-http-types.git", from: "1.4.0"),
         .package(url: "https://github.com/swift-server/swift-service-lifecycle.git", from: "2.0.0"),
         // Database
