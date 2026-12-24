@@ -55,7 +55,7 @@ public enum SkerrySource: Sendable, Equatable {
 
     /// The newest release's version, such as `"0.1.0"`. Set it in the commit that is tagged,
     /// so the tool in every release makes sites that ask for that release.
-    static let latestRelease: String? = nil
+    static let latestRelease: String? = "0.1.0"
 
     static let url = "https://github.com/Skerry-swift/skerry.git"
 

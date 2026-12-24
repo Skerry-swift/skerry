@@ -104,7 +104,7 @@ enum Copy {
         FAQ(question: "Can I use forms, sign-in and a database?",
             answer: "Yes, on a site with a server. Forms work without JavaScript and check for cross-site posts and spam. Sessions, sign-in rules, file uploads, and SQLite and Postgres are supported too. Skerry has no user accounts of its own, so you bring those."),
         FAQ(question: "Is it ready for production?",
-            answer: "Not yet. Skerry has no release, its API changes without notice, and nobody outside the project has reviewed its security. Static pages, images, fonts, forms and server data work today and are tested on macOS and Linux. Content collections and client islands are still to come."),
+            answer: "Not yet. Version 0.1.0 is a preview: its API can change with every 0.x version, and nobody outside the project has reviewed its security. Static pages, Markdown content, images, fonts, forms, server data and live updates work today and are tested on macOS and Linux. Client islands are still to come."),
         FAQ(question: "Why are cold builds slower than Astro?",
             answer: "Swift compiles your site before it renders. The compile takes seconds and does not grow with content, so content-only rebuilds are fast while a build from nothing is not. Cache .build in CI."),
         FAQ(question: "Which platforms are supported?",
@@ -140,7 +140,7 @@ struct HomePage: PrerenderedPage {
     var content: some HTML {
         div(.class("hero")) {
             div(.class("container hero-inner")) {
-                p(.class("eyebrow")) { "In development · no release yet" }
+                p(.class("eyebrow")) { "Preview · version 0.1.0" }
                 Heading(Copy.headline)
                 p(.class("lede")) { Copy.subhead }
                 div(.class("actions")) {
@@ -150,7 +150,7 @@ struct HomePage: PrerenderedPage {
                         .attributes(.class("button secondary"))
                 }
                 p(.class("install")) {
-                    code { "git clone https://github.com/Skerry-swift/skerry.git" }
+                    code { "git clone --branch 0.1.0 --depth 1 https://github.com/Skerry-swift/skerry.git" }
                 }
             }
         }

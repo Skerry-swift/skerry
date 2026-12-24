@@ -19,8 +19,8 @@ body:
   - type: input
     id: commit
     attributes:
-      label: Skerry commit
-      description: From `git -C skerry rev-parse --short HEAD`. There are no releases yet.
+      label: Skerry version
+      description: The version in your site's `Package.resolved`, such as 0.1.0, or a commit.
     validations:
       required: true
   - type: textarea

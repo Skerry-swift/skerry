@@ -1,0 +1,29 @@
+# Changelog
+
+Skerry follows [semantic versioning](https://semver.org). Before 1.0, a minor version (0.2.0) may change the API and break a site; a patch (0.1.1) does not. New sites ask for patches only, so moving to a new minor version is always your choice.
+
+## 0.1.0 (2026-12-24)
+
+The first release, a public preview. It is ready to try, but nobody outside the project has reviewed its security, so don't run a production site on it yet.
+
+It needs Swift 6.4, on macOS 15 or later or on Linux.
+
+**Pages and the build**
+- Pages are Swift values. Routes come from a `routes.manifest`, so a link to a page that does not exist does not compile.
+- Static builds with sitemaps, redirects, route history, RSS, Atom and JSON feeds, schema.org data, and security headers with a strict content security policy.
+- Checks that fail the build: element nesting, alt text, heading levels, broken links and structured data, secrets in the HTML, and a size budget per page.
+- `skerry new`, `dev`, `build` and `preview`, with `landing`, `blog`, `docs` and `app` templates. `dev` follows each save, and skips the compiler for content, styles and other files in `Public/`.
+
+**Images and fonts** (`SkerryAssets`)
+- Responsive AVIF, WebP and JPEG images, with the encoder in [skerry-images](https://github.com/Skerry-swift/skerry-images), and self-hosted fonts with matched fallbacks.
+
+**Content** (`SkerryContent`, trait `Content`)
+- Markdown collections with typed frontmatter. A mistake fails the build and names its file and line.
+
+**Server** (`SkerryServer`, trait `Server`)
+- Pages rendered on demand through Hummingbird, middleware and sign-in rules, and route caching with typed tags.
+- Forms that work without JavaScript, with sessions, spam checks and file uploads, and the same actions as a JSON API with OpenAPI (`SkerryActions`).
+- Live updates: parts of an open page that follow their data (`SkerryLive`).
+- SQLite and Postgres, with migrations and temporary databases for tests (`SkerryDatabase`, trait `Database`).
+
+**Not in this release:** client islands in WebAssembly, sharing code with Swift apps, WebSockets, guided deploys, and a cache or live updates shared between several servers. [The guide](docs/README.md) lists the limits of each part.

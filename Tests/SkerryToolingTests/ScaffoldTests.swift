@@ -83,6 +83,17 @@ struct ScaffoldTests {
         #expect(SkerrySource.publishedDependency(release: "0.1.0") == #".package(url: "https://github.com/Skerry-swift/skerry.git", .upToNextMinor(from: "0.1.0"))"#)
     }
 
+    /// The tool and the sites it makes come from the same release.
+    @Test func theInstallStepsCloneTheRelease() throws {
+        let release = try #require(SkerrySource.latestRelease)
+        let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        for file in ["README.md", "docs/README.md", "landing-page/Sources/LandingPage/HomePage.swift", "landing-page/Sources/LandingPage/Pages.swift"] {
+            let text = try String(contentsOf: root.appending(path: file), encoding: .utf8)
+            #expect(text.contains("git clone --branch \(release) "), "\(file)")
+        }
+        #expect(try String(contentsOf: root.appending(path: "CHANGELOG.md"), encoding: .utf8).contains("## \(release) ("))
+    }
+
     @Test func theDependencyIsNamedAfterItsFolder() throws {
         let workspace = FileManager.default.temporaryDirectory.appending(path: "skerry-new-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: workspace) }

@@ -172,8 +172,7 @@ let package = Package(
             // Skerry and the codegen tool are built first so the compile-check and
             // import-check tests can run against them, the server and database for their
             // message about a missing trait.
-            dependencies: ["SkerryCodegenCore", "SkerryShared", "Skerry", "SkerryCodegen", "SkerryServer", "SkerryDatabase", "SkerryContent"],
-            exclude: ["Fixtures"]
+            dependencies: ["SkerryCodegenCore", "SkerryShared", "Skerry", "SkerryCodegen", "SkerryServer", "SkerryDatabase", "SkerryContent"]
         ),
         .testTarget(
             name: "SampleSiteTests",
