@@ -53,11 +53,11 @@ vips_image() {
     if [ -n "${REBUILD:-}" ] || ! docker image inspect "$VIPS_IMAGE" >/dev/null 2>&1; then
         echo "building $VIPS_IMAGE (libvips from apt)" >&2
         docker rm -f skerry-linux-build >/dev/null 2>&1 || true
-        docker run --name skerry-linux-build "${NET[@]}" "$IMAGE" bash -c "$TRUST
+        docker run --name skerry-linux-build ${NET[@]+"${NET[@]}"} "$IMAGE" bash -c "$TRUST
             apt-get update -qq &&
             DEBIAN_FRONTEND=noninteractive apt-get install -y -qq libvips-dev >/dev/null &&
             rm -rf /var/lib/apt/lists/* &&
-            echo libvips \$(pkg-config --modversion vips)"
+            echo libvips \$(pkg-config --modversion vips)" >&2  # stdout is the image's name
         docker commit skerry-linux-build "$VIPS_IMAGE" >/dev/null
         docker rm skerry-linux-build >/dev/null
     fi
@@ -70,7 +70,7 @@ run() {
     local tty=()
     [ -t 0 ] && [ -t 1 ] && tty=(-it)
     echo "== $package ($image): $*" >&2
-    docker run --rm "${tty[@]}" "${NET[@]}" -v "$ROOT:/work" -w "/work/$package" "$image" \
+    docker run --rm ${tty[@]+"${tty[@]}"} ${NET[@]+"${NET[@]}"} -v "$ROOT:/work" -w "/work/$package" "$image" \
         bash -c "$TRUST; exec \"\$@\"" bash "$@"
 }
 
