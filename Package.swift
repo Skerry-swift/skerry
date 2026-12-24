@@ -13,6 +13,8 @@ let package = Package(
         .library(name: "SkerryAssets", targets: ["SkerryAssets"]),
         // Form, Action and Session, for sites whose on-demand pages take form posts.
         .library(name: "SkerryActions", targets: ["SkerryActions"]),
+        // Parts of a page that follow their data while it is open.
+        .library(name: "SkerryLive", targets: ["SkerryLive"]),
         .plugin(name: "SkerryPlugin", targets: ["SkerryPlugin"]),
         // `swift run skerry dev|build|preview` in a project, and
         // `swift run --package-path <this folder> skerry new my-site` outside one. A tool,
@@ -29,8 +31,8 @@ let package = Package(
         .library(name: "SampleSiteKit", targets: ["SampleSiteKit", "SampleShared"]),
     ],
     // All off by default, so a static site never resolves or compiles Hummingbird, the
-    // database drivers, SwiftNIO or the Markdown and YAML parsers: every dependency below that needs a trait is skipped
-    // while it is off. To build or test them here: `swift test --traits Server,Database,Content`.
+    // database drivers, SwiftNIO or the Markdown and YAML parsers: every dependency below that
+    // needs a trait is skipped while it is off. To build or test them here: `swift test --traits Server,Database,Content`.
     // The libvips encoder is in a repository of its own, skerry-images, because SwiftPM runs
     // pkg-config on every build of a graph that declares a system library, trait or not.
     traits: [
@@ -44,6 +46,7 @@ let package = Package(
         // Server
         .package(url: "https://github.com/hummingbird-project/hummingbird.git", from: "2.27.0"),
         .package(url: "https://github.com/apple/swift-http-types.git", from: "1.4.0"),
+        .package(url: "https://github.com/swift-server/swift-service-lifecycle.git", from: "2.0.0"),
         // Database
         .package(url: "https://github.com/vapor/sqlite-nio.git", from: "1.12.0"),
         .package(url: "https://github.com/vapor/postgres-nio.git", from: "1.29.0"),
@@ -88,6 +91,9 @@ let package = Package(
             dependencies: ["Skerry", .product(name: "Elementary", package: "elementary")]
         ),
 
+        // `Live` and its event stream, plugged into the core as a SiteExtension.
+        .target(name: "SkerryLive", dependencies: ["Skerry"]),
+
         // `serve(_:host:port:)` and `ServerCommand.run(site)`, which is `SiteCommand` with
         // `serve` wired to Hummingbird. Without its trait it holds only a message saying so.
         .target(
@@ -96,6 +102,7 @@ let package = Package(
                 "Skerry",
                 .product(name: "Hummingbird", package: "hummingbird", condition: .when(traits: ["Server"])),
                 .product(name: "HTTPTypes", package: "swift-http-types", condition: .when(traits: ["Server"])),
+                .product(name: "ServiceLifecycle", package: "swift-service-lifecycle", condition: .when(traits: ["Server"])),
             ]
         ),
 
@@ -148,13 +155,13 @@ let package = Package(
         ),
         .target(
             name: "SampleSiteKit",
-            dependencies: ["SampleShared", "Skerry", "SkerryAssets", "SkerryActions"],
+            dependencies: ["SampleShared", "Skerry", "SkerryAssets", "SkerryActions", "SkerryLive"],
             path: "Examples/SampleSiteKit",
             resources: [.copy("Public"), .copy("Assets")],
             plugins: ["SkerryPlugin"]
         ),
 
-        .testTarget(name: "SkerryTests", dependencies: ["Skerry", "SkerryShared", "SkerryTesting", "SkerryAssets", "SkerryActions", "SkerryHTTP"]),
+        .testTarget(name: "SkerryTests", dependencies: ["Skerry", "SkerryShared", "SkerryTesting", "SkerryAssets", "SkerryActions", "SkerryLive", "SkerryHTTP"]),
         .testTarget(
             name: "SkerryToolingTests",
             // The tool is built first so the template tests can run it as a user would.
@@ -177,7 +184,7 @@ let package = Package(
         .testTarget(
             name: "SkerryServerTests",
             dependencies: [
-                "SkerryServer", "SampleSiteKit", "SkerryActions", "SkerryAssets",
+                "SkerryServer", "SampleSiteKit", "SkerryActions", "SkerryLive", "SkerryAssets",
                 .product(name: "Hummingbird", package: "hummingbird", condition: .when(traits: ["Server"])),
                 .product(name: "HummingbirdTesting", package: "hummingbird", condition: .when(traits: ["Server"])),
             ]

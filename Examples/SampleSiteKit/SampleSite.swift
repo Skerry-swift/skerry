@@ -1,6 +1,7 @@
 import SampleShared
 import Skerry
 import SkerryActions
+import SkerryLive
 import SkerryAssets
 
 let author = Person(
@@ -87,6 +88,7 @@ public func makeSampleSite(stage: Stage = .fromEnvironment(), url: String = "htt
     )
     site.fonts = [.sourceSerif]
     site.actions = [subscribe, signIn, signOut, setPhoto]
+    site.live = LiveUpdates()
     site.middleware = [findUser]
     site.requirements = { route in
         switch route {

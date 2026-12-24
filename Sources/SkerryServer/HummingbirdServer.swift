@@ -2,6 +2,7 @@
 import Foundation
 internal import HTTPTypes
 internal import Hummingbird
+internal import ServiceLifecycle
 import Skerry
 
 /// Keeps the connection's IP address, for per-address rate limits.
@@ -67,6 +68,17 @@ func makeResponder<Route: Routable>(_ server: SiteServer<Route>) -> CallbackResp
         if isCutShort { fields[.connection] = "close" }
         for (name, value) in served.headers {
             if let name = HTTPField.Name(name) { fields.append(HTTPField(name: name, value: value)) }
+        }
+        if let events = served.events {
+            // Ended when the server stops, which otherwise waits for every connection, and as soon
+            // as the browser leaves, which otherwise shows only when the second write fails.
+            let pieces = events.map { ByteBuffer(data: $0) }.cancelOnGracefulShutdown()
+            return Response(status: HTTPResponse.Status(code: served.status), headers: fields, body: ResponseBody { writer in
+                try await request.body.withCancellationOnInboundClose {
+                    for await piece in pieces { try await writer.write(piece) }
+                }
+                try await writer.finish(nil)
+            })
         }
         return Response(
             status: HTTPResponse.Status(code: served.status),

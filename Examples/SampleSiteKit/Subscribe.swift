@@ -1,6 +1,7 @@
 import SampleShared
 import Skerry
 import SkerryActions
+import SkerryLive
 import Synchronization
 
 struct SubscribeInput: FormInput {
@@ -68,7 +69,10 @@ struct ReadersPage: OnDemandPage {
 
     var content: some HTML {
         Heading("Readers")
-        p { "\(count) \(count == 1 ? "person reads" : "people read") Field Notes by email." }
+        // Subscribing invalidates the tag, which also updates every open copy of this page.
+        Live(Tag.subscribers) {
+            p { "\(count) \(count == 1 ? "person reads" : "people read") Field Notes by email." }
+        }
         p { Link(to: .subscribe) { "Join them" } }
     }
 

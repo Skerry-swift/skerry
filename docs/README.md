@@ -1,4 +1,4 @@
-# Skerry: phases 1, 2 and 3 (page core, assets, forms and actions, server data)
+# Skerry: phases 1 to 4 (page core, assets, forms and actions, server data, content and live updates)
 
 ## Getting started
 
@@ -258,6 +258,7 @@ It depends on Skerry by URL too, so both share one copy. If your site uses a loc
 | `CZlib` | System zlib, for budget measurement where brotli is unavailable |
 | `SkerryAssets` | `Image`, `ImageAsset`, `FontFamily`, `FontFile`, the encoded-variant cache and the asset build and server steps, plugged into the core as a `SiteExtension`. Only sites with an `Assets/` folder depend on it. Also `PlaceholderImageEncoder`, for building sites with images in tests without libvips |
 | `SkerryActions` | `Form`, `Action`, `FormInput`, `FormError`, `Session`, the CSRF and spam checks and the form enhancer, plugged into the core as a `SiteExtension`. Only sites whose on-demand pages take form posts depend on it |
+| `SkerryLive` | `Live` and `LiveUpdates`: parts of on-demand pages that follow their tags over server-sent events, plugged into the core as a `SiteExtension`. Only sites that use them depend on it |
 | `SkerryDatabase` (trait `Database`) | `context.db`: SQLite and Postgres, migrations and temporary databases for tests, behind a trait so only sites with a database resolve the drivers and SwiftNIO |
 | `SkerryContent` (trait `Content`) | `Collection`, its Markdown files with typed frontmatter, and `Markdown` as page content, behind a trait so only sites with content fetch and compile swift-cmark and Yams |
 | `SkerryImages` + `CVips` (package [`skerry-images`](https://github.com/Skerry-swift/skerry-images)) | The libvips encoder (`site.imageEncoder = .libvips`), in its own package so only sites with images link libvips or evaluate its pkg-config. `CVips` is the system library through pkg-config, with a header of small inline C functions, because libvips takes its options as variadic arguments that Swift cannot pass |
@@ -967,6 +968,43 @@ Files are read once per process: by each build, and by a server when it starts. 
 
 *Tests:* `SkerryContentTests`, which need the trait: `swift test --traits Content`.
 
+## Live updates (phase 4c)
+
+A part of an on-demand page that follows its data while the page is open, with the same tags that drop cached pages:
+
+```swift
+import SkerryLive
+
+site.live = LiveUpdates()
+
+// In an on-demand page's content:
+Live(Tag.comments(post.id)) {
+    ul { for comment in comments { CommentRow(comment) } }
+}
+
+// In an action, once the change is saved, as for the cache:
+try await context.cache.invalidate(Tag.comments(post.id))
+```
+
+The page is whole without JavaScript, and a reload shows the same thing. With it, a script of 1.3 KB (0.7 KB compressed) listens to the page's stream (server-sent events, at `/_skerry/live` + the page's path) and swaps in what changed. There is no second template and nothing else to publish: when a tag is invalidated the server renders the page again and sends the `Live` parts that differ.
+
+- **Every update is a request of that visitor's.** Middleware, `requirements` and `load` run again with the headers the stream was opened with. A visitor who lost access gets no more updates. Visitors share one rendering when the page reads nothing from the request; a page that does is rendered for each of them, so keep its `load` quick.
+- **Nothing is missed.** A stream starts with the parts as they are now, and the browser leaves alone what it already shows. That covers a page from the cache, a lost connection and a restarted server.
+- **Only a page someone sees listens.** Hidden tabs, pages in the back/forward cache and speculatively loaded ones hold no connection, and catch up when shown.
+- Updates replace the part's whole content. Focus returns to an element with an `id` or a link; text being typed and an open `details` would be lost, so a form inside `Live` is a build problem. `Live(…, announced: true)` has screen readers read the new content out, for short things such as a status.
+- HTML goes in with `setHTML()`, which drops scripts and event handlers, or `innerHTML` in browsers without it. The content is escaped like any page and the CSP is unchanged.
+- A burst of changes becomes one update, at most ten a second per page. A quiet stream gets a line every 20 s so that proxies keep it open.
+- `LiveUpdates(maxConnections: 1_000)` is the limit for the process. A page above it still works, without updates, and asks again after 30 s. Allow the server enough open files (`ulimit -n`) for the limit you set.
+- `Live` on a prerendered page, inside another `Live`, or without `site.live` is a build problem too.
+
+**With several servers**, invalidating on one does not reach pages connected to another, also with a shared `RouteCacheProvider`. Those pages are current when they connect, not after.
+
+1,000 pages listening to a release build on an M5 (AC power) all had a change within 35 ms of the request that made it, and 103 ms the first time; the process grew from 13 to 87 MB.
+
+*Not done:* live parts on prerendered pages, updates across servers, sending only the changed rows of a list, and typed WebSockets.
+
+*Tests:* `LiveTests`, and in `SkerryServerTests` a stream over a real socket, including that a stopping server does not wait for it and that a closed page gives its place back. In a browser (Chrome 156), checked by hand: classes, ids and `data-` attributes survive `setHTML()`, new layout styles load before the content that needs them, focus stays, injected scripts do not run, and hidden and cached pages catch up.
+
 ## Decisions from phase 1 (2026-10-16)
 
 DESIGN.md records eight decisions on the questions this package raised. Here is what was built for each, and the test that holds it.
@@ -1194,3 +1232,8 @@ The first-hour path in Getting started rests on four commands (DESIGN.md, Develo
     - *A decoder of Skerry's own over Yams.* Yams parses the YAML, but its own decoder's errors carry no line numbers and it ignores keys the type does not have.
     - *Content needs a trait*, for the reason the server and databases do: without it a site still resolves only Elementary.
     - *The name `Collection`* hides the standard library's protocol in files that import `SkerryContent`; write `Swift.Collection` there for that one.
+47. **Phase 4c, where it differs from DESIGN's sketch.**
+    - *Tags, not a channel type.* `Live(.comments(post.id))` is `Live(Tag.comments(post.id))`: the cache's tags already name what a page shows, and actions already invalidate them, so there is no publish call to forget.
+    - *The page is the fragment.* The server renders the whole page and sends the parts that changed, instead of rendering components on their own. That repeats some work, and in return updates pass the same middleware and requirements as the page.
+    - *On-demand pages only*, since the server has to render the page for the visitor.
+    - *A stream ends when the browser leaves.* Hummingbird keeps a half-closed connection, so without that a closed page held its place until a write to it failed, up to 40 s later.

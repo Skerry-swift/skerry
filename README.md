@@ -63,10 +63,11 @@ Then open http://127.0.0.1:4321/. The other templates are `blog`, `docs` and `ap
 | Works | Planned |
 | --- | --- |
 | Typed routes, static builds, sitemaps, redirects, feeds, structured data, security headers | Client islands in WebAssembly |
-| Markdown content with typed frontmatter | Live updates |
-| Images (AVIF and WebP through libvips) and fonts | Sharing code with Swift apps |
-| Forms and actions, sessions, spam checks, a JSON API with OpenAPI | Guided deploys |
+| Markdown content with typed frontmatter | Sharing code with Swift apps |
+| Images (AVIF and WebP through libvips) and fonts | Guided deploys |
+| Forms and actions, sessions, spam checks, a JSON API with OpenAPI | |
 | Middleware, sign-in rules, file uploads, route caching, SQLite and Postgres | |
+| Live updates to open pages over server-sent events | |
 
 ## In this repository
 

@@ -6,6 +6,9 @@ public struct ServedResponse: Sendable {
     public var status: Int
     public var headers: [(String, String)]
     public var body: Data
+    /// Set for a response that goes on, such as an event stream: the server sends each piece as
+    /// it comes, instead of `body`, until the stream ends or the client is gone.
+    public var events: AsyncStream<Data>?
 
     public init(status: Int, headers: [(String, String)], body: Data) {
         self.status = status
@@ -175,7 +178,7 @@ public struct SiteServer<Route: Routable>: Sendable {
         }
         let context = ExtensionServeContext(
             prebuiltDirectory: prebuilt?.directory, assetHeaders: site.security.assetHeaders(stage: site.stage), stage: site.stage,
-            siteName: site.name, baseURL: site.baseURL, visitor: { try await site.visitor(for: $0, route: nil, values: $1) }, cache: cache, log: { log($0) }, extensions: site.extensions
+            siteName: site.name, baseURL: site.baseURL, visitor: { try await site.visitor(for: $0, route: nil, values: $1) }, cache: cache, log: { log($0) }, onDemandRoute: { onDemandRoute($0, $1) }, extensions: site.extensions
         )
         if method == "POST" {
             for siteExtension in site.extensions {
@@ -267,6 +270,22 @@ public struct SiteServer<Route: Routable>: Sendable {
         }
         if let cached = await cachedResponse(for: route, request: request) { return finish(cached, head: isHead) }
         return finish(await rendered(route, request: request, visitor: visitor), head: isHead)
+    }
+
+    private func onDemandRoute(_ path: String, _ request: RequestInfo) -> ServedRoute? {
+        guard let location = RouteLocation(path: path, query: request.query), let route = Route(location: location),
+              site.rendering(of: route) == .onDemand else { return nil }
+        return ServedRoute(path: route.path, basePath: site.basePath, visitor: { try await site.visitor(for: request, route: route) }) { visitor in
+            let reads = RequestReads()
+            let request = request.noting(reads)
+            let visitor = Visitor(request: request, values: visitor.values.noting(reads), stage: site.stage, extensions: site.extensions)
+            guard case .page(let page) = try await renderer.render(route, request: request, cache: PageCache(routes: cache), visitor: visitor) else { throw PageError.notFound }
+            if SecretRegistry.leaks(in: page.html) > 0 {
+                log("\(route.path) contains the value of a Secret from Env; refusing to send it")
+                throw PageError.notFound
+            }
+            return (page, !page.isPersonal && reads.all.isEmpty)
+        }
     }
 
     /// Where a visitor signs in for `route`; nil when that is the page itself.
@@ -495,6 +514,11 @@ public struct SiteServer<Route: Routable>: Sendable {
 
     private func finish(_ response: ServedResponse, head: Bool) -> ServedResponse {
         var response = response
+        if response.events != nil {
+            // Its length is not known.
+            if head { response.events = nil }
+            return response
+        }
         response.headers.append(("Content-Length", String(response.body.count)))
         if head { response.body = Data() }
         return response

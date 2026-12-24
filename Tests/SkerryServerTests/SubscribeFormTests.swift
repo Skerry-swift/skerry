@@ -7,7 +7,9 @@ import SampleSiteKit
 import Skerry
 import SkerryActions
 import SkerryAssets
+@testable import SkerryLive
 @testable import SkerryServer
+import Synchronization
 import Testing
 
 /// The sample's subscribe form over real sockets: the same requests a browser sends, with
@@ -145,6 +147,61 @@ struct SubscribeFormTests {
             #expect(again.status == 422 && again.body.contains(#""code":"alreadySubscribed","field":"email""#))
             let description = try await browser.send(.get, "/api/openapi.json")
             #expect(description.status == 200 && description.body.contains(#""/api/subscribe""#))
+        }
+    }
+
+    /// Someone subscribes, and a page that is already open shows it. The stream is still open
+    /// when the test ends, so it also shows that a stopping server does not wait for it.
+    @Test(arguments: Mode.allCases)
+    func anOpenPageFollows(mode: Mode) async throws {
+        let stream = Mutex<Task<TestClient.Response, any Error>?>(nil)
+        let name = UUID().uuidString.lowercased(), stopping = Mutex(ContinuousClock.now)
+        try await Self.withServer(mode) { browser in
+            // A connection of its own: the browser's sends one request at a time.
+            let listener = TestClient(host: "localhost", port: try #require(browser.client.port), configuration: .init(timeout: .seconds(10)))
+            listener.connect()
+            #expect(try await browser.send(.get, "/readers/").body.contains("data-sk-live=\"/_skerry/live/readers/\""))
+            stream.withLock { $0 = Task {
+                let response = try await listener.get("/_skerry/live/readers/")
+                try await listener.shutdown()
+                return response
+            } }
+            try await Task.sleep(for: .milliseconds(500))
+            let headers = ["Content-Type": "application/json", "Authorization": "Bearer " + String(repeating: "a", count: 40)]
+            #expect(try await browser.send(.post, "/api/subscribe", body: #"{"email":"\#(name)@example.com"}"#, headers: headers).status == 200)
+            try await Task.sleep(for: .milliseconds(500))
+            stopping.withLock { $0 = .now }
+        }
+        #expect(ContinuousClock.now - stopping.withLock { $0 } < .seconds(5))
+        let received = try #require(try await stream.withLock { $0 }?.value)
+        #expect(received.status == .ok && received.headers[.contentType] == "text/event-stream; charset=utf-8")
+        let counts = String(buffer: received.body ?? ByteBuffer()).matches(of: /<p>(\d+) (?:people|person)/).compactMap { Int($0.1) }
+        #expect(counts.count >= 2 && counts.last! > counts[0], "\(counts)")
+    }
+
+    /// A browser that leaves gives its place back at once, not when a write to it fails.
+    @Test func aClosedPageFreesItsPlace() async throws {
+        var site = makeSampleSite(env: try Self.environment())
+        site.stage = .development
+        let live = LiveUpdates()
+        site.live = live
+        /// Whether that many pages are listening within two seconds.
+        @Sendable func listening(_ count: Int) async throws -> Bool {
+            for _ in 0..<200 where live.hub.count != count { try await Task.sleep(for: .milliseconds(10)) }
+            return live.hub.count == count
+        }
+        try await Self.run(SiteServer(site: site)) { browser in
+            let port = try #require(browser.client.port)
+            let listeners = (0..<5).map { _ in TestClient(host: "localhost", port: port) }
+            for listener in listeners {
+                listener.connect()
+                try await listener.executeAndDontWaitForResponse(TestClient.Request("/_skerry/live/readers/", method: .get, headers: [:]))
+            }
+            #expect(try await listening(5))
+            for (index, listener) in listeners.enumerated() {
+                try await listener.shutdown()
+                #expect(try await listening(4 - index))
+            }
         }
     }
 

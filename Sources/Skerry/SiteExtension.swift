@@ -156,9 +156,23 @@ public struct ExtensionServeContext: SiteContext {
     public let visitor: @Sendable (_ request: RequestInfo, _ values: ContextValues) async throws -> Visitor
     public let cache: RouteCache
     public let log: @Sendable (String) -> Void
+    /// The on-demand route at a path, with any query, as this request's visitor would get it;
+    /// nil when there is none. The cache is not asked.
+    package let onDemandRoute: @Sendable (_ path: String, _ request: RequestInfo) -> ServedRoute?
     let extensions: [any SiteExtension]
 
     public func siteExtension<T: SiteExtension>(_ type: T.Type) -> T? { extensions.lazy.compactMap { $0 as? T }.first }
+}
+
+/// An on-demand route that an extension can render for a visitor.
+package struct ServedRoute: Sendable {
+    package let path: String
+    /// See ``Site/basePath``.
+    package let basePath: String
+    /// Runs the site's middleware and checks the route's requirements; it throws to refuse.
+    package let visitor: @Sendable () async throws -> Visitor
+    /// Renders the page, and says whether every visitor may get this copy.
+    package let render: @Sendable (Visitor) async throws -> (page: RenderedPage, isForEveryone: Bool)
 }
 
 /// What an extension sees when a form posts to an on-demand route.
@@ -275,6 +289,10 @@ extension Site {
     public mutating func setSiteExtension<T: SiteExtension>(_ value: T) {
         extensions.removeAll { $0 is T }
         extensions.append(value)
+    }
+
+    package mutating func removeSiteExtension<T: SiteExtension>(_ type: T.Type) {
+        extensions.removeAll { $0 is T }
     }
 
     /// The site's `Public/` files plus every extension's assets.

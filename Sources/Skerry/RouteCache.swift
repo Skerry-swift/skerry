@@ -127,6 +127,7 @@ public final class MemoryRouteCache: RouteCacheProvider {
 public final class RouteCache: Sendable {
     let provider: any RouteCacheProvider
     private let state = Mutex((invalidations: UInt64(0), refreshing: Set<String>()))
+    private let observers = Mutex((last: 0, handlers: [Int: @Sendable (Set<String>) -> Void]()))
 
     init(provider: any RouteCacheProvider) {
         self.provider = provider
@@ -140,13 +141,41 @@ public final class RouteCache: Sendable {
     }
 
     public func invalidate(_ tags: [any CacheTag]) async throws {
+        let keys = Set(tags.map(\.cacheKey))
         state.withLock { $0.invalidations += 1 }
-        try await provider.invalidate(Set(tags.map(\.cacheKey)))
+        // Even if the provider fails: the data changed all the same.
+        defer { for handler in observers.withLock({ $0.handlers.values.map { $0 } }) { handler(keys) } }
+        try await provider.invalidate(keys)
         // Again, for a page that was stored between the two.
         state.withLock { $0.invalidations += 1 }
     }
 
-    var invalidations: UInt64 { state.withLock { $0.invalidations } }
+    /// Calls `handler` with the tags of every invalidation in this process, once their pages
+    /// are dropped, for as long as the result is kept.
+    package func observe(_ handler: @escaping @Sendable (Set<String>) -> Void) -> Observation {
+        Observation(cache: self, id: observers.withLock {
+            $0.last += 1
+            $0.handlers[$0.last] = handler
+            return $0.last
+        })
+    }
+
+    package final class Observation: Sendable {
+        private let cache: RouteCache
+        private let id: Int
+
+        init(cache: RouteCache, id: Int) {
+            self.cache = cache
+            self.id = id
+        }
+
+        deinit {
+            // Let go of outside the lock, since it may hold the last reference to another.
+            _ = cache.observers.withLock { $0.handlers.removeValue(forKey: id) }
+        }
+    }
+
+    package var invalidations: UInt64 { state.withLock { $0.invalidations } }
 
     /// Stores a page unless something was invalidated since `invalidations` was read.
     func store(_ page: CachedPage, for key: String, ifStill invalidations: UInt64) async throws {
