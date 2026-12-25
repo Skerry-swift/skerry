@@ -17,7 +17,7 @@ In `Package.swift`, turn on the `Content` trait, then add the product and the fo
 
 <!-- unchecked: part of a manifest -->
 ```swift
-.package(url: "https://github.com/Skerry-swift/skerry.git", .upToNextMinor(from: "0.1.0"), traits: ["Content"]),
+.package(url: "https://github.com/Skerry-swift/skerry.git", .upToNextMinor(from: "0.2.0"), traits: ["Content"]),
 ```
 
 <!-- unchecked: part of a manifest -->
@@ -122,8 +122,6 @@ struct Contents: HTML {
 ```
 
 ## Color in code
-
-This part is newer than 0.1.0 and comes with the next release.
 
 Code in a block that names its language gets its keywords, strings and comments marked during the build. Skerry knows `swift`, `bash`, `json`, `yaml`, `html`, `xml`, `css` and `sql`. Give the marks colors in your stylesheet:
 

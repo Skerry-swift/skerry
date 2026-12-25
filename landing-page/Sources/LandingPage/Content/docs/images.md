@@ -25,7 +25,7 @@ In `Package.swift`, add the package, two products and the folder:
 
 <!-- unchecked: part of a manifest -->
 ```swift
-.package(url: "https://github.com/Skerry-swift/skerry-images.git", .upToNextMinor(from: "0.1.0")),
+.package(url: "https://github.com/Skerry-swift/skerry-images.git", .upToNextMinor(from: "0.2.0")),
 ```
 
 <!-- unchecked: part of a manifest -->

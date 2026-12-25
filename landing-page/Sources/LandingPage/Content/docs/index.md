@@ -14,7 +14,7 @@ Skerry is a public preview. Nobody outside the project has reviewed its security
 You need Swift 6.4 or later, on macOS 15 or later or on Linux. Clone the release to get the tool that creates sites:
 
 ```bash
-git clone --branch 0.1.0 --depth 1 https://github.com/Skerry-swift/skerry.git
+git clone --branch 0.2.0 --depth 1 https://github.com/Skerry-swift/skerry.git
 swift run --package-path skerry skerry new my-site --template landing
 ```
 
