@@ -2,6 +2,10 @@
 
 Skerry follows [semantic versioning](https://semver.org). Before 1.0, a minor version (0.2.0) may change the API and break a site; a patch (0.1.1) does not. New sites ask for patches only, so moving to a new minor version is always your choice.
 
+## Unreleased
+
+- `Package.swift` asks for Swift 6.4, the version Skerry has needed all along. 0.1.0 said 6.2, so an older Swift failed with a confusing compiler error instead of saying which version it needs.
+
 ## 0.1.0 (2026-12-24)
 
 The first release, a public preview. It is ready to try, but nobody outside the project has reviewed its security, so don't run a production site on it yet.

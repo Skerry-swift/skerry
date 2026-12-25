@@ -19,7 +19,7 @@ swift run --package-path skerry skerry new my-site --template landing
 This builds the `skerry` tool from the clone (7 s the first time on an M-series Mac) and writes `my-site/`: a Swift package with the site, its tests, a stylesheet, a `.gitignore` and a README that explains each file. The package gets Skerry from GitHub, so once the site exists you can move or delete the clone:
 
 ```swift
-// swift-tools-version: 6.2
+// swift-tools-version: 6.4
 import PackageDescription
 
 let package = Package(

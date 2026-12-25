@@ -1,4 +1,4 @@
-// swift-tools-version: 6.2
+// swift-tools-version: 6.4
 import PackageDescription
 
 // The sample site's executable: `build` and `serve`. Its pages are SampleSiteKit, beside this

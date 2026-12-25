@@ -8,7 +8,7 @@ func makeWorkspace() throws -> (workspace: URL, skerry: URL) {
     let workspace = FileManager.default.temporaryDirectory.appending(path: "skerry-new-\(UUID().uuidString)")
     let skerry = workspace.appending(path: "skerry")
     try FileManager.default.createDirectory(at: skerry, withIntermediateDirectories: true)
-    try Data("// swift-tools-version: 6.2\n".utf8).write(to: skerry.appending(path: "Package.swift"))
+    try Data("// swift-tools-version: 6.4\n".utf8).write(to: skerry.appending(path: "Package.swift"))
     return (workspace, skerry)
 }
 
