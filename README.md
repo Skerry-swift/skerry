@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="brand/skerry-mark-dark.svg">
-    <img src="brand/skerry-mark.svg" alt="Skerry: a rock and its reflection forming an S" width="160">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Skerry-swift/skerry/main/brand/skerry-mark-dark.svg">
+    <img src="https://raw.githubusercontent.com/Skerry-swift/skerry/main/brand/skerry-mark.svg" alt="Skerry: a rock and its reflection forming an S" width="160">
   </picture>
 </p>
 
