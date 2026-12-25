@@ -4,5 +4,6 @@ enum Route
 # case    shape
 home      /
 docs      /docs
+guide     /docs/:slug
 about     /about
 privacy   /privacy

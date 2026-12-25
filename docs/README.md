@@ -1,5 +1,7 @@
 # Skerry: phases 1 to 4 (page core, assets, forms and actions, server data, content and live updates)
 
+This is the long version: how each part works, how it was measured and why. To learn Skerry, start with [the documentation](https://skerry-swift.github.io/docs/), which has a short page for each task.
+
 ## Getting started
 
 From an empty folder to a site running in your browser. No web experience is assumed; every command below is meant to be copied as it is.
@@ -366,7 +368,7 @@ These follow the DESIGN.md sections of the same names (Site plumbing, Budgets, C
 
 ```swift
 extension Route {
-    static let history: [RouteChange] = [
+    public static let history: [RouteChange] = [
         .renamed(from: "/blog/:slug") { .post(slug: $0["slug"]) },
         .removed("/promo", redirectTo: .home),
     ]
@@ -493,7 +495,7 @@ PageMeta(title: "Everything about guides", description: "…").breadcrumbTitle("
 // The default parent is the nearest shorter path that is a route; override where the URL
 // does not show the hierarchy.
 extension Route {
-    var parent: Route? {
+    public var parent: Route? {
         switch self {
         case .post: .blog                // /posts/hello/ belongs under /blog/
         default: pathParent
@@ -964,7 +966,9 @@ A key the schema does not have is an error too, since a misspelled optional key 
 
 Files are read once per process: by each build, and by a server when it starts. A server shows new content after it is deployed again.
 
-*Not done:* syntax highlighting (code blocks get a `language-…` class), `Paginated`, `.http` and `.custom` loaders, reusing pages whose entry did not change, webhooks, and full content in feeds.
+**Colors in code.** A fenced block that names its language gets `<span>`s with the classes `tok-keyword`, `tok-type`, `tok-string`, `tok-comment`, `tok-number` and `tok-property` while the page is built, for the stylesheet to color. It knows Swift, shell, JSON, YAML, HTML, XML, CSS and SQL, and leaves other languages as they are. `HighlightedCode("let a = 1", language: "swift")` does the same for code in a page's Swift. The `<pre>` has `tabindex="0"`, so the keyboard can scroll a long line. See deviation 48.
+
+*Not done:* `Paginated`, `.http` and `.custom` loaders, reusing pages whose entry did not change, webhooks, and full content in feeds.
 
 *Tests:* `SkerryContentTests`, which need the trait: `swift test --traits Content`.
 
@@ -1237,3 +1241,5 @@ The first-hour path in Getting started rests on four commands (DESIGN.md, Develo
     - *The page is the fragment.* The server renders the whole page and sends the parts that changed, instead of rendering components on their own. That repeats some work, and in return updates pass the same middleware and requirements as the page.
     - *On-demand pages only*, since the server has to render the page for the visitor.
     - *A stream ends when the browser leaves.* Hummingbird keeps a half-closed connection, so without that a closed page held its place until a write to it failed, up to 40 s later.
+48. **Highlighting is a small scanner, not SwiftTreeSitter.** DESIGN proposes tree-sitter with bundled grammars. Each grammar is a generated C parser that every site with Markdown would compile. `Highlight.swift` is 350 lines of Swift with no dependency, and finds keywords, types, strings, comments and numbers from the text alone. It can't tell a function call from a variable, or know a type that starts with a small letter. Its tests hold that it never drops or changes a character and never lets markup through, for every language, on whole source files and on code cut off anywhere.
+49. **The documentation is part of the website, not a theme.** DESIGN has a docs site as an example of its own, with search, versions, translations and DocC. The first version is the `/docs/` section of `landing-page`: a Markdown collection with a sidebar, contents, breadcrumbs, and previous and next links, and no JavaScript. The code its pages show is in [`Examples/GuideSite`](../Examples/GuideSite), and `GuideSiteTests` fails when a page shows a line that isn't there or in the sample site, in place of DocC's `@Snippet`. Parts of a `Package.swift` are the exception, and are marked in the files. Not done: search, versions, translations and the API reference.

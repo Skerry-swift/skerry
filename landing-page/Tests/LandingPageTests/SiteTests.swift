@@ -7,17 +7,27 @@ let site = makeSite(url: "https://skerry-swift.github.io")
 
 @Test func everyRouteRendersAndRoundTrips() async throws {
     let check = try await checkEveryRoute(site)
-    #expect(check.prerendered.sorted() == ["/", "/about/", "/docs/", "/privacy/"])
+    let guides = try await orderedGuides().map(\.route.path)
+    #expect(guides.count > 10 && Set(guides).count == guides.count)
+    #expect(check.prerendered.sorted() == (["/", "/about/", "/privacy/"] + guides).sorted())
     #expect(check.onDemand.isEmpty)
 }
 
-@Test(arguments: ["/", "/docs/", "/about/", "/privacy/"])
-func structuredDataIsValid(path: String) async throws {
-    let check = try await checkEveryRoute(site)
-    let html = try #require(check.html[path])
-    let block = try #require(SchemaOrgValidator.jsonLDBlocks(in: html).first)
-    let report = SchemaOrgValidator.validate(jsonLD: block)
-    #expect(report.errors.isEmpty, "\(path): \(report)")
+@Test func structuredDataIsValid() async throws {
+    for (path, html) in try await checkEveryRoute(site).html {
+        let report = SchemaOrgValidator.validate(html: html)
+        #expect(report.errors.isEmpty, "\(path): \(report)")
+    }
+}
+
+/// Every page has its own place, so none is left out of the reading order or ties with another.
+@Test func guidesHaveAnOrder() async throws {
+    let all = try await orderedGuides()
+    #expect(all.first?.route == .docs)
+    for group in GuideGroup.allCases {
+        let orders = all.filter { $0.group == group }.map(\.order)
+        #expect(orders == Array(1...orders.count), "\(group)")
+    }
 }
 
 @Test func homeDescribesTheProjectAndItsQuestions() async throws {
@@ -28,7 +38,7 @@ func structuredDataIsValid(path: String) async throws {
 }
 
 @Test func securityHeadersAreStrict() async throws {
-    for route in [Route.home, .docs, .about, .privacy] {
+    for route in [Route.home, .docs, .guide(slug: "forms"), .about, .privacy] {
         await expectHeaders(route, in: site, headers: strictSecurityHeaders)
     }
 }

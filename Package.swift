@@ -161,6 +161,17 @@ let package = Package(
             plugins: ["SkerryPlugin"]
         ),
 
+        // The code the documentation shows, so that it always compiles. A test compares it with
+        // the pages in landing-page. Empty without all the traits.
+        .target(
+            name: "GuideSite",
+            dependencies: ["Skerry", "SkerryAssets", "SkerryActions", "SkerryLive", "SkerryServer", "SkerryDatabase", "SkerryContent"],
+            path: "Examples/GuideSite",
+            exclude: ["routes.manifest"],
+            resources: [.copy("Public"), .copy("Content"), .copy("Assets")],
+            plugins: ["SkerryPlugin"]
+        ),
+
         .testTarget(name: "SkerryTests", dependencies: ["Skerry", "SkerryShared", "SkerryTesting", "SkerryAssets", "SkerryActions", "SkerryLive", "SkerryHTTP"]),
         .testTarget(
             name: "SkerryToolingTests",
@@ -188,6 +199,7 @@ let package = Package(
                 .product(name: "HummingbirdTesting", package: "hummingbird", condition: .when(traits: ["Server"])),
             ]
         ),
+        .testTarget(name: "GuideSiteTests", dependencies: ["GuideSite", "Skerry", "SkerryTesting", "SkerryDatabase"]),
         // Empty without the trait.
         .testTarget(name: "SkerryContentTests", dependencies: ["SkerryContent", "Skerry", "SkerryTesting"]),
         // Empty without the trait.

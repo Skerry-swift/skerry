@@ -186,7 +186,7 @@ struct MarkdownTests {
         for part in [
             "A &amp; B <del>old</del> <strong>bold</strong> <code>a&lt;b</code>", "href=\"https://example.com/a?b=1&amp;c=2\"",
             "<li>one</li>", "<input type=\"checkbox\" disabled checked aria-label=\"Done\"> two</li>", "<ol start=\"3\"><li>three</li></ol>",
-            "<pre><code class=\"language-swift\">let a = &quot;&lt;b&gt;&quot;\n</code></pre>",
+            "<pre tabindex=\"0\"><code class=\"language-swift\"><span class=\"tok-keyword\">let</span> a = <span class=\"tok-string\">&quot;&lt;b&gt;&quot;</span>\n</code></pre>",
             "<th scope=\"col\">L</th><th scope=\"col\" class=\"sk-text-right\">R</th></tr></thead><tbody><tr><td>1</td><td class=\"sk-text-right\">2</td></tr></tbody></table>",
             "<blockquote><p>said</p>",
         ] { #expect(page.contains(part), "\(part)\nin\n\(page)") }

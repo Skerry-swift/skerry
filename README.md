@@ -16,7 +16,7 @@
 
 <p align="center">
   <a href="https://skerry-swift.github.io/">Website</a> ·
-  <a href="https://skerry-swift.github.io/docs/">Introduction</a> ·
+  <a href="https://skerry-swift.github.io/docs/">Documentation</a> ·
   <a href="https://github.com/Skerry-swift/skerry/discussions">Discussions</a>
 </p>
 
@@ -61,7 +61,7 @@ swift run --package-path skerry skerry new my-site --template landing
 cd my-site && swift run skerry dev
 ```
 
-Then open http://127.0.0.1:4321/. The other templates are `blog`, `docs` and `app`. [The guide](docs/README.md#getting-started) goes on from there.
+Then open http://127.0.0.1:4321/. The other templates are `blog`, `docs` and `app`. [The documentation](https://skerry-swift.github.io/docs/) goes on from there.
 
 ## What works today
 
@@ -79,7 +79,7 @@ Then open http://127.0.0.1:4321/. The other templates are `blog`, `docs` and `ap
 | Folder | What it is |
 | --- | --- |
 | [`Sources/`](Sources) | The framework, with the server, databases and Markdown content behind the `Server`, `Database` and `Content` traits, and the `skerry` command |
-| [`docs/`](docs) | The guide, and a record of how each part was built |
+| [`docs/`](docs) | A record of how each part was built, with every detail. The documentation itself is on [the website](https://skerry-swift.github.io/docs/), from [these files](landing-page/Sources/LandingPage/Content/docs) |
 | [`Examples/`](Examples) | The sample site, and a CI workflow for your own site |
 | [`landing-page/`](landing-page) | The source of [skerry-swift.github.io](https://skerry-swift.github.io/), built with Skerry |
 | [`DESIGN.md`](DESIGN.md) | The full design, built or not |

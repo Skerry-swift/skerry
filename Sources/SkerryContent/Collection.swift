@@ -206,4 +206,7 @@ public enum Entry<Schema> {}
 
 @available(*, unavailable, message: "Turn on Skerry's Content trait in Package.swift: .package(url: \"https://github.com/Skerry-swift/skerry.git\", …, traits: [\"Content\"])")
 public enum Markdown {}
+
+@available(*, unavailable, message: "Turn on Skerry's Content trait in Package.swift: .package(url: \"https://github.com/Skerry-swift/skerry.git\", …, traits: [\"Content\"])")
+public enum HighlightedCode {}
 #endif

@@ -230,8 +230,7 @@ struct MarkdownWriter {
             html += "</li>"
         case CMARK_NODE_CODE_BLOCK:
             let language = string(cmark_node_get_fence_info(node)).split(separator: " ").first
-            html += "<pre><code\(language.map { " class=\"language-\(Self.escape(String($0)))\"" } ?? "")>"
-            html += Self.escape(string(cmark_node_get_literal(node))) + "</code></pre>\n"
+            html += HighlightedCode.render(string(cmark_node_get_literal(node)), language: language.map(String.init)) + "\n"
         case CMARK_NODE_THEMATIC_BREAK: html += "<hr>\n"
         case CMARK_NODE_HTML_BLOCK, CMARK_NODE_HTML_INLINE: rawHTML(node)
         case CMARK_NODE_TEXT: html += Self.escape(string(cmark_node_get_literal(node)))

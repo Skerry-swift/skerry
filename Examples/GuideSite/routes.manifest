@@ -1,0 +1,14 @@
+# The site the documentation builds. Its pages quote these files; a test compares them.
+enum Route
+
+# case    shape
+home      /
+about     /about
+post      /posts/:slug
+archive   /archive/:year:Int
+search    /search?q=:query&page=:page:Int=1
+contact   /contact
+thanks    /contact/thanks
+guestbook /guestbook
+signIn    /sign-in
+account   /account

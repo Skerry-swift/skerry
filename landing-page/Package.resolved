@@ -1,5 +1,5 @@
 {
-  "originHash" : "6c0a7dd20bc76a5a7450761711213d39cc5d2fe05eb2cba9fb221069f6cfeab9",
+  "originHash" : "abd131081cf9c8111680d3a31714df8f6ff7eec03737c646cfeda75623be96bd",
   "pins" : [
     {
       "identity" : "elementary",
@@ -8,6 +8,24 @@
       "state" : {
         "revision" : "71521f6f710b523d572293b90646ea12befa5b9f",
         "version" : "0.9.0"
+      }
+    },
+    {
+      "identity" : "swift-cmark",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swiftlang/swift-cmark.git",
+      "state" : {
+        "revision" : "08ddb528923cc1a6527e02b7a1aee9e516ca749a",
+        "version" : "0.9.0"
+      }
+    },
+    {
+      "identity" : "yams",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/jpsim/Yams.git",
+      "state" : {
+        "revision" : "ec58c1dfc0eed69642d2a68458449e72edcdcabf",
+        "version" : "6.4.1"
       }
     }
   ],

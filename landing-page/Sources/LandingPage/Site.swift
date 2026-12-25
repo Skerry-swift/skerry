@@ -17,7 +17,7 @@ func makeSite(url: String) -> Site<Route> {
         page: { route in
             switch route {
             case .home: HomePage.self
-            case .docs: DocsPage.self
+            case .docs, .guide: DocsPage.self
             case .about: AboutPage.self
             case .privacy: PrivacyPage.self
             }

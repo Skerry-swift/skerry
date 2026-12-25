@@ -87,11 +87,19 @@ struct ScaffoldTests {
     @Test func theInstallStepsCloneTheRelease() throws {
         let release = try #require(SkerrySource.latestRelease)
         let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        for file in ["README.md", "docs/README.md", "landing-page/Sources/LandingPage/HomePage.swift", "landing-page/Sources/LandingPage/Pages.swift"] {
+        for file in ["README.md", "docs/README.md", "landing-page/Sources/LandingPage/HomePage.swift", "landing-page/Sources/LandingPage/Content/docs/index.md"] {
             let text = try String(contentsOf: root.appending(path: file), encoding: .utf8)
             #expect(text.contains("git clone --branch \(release) "), "\(file)")
         }
         #expect(try String(contentsOf: root.appending(path: "CHANGELOG.md"), encoding: .utf8).contains("## \(release) ("))
+        // The docs' manifests ask for the version the templates do.
+        let docs = root.appending(path: "landing-page/Sources/LandingPage/Content/docs")
+        for file in try FileManager.default.contentsOfDirectory(at: docs, includingPropertiesForKeys: nil) {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            for line in text.split(separator: "\n") where line.contains("Skerry-swift/skerry.git\", ") {
+                #expect(line.contains(".upToNextMinor(from: \"\(release)\")"), "\(file.lastPathComponent)")
+            }
+        }
     }
 
     @Test func theDependencyIsNamedAfterItsFolder() throws {

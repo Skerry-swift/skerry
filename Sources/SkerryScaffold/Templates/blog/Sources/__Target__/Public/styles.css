@@ -39,6 +39,15 @@ h1 { font-size: clamp(2.2rem, 6vw, 3.6rem); margin: 0 0 .5rem; }
 .post-card p { margin: .25rem 0; }
 .prose { font-size: 1.1rem; }
 .prose p { margin: 0 0 1.1em; }
+.prose pre { overflow-x: auto; padding: 1rem 1.2rem; border-radius: 10px; background: var(--bg-alt); font-size: .9rem; }
+
+/* Code in a Markdown block that names its language, such as ```swift. */
+.tok-keyword { color: light-dark(#9b2393, #ff7ab2); }
+.tok-type { color: light-dark(#0b4f79, #8fd6ff); }
+.tok-string { color: light-dark(#a3200d, #ffb086); }
+.tok-comment { color: var(--muted); }
+.tok-number { color: light-dark(#1c00cf, #d9c97c); }
+.tok-property { color: light-dark(#23606b, #9be3b0); }
 
 /* Breadcrumbs, from .breadcrumbs() and Breadcrumbs(). */
 nav[aria-label="Breadcrumb"] ol { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none; margin: 0 0 1rem; padding: 0; color: var(--muted); font-size: .9rem; }

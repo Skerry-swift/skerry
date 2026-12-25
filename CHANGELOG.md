@@ -4,6 +4,9 @@ Skerry follows [semantic versioning](https://semver.org). Before 1.0, a minor ve
 
 ## Unreleased
 
+- Code blocks in Markdown that name their language get `<span>`s for keywords, types, strings, comments, numbers and properties, made during the build. Color them in your stylesheet with `.tok-keyword` and the others; the blog template does. `HighlightedCode` does the same for code in a page's Swift.
+- `<pre>` in Markdown has `tabindex="0"`, so long lines can be scrolled with the keyboard.
+- The website has documentation: a page for each task, from a first site to deploying, with code that is compiled and checked by the tests.
 - `Package.swift` asks for Swift 6.4, the version Skerry has needed all along. 0.1.0 said 6.2, so an older Swift failed with a confusing compiler error instead of saying which version it needs.
 
 ## 0.1.0 (2026-12-24)
