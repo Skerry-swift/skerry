@@ -134,6 +134,8 @@ struct HomePage: PrerenderedPage {
             ],
             image: socialCard
         )
+        // Proves to Google Search Console that we own the site. It has to stay to stay verified.
+        .meta(.name("google-site-verification", content: "GMBcS-Qfyg88GnLUEiCb7OwAza2V4jJn0fWSVNTmoD4"))
         .breadcrumbTitle("Home")
     }
 
