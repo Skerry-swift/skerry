@@ -21,7 +21,7 @@
 </p>
 
 > [!WARNING]
-> Skerry is an early preview. Its API can change with every 0.x version, and nobody outside the project has reviewed its security. Don't run a production site on it yet. [What's in 0.2.0](CHANGELOG.md)
+> Skerry is an early preview. Its API can change with every 0.x version, and nobody outside the project has reviewed its security. Don't run a production site on it yet. [What's in 0.2.1](CHANGELOG.md)
 
 - **Zero JavaScript by default.** Every page works with JavaScript turned off; scripts only enhance it.
 - **Checked by the compiler and the build.** Routes, links, forms and errors are Swift types, and the build fails on links to pages that do not exist, broken structured data and secrets in the HTML.
@@ -50,7 +50,7 @@ struct PostPage: PrerenderedPage {
 You need Swift 6.4 or later, on macOS 15 or later or on Linux.
 
 ```bash
-git clone --branch 0.2.0 --depth 1 https://github.com/Skerry-swift/skerry.git
+git clone --branch 0.2.1 --depth 1 https://github.com/Skerry-swift/skerry.git
 ```
 
 ```bash

@@ -67,4 +67,4 @@ A site stays on the version in `Package.resolved` until you run:
 swift package update
 ```
 
-Before version 1.0, a new minor version such as 0.3 can change how things are written. New sites therefore only accept fixes, such as 0.2.1. To move to a new minor version, read the [changelog](https://github.com/Skerry-swift/skerry/blob/main/CHANGELOG.md) and change the number in `Package.swift` yourself.
+Before version 1.0, a new minor version such as 0.3 can change how things are written. New sites therefore only accept small updates, such as 0.2.2. To move to a new minor version, read the [changelog](https://github.com/Skerry-swift/skerry/blob/main/CHANGELOG.md) and change the number in `Package.swift` yourself.

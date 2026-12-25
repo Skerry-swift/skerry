@@ -17,7 +17,7 @@ In `Package.swift`, turn on the `Content` trait, then add the product and the fo
 
 <!-- unchecked: part of a manifest -->
 ```swift
-.package(url: "https://github.com/Skerry-swift/skerry.git", .upToNextMinor(from: "0.2.0"), traits: ["Content"]),
+.package(url: "https://github.com/Skerry-swift/skerry.git", .upToNextMinor(from: "0.2.1"), traits: ["Content"]),
 ```
 
 <!-- unchecked: part of a manifest -->

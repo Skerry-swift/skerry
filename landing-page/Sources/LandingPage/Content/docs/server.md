@@ -13,7 +13,7 @@ In `Package.swift`, turn on the `Server` trait and add its product to the site's
 
 <!-- unchecked: part of a manifest -->
 ```swift
-.package(url: "https://github.com/Skerry-swift/skerry.git", .upToNextMinor(from: "0.2.0"), traits: ["Server"]),
+.package(url: "https://github.com/Skerry-swift/skerry.git", .upToNextMinor(from: "0.2.1"), traits: ["Server"]),
 ```
 
 <!-- unchecked: part of a manifest -->
