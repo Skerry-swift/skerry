@@ -10,6 +10,11 @@
 <p align="center">An HTML-first web framework in Swift, modeled on Astro.</p>
 
 <p align="center">
+  <a href="https://swiftpackageindex.com/Skerry-swift/skerry"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2FSkerry-swift%2Fskerry%2Fbadge%3Ftype%3Dswift-versions" alt="Swift versions Skerry builds with"></a>
+  <a href="https://swiftpackageindex.com/Skerry-swift/skerry"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2FSkerry-swift%2Fskerry%2Fbadge%3Ftype%3Dplatforms" alt="Platforms Skerry builds on"></a>
+</p>
+
+<p align="center">
   <a href="https://skerry-swift.github.io/">Website</a> ·
   <a href="https://skerry-swift.github.io/docs/">Introduction</a> ·
   <a href="https://github.com/Skerry-swift/skerry/discussions">Discussions</a>
