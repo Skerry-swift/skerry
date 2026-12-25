@@ -20,15 +20,15 @@ struct SiteChrome: SiteLayout {
                 }
             }
             .frame(maxWidth: .rem(44))
-            .padding(.horizontal)
+            .padding(.horizontal, .rem(2))
         }
     }
 
     var pageFooter: some HTML {
         footer(.class("site-footer")) {
-            p { "© 2026 \(author.name)" }
+            p { "© \(author.name)" }
                 .frame(maxWidth: .rem(44))
-                .padding(.horizontal)
+                .padding(.horizontal, .rem(2))
         }
     }
 }

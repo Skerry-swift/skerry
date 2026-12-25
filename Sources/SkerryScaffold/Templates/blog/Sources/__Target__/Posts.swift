@@ -8,13 +8,56 @@ struct Post: Decodable, Sendable {
     let title: String
     let summary: String
     let date: Date
+    /// When the post last changed in a way readers should know about.
+    var updated: Date?
+    var tags: [String]?
+    /// `draft: true` shows the post under `skerry dev` and leaves it out of the built site.
+    var draft: Bool?
 }
 
-/// The Markdown files in `Content/posts/`. Add one and it gets a page, a card on the home page
-/// and an entry in the sitemap. Its file name is its address.
+/// The Markdown files in `Content/posts/`. Add one and it gets a page, a card on the home
+/// page, and an entry in the feed and the sitemap. Its file name is its address.
 let posts = Collection<Post>(loader: .files("posts/*.md", in: .module))
 
-/// Every post, newest first.
-func newestPosts() async throws -> [Entry<Post>] {
-    try await posts.entries().sorted { $0.date > $1.date }
+/// The posts a reader of this site can see, newest first.
+func newestPosts(in site: Site<Route>) async throws -> [Entry<Post>] {
+    try await posts.entries()
+        .filter { $0.draft != true || site.stage == .development }
+        .sorted { ($0.date, $0.id) > ($1.date, $1.id) }
+}
+
+/// A tag, as written in a post, and its address: "Field notes" is at `/tags/field-notes/`.
+struct PostTag: Hashable, Sendable {
+    let name: String
+    let slug: String
+
+    init(_ name: String) {
+        self.name = name
+        slug = name.lowercased()
+            .split { !$0.isLetter && !$0.isNumber }
+            .joined(separator: "-")
+    }
+}
+
+extension Post {
+    var tagList: [PostTag] { (tags ?? []).map(PostTag.init) }
+}
+
+/// The lines at the top of a page that isn't a post.
+struct PageText: Decodable, Sendable {
+    let title: String
+    let summary: String
+}
+
+/// The Markdown files in `Content/pages/`. `AboutPage` shows `about.md`.
+let pageTexts = Collection<PageText>(loader: .files("pages/*.md", in: .module))
+
+/// The Atom feed at `/feed.xml`. Every page links to it, so feed readers find it.
+let feed = GeneratedFile<Route>.feed { site in
+    try await newestPosts(in: site).map { post in
+        FeedItem(
+            route: .post(slug: post.id), title: post.title, summary: post.summary,
+            published: post.date, updated: post.updated
+        )
+    }
 }

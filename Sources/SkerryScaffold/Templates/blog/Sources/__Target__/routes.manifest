@@ -5,4 +5,5 @@ enum Route
 # case    shape
 home      /
 post      /posts/:slug
+tag       /tags/:tag
 about     /about

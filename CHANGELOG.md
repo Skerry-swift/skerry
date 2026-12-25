@@ -2,6 +2,10 @@
 
 Skerry follows [semantic versioning](https://semver.org). Before 1.0, a minor version (0.2.0) may change the API and break a site; a patch (0.1.1) does not. New sites ask for patches only, so moving to a new minor version is always your choice.
 
+## Unreleased
+
+- `skerry new --template blog` makes a fuller blog: tags with a page each, drafts that only `skerry dev` shows, an Atom feed, "updated" dates, links to the older and newer post, an about page written in Markdown, and styles for everything Markdown can hold.
+
 ## 0.2.0 (2026-12-25)
 
 Still a public preview: nobody outside the project has reviewed its security, so don't run a production site on it yet.

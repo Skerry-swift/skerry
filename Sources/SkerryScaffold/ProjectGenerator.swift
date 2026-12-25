@@ -8,7 +8,7 @@ public enum ProjectTemplate: String, CaseIterable, Sendable {
     public var summary: String {
         switch self {
         case .landing: "A one-page product site with a feature grid, questions and a privacy page."
-        case .blog: "A blog with a post list, one page per post and an about page."
+        case .blog: "A blog with posts in Markdown, tags, drafts, a feed and an about page."
         case .docs: "A documentation site with a sidebar and one page per topic."
         case .app: "A website for an iPhone or Mac app: home, support and privacy. A placeholder until `AppSite` ships in skerry-apple."
         }
@@ -26,8 +26,10 @@ public enum ProjectTemplate: String, CaseIterable, Sendable {
         ]
         case .blog: [
             ("Content/posts/", "The posts, one Markdown file each. Add a file to publish it."),
-            ("Posts.swift", "What the lines at the top of a post hold."),
-            ("Pages.swift", "The home page (the post list), the post page, the about page and the not-found page."),
+            ("Content/pages/about.md", "The about page's text."),
+            ("Posts.swift", "What the lines at the top of a post hold, which posts are shown, and the feed."),
+            ("PostList.swift", "The post list, dates and tag links that pages share."),
+            ("Pages.swift", "The home page, the post page, the tag page, the about page and the not-found page."),
         ]
         case .docs: [
             ("Topics.swift", "The documentation, one `Topic` per page, in sidebar order."),

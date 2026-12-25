@@ -1,14 +1,32 @@
 ---
-title: What I learned this week
-summary: A short post to show how posts, dates and links work.
+title: How to write a post
+summary: Posts are Markdown files. This one shows what they can hold.
 date: 2026-10-21
+updated: 2026-10-23
+tags: [News, Writing]
 ---
 
 Each post is a Markdown file in `Content/posts/`. The file's name becomes its address: this one is `/posts/second-post/`.
 
-## What the build checks
+## The lines at the top
 
-- The lines at the top fill the `Post` type in `Posts.swift`. A missing title or a mistyped date fails the build and names the line.
-- Links to other pages must work. This one goes to [the first post](/posts/hello-world/); renaming that file without changing the link is an error.
+| Line | What it does |
+| --- | --- |
+| `title`, `summary`, `date` | Every post has these. |
+| `updated` | Shows a second date, and tells feed readers and search engines. |
+| `tags` | A list such as `[News, Writing]`. Each tag gets a page. |
+| `draft` | `true` keeps the post out of the built site. `skerry dev` still shows it. |
 
-Headings get an `id`, so you can [link to a part of a page](#what-the-build-checks).
+They fill the `Post` type in `Posts.swift`. A missing title or a mistyped date fails the build and names the line.
+
+## The text
+
+Links to other pages must work. This one goes to [the first post](/posts/hello-world/); renaming that file without changing the link is an error. Headings get an `id`, so you can also [link to a part of a page](#the-lines-at-the-top).
+
+> Quotes look like this.
+
+Name a code block's language and it gets its colors while the site is built:
+
+```swift
+let tide = "high"  // no JavaScript needed
+```

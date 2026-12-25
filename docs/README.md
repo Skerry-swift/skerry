@@ -921,7 +921,7 @@ Times are from the save to the browser being told, on an M5 with the landing tem
 
 ## Content collections (phase 4b)
 
-Markdown files with typed frontmatter. `skerry new my-blog --template blog` writes a site that uses them. In a site of your own, turn on the `Content` trait, depend on the `SkerryContent` product, put the files in the target's `Content/` folder and add `.copy("Content")` to its `resources`:
+Markdown files with typed frontmatter. `skerry new my-blog --template blog` writes a site that uses them, with tags, drafts, an Atom feed and an about page in Markdown. In a site of your own, turn on the `Content` trait, depend on the `SkerryContent` product, put the files in the target's `Content/` folder and add `.copy("Content")` to its `resources`:
 
 ```swift
 struct Post: Decodable, Sendable {

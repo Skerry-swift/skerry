@@ -16,11 +16,12 @@ func makeSite(url: String) -> Site<Route> {
         description: "Notes and essays by \(author.name).",
         language: "en",
         publisher: .person(author),
-        pages: [HomePage.self, PostPage.self, AboutPage.self],
+        pages: [HomePage.self, PostPage.self, TagPage.self, AboutPage.self],
         page: { route in
             switch route {
             case .home: HomePage.self
             case .post: PostPage.self
+            case .tag: TagPage.self
             case .about: AboutPage.self
             }
         },
@@ -29,6 +30,7 @@ func makeSite(url: String) -> Site<Route> {
         stylesheets: [.stylesCss],
         favicon: .faviconSvg,
         assets: PublicAsset.all,
+        generatedFiles: [feed],
         // SKERRY_STAGE=development keeps search engines out of a staging copy.
         stage: .fromEnvironment()
     )

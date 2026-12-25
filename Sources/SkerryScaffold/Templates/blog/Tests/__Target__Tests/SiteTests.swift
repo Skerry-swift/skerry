@@ -7,8 +7,22 @@ let site = makeSite(url: "https://example.com")
 
 @Test func everyRouteRenders() async throws {
     let check = try await checkEveryRoute(site)
-    let slugs = try await posts.entries().map(\.id)
-    #expect(check.prerendered.sorted() == ["/", "/about/"] + slugs.map { "/posts/\($0)/" }.sorted())
+    let visible = try await newestPosts(in: site)
+    let addresses = visible.map { "/posts/\($0.id)/" } + Set(visible.flatMap(\.tagList).map { "/tags/\($0.slug)/" })
+    #expect(check.prerendered.sorted() == (["/", "/about/"] + addresses).sorted())
+}
+
+@Test func draftsAreOnlyShownInDevelopment() async throws {
+    var development = site
+    development.stage = .development
+    let drafts = Set(try await posts.entries().filter { $0.draft == true }.map(\.id))
+    #expect(drafts.isDisjoint(with: try await newestPosts(in: site).map(\.id)))
+    #expect(drafts.isSubset(of: try await newestPosts(in: development).map(\.id)))
+}
+
+@Test func tagsBecomeAddresses() {
+    #expect(PostTag("Field notes").slug == "field-notes")
+    #expect(PostTag("swift").slug == PostTag("Swift").slug)
 }
 
 @Test func structuredDataIsValid() async throws {
