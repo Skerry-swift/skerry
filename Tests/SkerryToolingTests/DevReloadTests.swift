@@ -95,6 +95,25 @@ struct DevReloadTests {
         #expect(recv(fd, &buffer, buffer.count, 0) == 0)
     }
 
+    /// Closing a server's socket while its thread still used it let that thread take the
+    /// connections of whichever server got the same descriptor next.
+    @Test func aStoppedServerTakesNoOtherServersConnections() throws {
+        for round in 0..<50 {
+            let stopped = try LocalHTTPServer(host: "127.0.0.1", port: 0, log: false)
+            stopped.start { _ in HTTPResponse(status: 500) }
+            stopped.stop()
+            stopped.stop()
+            let running = try LocalHTTPServer(host: "127.0.0.1", port: 0, log: false)
+            defer { running.stop() }
+            running.start { _ in HTTPResponse(status: 200) }
+            let fd = try LocalHTTPServerTests.connection(port: running.port, sending: "GET / HTTP/1.1\r\nHost: x\r\n\r\n")
+            defer { close(fd) }
+            var buffer = [UInt8](repeating: 0, count: 256)
+            let count = recv(fd, &buffer, buffer.count, 0)
+            try #require(String(decoding: buffer.prefix(max(count, 0)), as: UTF8.self).hasPrefix("HTTP/1.1 200 "), "round \(round)")
+        }
+    }
+
     @Test func aTakenPortFallsBackToAFreeOne() throws {
         let first = try ReloadServer(host: "127.0.0.1", port: 0)
         defer { first.stop() }

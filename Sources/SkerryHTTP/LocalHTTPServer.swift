@@ -1,5 +1,6 @@
 import Dispatch
 import Foundation
+import Synchronization
 
 #if canImport(Glibc)
 import Glibc
@@ -90,7 +91,13 @@ public final class LocalHTTPServer: Sendable {
     /// The largest request body it reads; a larger one gets 413.
     public static let maxBodySize = 1 << 20
 
+    private enum State { case idle, running, stopped }
+
     private let socket: Int32
+    /// A byte written to `wake.write` ends the accepting thread.
+    private let wake: (read: Int32, write: Int32)
+    private let state = Mutex(State.idle)
+    private let finished = DispatchSemaphore(value: 0)
     /// The port it listens on; differs from the one asked for when that was 0.
     public let port: Int
     public let host: String
@@ -127,6 +134,14 @@ public final class LocalHTTPServer: Sendable {
             close(fd)
             throw LocalServerError(description: "cannot listen on \(host):\(port): \(Glue.lastError)")
         }
+        var ends: [Int32] = [-1, -1]
+        guard pipe(&ends) == 0 else {
+            close(fd)
+            throw LocalServerError(description: "cannot open a pipe: \(Glue.lastError)")
+        }
+        // A client can leave between `poll` and `accept`, which must not wait for another.
+        _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
+        wake = (ends[0], ends[1])
         socket = fd
         self.host = host
         self.port = Glue.boundPort(fd) ?? port
@@ -140,14 +155,29 @@ public final class LocalHTTPServer: Sendable {
 
     /// Accepts connections on a background thread and returns at once.
     public func start(_ handler: @escaping Handler) {
-        let socket = socket, log = log
+        let isFirst = state.withLock { state in
+            guard case .idle = state else { return false }
+            state = .running
+            return true
+        }
+        guard isFirst else { return }
+        let socket = socket, wake = wake.read, finished = finished, log = log
         let thread = Thread {
+            defer { finished.signal() }
+            var waiting = [pollfd(fd: socket, events: Int16(POLLIN), revents: 0), pollfd(fd: wake, events: Int16(POLLIN), revents: 0)]
             while true {
-                let client = accept(socket, nil, nil)
-                if client < 0 {
-                    if errno == EINTR || errno == ECONNABORTED { continue }
+                guard poll(&waiting, 2, -1) > 0 else {
+                    if errno == EINTR { continue }
                     return
                 }
+                if waiting[1].revents != 0 { return }
+                let client = accept(socket, nil, nil)
+                if client < 0 {
+                    if [EINTR, ECONNABORTED, EAGAIN, EWOULDBLOCK].contains(errno) { continue }
+                    return
+                }
+                // Darwin's `accept` passes the listening socket's flags on.
+                _ = fcntl(client, F_SETFL, fcntl(client, F_GETFL) & ~O_NONBLOCK)
                 let connection = Thread { Self.handle(client, handler: handler, log: log) }
                 connection.start()
             }
@@ -177,10 +207,23 @@ public final class LocalHTTPServer: Sendable {
         return connect(fd, first.pointee.ai_addr, first.pointee.ai_addrlen) == 0
     }
 
-    /// Stops accepting connections.
+    /// Stops accepting connections. The socket is closed once the accepting thread is done
+    /// with it: the next one opened gets the same number, and the thread would use that.
     public func stop() {
-        shutdown(socket, Int32(SHUT_RDWR))
+        let previous = state.withLock { state in
+            defer { state = .stopped }
+            return state
+        }
+        switch previous {
+        case .stopped: return
+        case .idle: break
+        case .running:
+            Glue.signal(wake.write)
+            finished.wait()
+        }
         close(socket)
+        close(wake.read)
+        close(wake.write)
     }
 
     private static func handle(_ client: Int32, handler: @escaping Handler, log: Bool) {
@@ -350,6 +393,12 @@ enum Glue {
         #else
         Darwin.send(fd, pointer, count, 0)
         #endif
+    }
+
+    /// Writes one byte to a pipe.
+    static func signal(_ fd: Int32) {
+        var byte: UInt8 = 0
+        _ = write(fd, &byte, 1)
     }
 
     static var lastError: String { String(cString: strerror(errno)) }

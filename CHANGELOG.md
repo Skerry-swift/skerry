@@ -7,6 +7,7 @@ Skerry follows [semantic versioning](https://semver.org). Before 1.0, a minor ve
 Still a public preview: nobody outside the project has reviewed its security, so don't run a production site on it yet.
 
 - `skerry new --template blog` makes a fuller blog: tags with a page each, drafts that only `skerry dev` shows, an Atom feed, "updated" dates, links to the older and newer post, an about page written in Markdown, and styles for everything Markdown can hold.
+- A local server that was stopped could take connections meant for the next one opened in the same program. This showed up in the tests, not in `skerry dev`.
 
 Only new blogs change. A site you already have stays as it is, and skerry-images stays at 0.2.0.
 
