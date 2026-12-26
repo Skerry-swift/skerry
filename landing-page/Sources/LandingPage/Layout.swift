@@ -12,6 +12,7 @@ struct LandingLayout: SiteLayout {
                 Nav(label: "Main") {
                     ul(.class("nav-links")) {
                         li { Link(to: .docs) { "Docs" } }
+                        li { OutboundLink(blogURL, "Blog") }
                         li { Link(to: .about) { "About" } }
                         li { OutboundLink(githubURL, "GitHub") }
                     }
@@ -33,6 +34,7 @@ struct LandingLayout: SiteLayout {
                 Nav(label: "Footer") {
                     ul(.class("footer-links")) {
                         li { Link(to: .docs) { "Documentation" } }
+                        li { OutboundLink(blogURL, "Blog") }
                         li { Link(to: .about) { "About" } }
                         li { Link(to: .privacy) { "Privacy" } }
                         li { OutboundLink(githubURL, "Source on GitHub") }

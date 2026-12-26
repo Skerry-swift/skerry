@@ -1,6 +1,7 @@
 import Skerry
 
 let githubURL = "https://github.com/Skerry-swift/skerry"
+let blogURL = "https://skerry-swift.github.io/blog/"
 
 func makeSite(url: String) -> Site<Route> {
     Site(

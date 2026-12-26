@@ -17,6 +17,7 @@
 <p align="center">
   <a href="https://skerry-swift.github.io/">Website</a> ·
   <a href="https://skerry-swift.github.io/docs/">Documentation</a> ·
+  <a href="https://skerry-swift.github.io/blog/">Blog</a> ·
   <a href="https://github.com/Skerry-swift/skerry/discussions">Discussions</a>
 </p>
 
