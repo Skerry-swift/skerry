@@ -225,6 +225,10 @@ public struct SiteServer<Route: Routable>: Sendable {
             }
             return finish(ranged(ServedResponse(status: 200, headers: headers, body: data), request: request), head: isHead)
         }
+        if let rules = site.speculationFile, path == rules.href {
+            let headers = [("Content-Type", SpeculationFile.contentType)] + site.security.assetHeaders(stage: site.stage)
+            return finish(ServedResponse(status: 200, headers: headers, body: Data(rules.json.utf8)), head: isHead)
+        }
         if let sheet = GeneratedStylesheet.registered(path) {
             let etag = "\"" + sheet.contentHash + "\""
             let headers = [("Content-Type", "text/css; charset=utf-8"), ("ETag", etag)] + site.security.assetHeaders(stage: site.stage)
@@ -401,7 +405,7 @@ public struct SiteServer<Route: Routable>: Sendable {
                 var headers = [("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", cacheControl), ("ETag", etag)]
                 if let modified = page.lastModified { headers.append(("Last-Modified", HTTPDate.string(modified))) }
                 headers += site.security.pageHeaders(stage: site.stage, target: .server, basePath: site.basePath, scripts: page.scripts)
-                headers = withPageSecurity(headers, for: route) + page.responseHeaders
+                headers = withPageSecurity(headers, for: route) + site.speculationHeaders + page.responseHeaders
                 if let rule = pageCache.rule ?? site.cacheRules(route), rule.maxAge.seconds > 0 {
                     let refusal = page.isPersonal ? "it sets a cookie or holds a form" : reads.all.isEmpty ? nil : "it read \(reads.all.joined(separator: ", ")) of the request"
                     if let refusal {

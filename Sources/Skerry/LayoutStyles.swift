@@ -28,6 +28,8 @@ struct LayoutRule: Sendable, Hashable {
         self.css = css
         self.order = order
     }
+
+    static let viewTransitions = LayoutRule("sk-view-transitions", "@media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto}}")
 }
 
 /// The layout stylesheet for one set of rules, served at `/_skerry/layout.<hash>.css`.

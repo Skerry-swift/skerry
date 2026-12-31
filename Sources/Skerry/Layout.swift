@@ -513,6 +513,18 @@ public extension HTML where Tag: MarkupTrait.AllowsAttributes {
         LayoutModified(content: self, rules: LayoutRules.padding(edges, length), warnings: [])
     }
 
+    /// Names this element for view transitions, so it moves from where it is on one page to
+    /// where the element with the same name is on the next. A name may be on only one element
+    /// of a page. Needs ``Site/viewTransitions``.
+    func transitionName(_ name: String) -> LayoutModified<Self> {
+        precondition(
+            name.first?.isLetter == true && name.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") } && !["none", "auto"].contains(name),
+            "transitionName must be letters, digits and hyphens, starting with a letter, got \(name)"
+        )
+        let className = "sk-vt-" + name
+        return LayoutModified(content: self, rules: [LayoutRule(className, ".\(className){view-transition-name:\(name)}")], warnings: [])
+    }
+
     /// Padding that keeps content clear of a phone's notch, rounded corners and home
     /// indicator (`env(safe-area-inset-*)`), plus `length`. Using it extends the page under
     /// those areas (`viewport-fit=cover`), so pair it with a background that fills them.

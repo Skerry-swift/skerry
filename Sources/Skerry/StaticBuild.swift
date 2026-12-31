@@ -410,7 +410,10 @@ public struct StaticBuilder<Route: Routable>: Sendable {
         for file in site.fixedFiles {
             try writer.write(try file.asset.data(), to: file.relativePath)
         }
-        report.pageHeaders = site.security.pageHeaders(stage: site.stage, target: .staticHost)
+        report.pageHeaders = site.security.pageHeaders(stage: site.stage, target: .staticHost) + site.speculationHeaders
+        if let rules = site.speculationFile, site.staticHeaders == .headersFile {
+            try writer.write(Data(rules.json.utf8), to: String(rules.href.dropFirst()))
+        }
         var lastModified: [String: Date] = [:]
         var cacheControl: [String: String] = [:]
         var isolation: [String: PageSecurity] = [:]
@@ -424,6 +427,7 @@ public struct StaticBuilder<Route: Routable>: Sendable {
             try writer.write(Data(headersFile(pageHeaders: report.pageHeaders, lastModified: lastModified, cacheControl: cacheControl, isolation: isolation).utf8), to: "_headers")
         case .metaFallback:
             report.unappliedHeaders = site.security.unappliedWithoutHeaderFile(stage: site.stage)
+            if site.speculation != nil { report.unappliedHeaders.append("Speculation-Rules (nothing is prefetched or prerendered)") }
         }
         try writer.write(Data(redirectsFile(report.redirects).utf8), to: "_redirects")
 
@@ -557,6 +561,9 @@ public struct StaticBuilder<Route: Routable>: Sendable {
         for (name, value) in pageHeaders { out += "  \(name): \(value)\n" }
         out += "\n\(site.href("/_skerry/*"))\n"
         for (name, value) in site.security.assetHeaders(stage: site.stage) { out += "  \(name): \(value)\n" }
+        if let rules = site.speculationFile {
+            out += "\n\(site.href(rules.href))\n  Content-Type: \(SpeculationFile.contentType)\n"
+        }
         for file in site.fixedFiles {
             out += "\n\(site.href(file.path))\n  Content-Type: \(file.contentType)\n  Cache-Control: \(FixedFile.cacheControl)\n"
         }
