@@ -16,6 +16,8 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+/* Glide to a heading when its link is followed, unless the reader asked for less motion. */
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 body { margin: 0; color: var(--text); background: var(--bg); }
 img { max-width: 100%; height: auto; }
 a { color: var(--accent); text-underline-offset: .2em; }
