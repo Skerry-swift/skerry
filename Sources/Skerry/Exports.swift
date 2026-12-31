@@ -7,10 +7,12 @@
 // - Content-model rules are types where Swift can say them (ContentModel.swift): `ul`/`ol`
 //   accept only `li`, and `li` is not HTML anywhere else; `Img` needs `alt` (or `decorative:`);
 //   `Field` needs a label; `a` is only reachable as `Link`/`ExternalLink`, which need an href;
-//   void elements (`br`, `hr`) take no content. A link inside a link fails the build.
+//   void elements (`br`, `hr`, `wbr`) take no content. A link inside a link fails the build.
 // - `html`, `head`, `body`, `title`, `meta`, `link`, `main`, `script`, `style` are owned by `Page`.
 // - Tier 3 elements (`b`, `i`, `u`, `s`, presentational and obsolete tags) are not exported.
-// - `img`, `picture`, media, forms and `dialog` arrive with their typed APIs in later phases.
+// - Elements that need a name or a relationship are typed in Semantics.swift: `Region`,
+//   `Search`, `Table`, `ColumnHeader`, `RowHeader`, `Dialog` and `DialogButton`.
+// - `audio` is not exported until it has a typed API.
 // - There is no `HTMLRaw`: the only unescaped output is `RawHTML(unsafe:)`.
 @_exported import SkerryShared
 import Elementary
@@ -64,6 +66,14 @@ public typealias data<Content: HTML> = Elementary.data<Content>
 public typealias noscript<Content: HTML> = Elementary.noscript<Content>
 public typealias template<Content: HTML> = Elementary.template<Content>
 public typealias slot<Content: HTML> = Elementary.slot<Content>
+public typealias dfn<Content: HTML> = Elementary.dfn<Content>
+public typealias bdi<Content: HTML> = Elementary.bdi<Content>
+public typealias bdo<Content: HTML> = Elementary.bdo<Content>
+public typealias ruby<Content: HTML> = Elementary.ruby<Content>
+public typealias rt<Content: HTML> = Elementary.rt<Content>
+public typealias rp<Content: HTML> = Elementary.rp<Content>
+public typealias hgroup<Content: HTML> = Elementary.hgroup<Content>
+public typealias wbr = Elementary.wbr
 public typealias br = Elementary.br
 public typealias hr = Elementary.hr
 
