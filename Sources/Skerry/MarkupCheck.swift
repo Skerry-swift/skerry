@@ -1,7 +1,7 @@
 /// Checks on a page's finished HTML for markup the type system cannot see, mostly from
 /// `RawHTML(unsafe:)` and attribute escape hatches: a second JSON-LD block, which
-/// `SchemaOrgValidator` rejects, and inline styles, which the CSP's `style-src 'self'`
-/// blocks in browsers (DESIGN.md, Security headers: "a resource the policy would block is
+/// `SchemaOrgValidator` rejects, and inline styles, event handlers and `javascript:` URLs,
+/// which the CSP blocks in browsers (DESIGN.md, Security headers: "a resource the policy would block is
 /// a build error"). The static build fails on these, and the server logs them.
 enum MarkupCheck {
     /// Problems in a rendered document. Text is escaped by Elementary, so every `<` followed
@@ -11,9 +11,18 @@ enum MarkupCheck {
         var jsonLDBlocks = 0
         var inlineStyles: [String] = []
         var styleElements = 0
+        var inlineScripts: [String] = []
         while let tag = scanner.nextTag() {
             if let style = tag.attributes["style"] {
                 inlineStyles.append("<\(tag.name) style=\"\(style)\">")
+            }
+            for (name, value) in tag.attributes.sorted(by: { $0.key < $1.key }) {
+                // Every attribute that starts with "on" is an event handler.
+                if name.hasPrefix("on") {
+                    inlineScripts.append("<\(tag.name) \(name)=\"\(value)\"> is an inline event handler")
+                } else if urlAttributes.contains(name), isScriptURL(value) {
+                    inlineScripts.append("<\(tag.name) \(name)=\"\(value)\"> is a javascript: URL")
+                }
             }
             switch tag.name {
             case "script":
@@ -36,10 +45,25 @@ enum MarkupCheck {
         if inlineStyles.count > 5 {
             problems.append("and \(inlineStyles.count - 5) more inline style attributes")
         }
+        for script in inlineScripts.prefix(5) {
+            problems.append("\(script), which the page's Content-Security-Policy (script-src) blocks; use a link, a form, or an element that needs no script, such as <details> or Dialog")
+        }
+        if inlineScripts.count > 5 {
+            problems.append("and \(inlineScripts.count - 5) more inline handlers or javascript: URLs")
+        }
         if styleElements > 0 {
             problems.append("the page has \(styleElements) <style> element\(styleElements == 1 ? "" : "s"), which the page's Content-Security-Policy (style-src 'self') blocks; move the rules to a stylesheet in Public/")
         }
         return problems
+    }
+
+    private static let urlAttributes: Set<String> = ["href", "src", "action", "formaction", "data", "xlink:href"]
+
+    /// Whether a browser would run this URL. It ignores leading spaces and control
+    /// characters, and tabs and newlines anywhere in the scheme.
+    private static func isScriptURL(_ value: String) -> Bool {
+        let url = value.unicodeScalars.drop { $0.value <= 0x20 }.lazy.filter { $0 != "\t" && $0 != "\n" && $0 != "\r" }
+        return String(String.UnicodeScalarView(url.prefix(11))).lowercased() == "javascript:"
     }
 
     struct Tag {

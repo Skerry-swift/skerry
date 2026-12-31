@@ -4,6 +4,7 @@ Skerry follows [semantic versioning](https://semver.org). Before 1.0, a minor ve
 
 ## Unreleased
 
+- The build fails on inline event handlers, such as `onclick`, and on `javascript:` URLs. The Content-Security-Policy already blocked them in browsers, so they never ran.
 - `SkerryTesting` checks a page's accessibility without a browser: `expectAccessible(html)` fails on controls without names, repeated ids, references to missing ids and a page without exactly one `<main>`.
 - `Announce` makes a live region that screen readers speak.
 - New elements that take their names as arguments: `Region` (a section named by its heading), `Search`, `Table` with a required caption, `ColumnHeader` and `RowHeader`, and `Dialog` with `DialogButton`, which need no script. `dfn`, `bdi`, `bdo`, `ruby`, `rt`, `rp`, `hgroup` and `wbr` are now available.
