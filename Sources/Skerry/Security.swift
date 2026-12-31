@@ -13,6 +13,12 @@ public struct SecurityPolicy: Sendable {
     var reportOnly = false
     /// Script hashes for inline scripts (none in phase 1, which ships zero JavaScript).
     var scriptHashes: [String] = []
+    /// Set for a site with islands, whose loader is a file and whose module needs compiling.
+    var allowsIslands = false
+
+    package mutating func allowIslandModules() {
+        allowsIslands = true
+    }
 
     public static var strict: Self { SecurityPolicy() }
 
@@ -58,9 +64,11 @@ public struct SecurityPolicy: Sendable {
     /// `scripts` are the page's own inline scripts, allowed by hash.
     public func pageHeaders(stage: Stage, target: Target, basePath: String = "", scripts: [PageScript] = []) -> [(String, String)] {
         let scriptHashes = scriptHashes + scripts.map(\.hash)
+        var scriptSources = scriptHashes.map { "'\($0)'" }
+        if allowsIslands { scriptSources += ["'self'", "'wasm-unsafe-eval'"] }
         var csp = [
             "default-src 'self'",
-            "script-src " + (scriptHashes.isEmpty ? "'none'" : scriptHashes.map { "'\($0)'" }.joined(separator: " ")),
+            "script-src " + (scriptSources.isEmpty ? "'none'" : scriptSources.joined(separator: " ")),
             "style-src 'self'",
             "img-src " + (["'self'"] + imageOrigins).joined(separator: " "),
             "object-src 'none'",

@@ -59,6 +59,7 @@ public struct PublicAsset: Sendable, Hashable {
         case "avif": "image/avif"
         case "ico": "image/x-icon"
         case "woff2": "font/woff2"
+        case "wasm": "application/wasm"
         case "mp4", "m4v": "video/mp4"
         case "webm": "video/webm"
         case "vtt": "text/vtt; charset=utf-8"

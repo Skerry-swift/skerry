@@ -1,0 +1,1 @@
+for(const e of document.querySelectorAll("[data-counter]")){let n=+e.dataset.start;const b=document.createElement("button");b.type="button";b.textContent="Count: "+n;b.onclick=()=>b.textContent="Count: "+ ++n;e.replaceChildren(b)}

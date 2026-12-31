@@ -15,6 +15,8 @@ let package = Package(
         .library(name: "SkerryActions", targets: ["SkerryActions"]),
         // Parts of a page that follow their data while it is open.
         .library(name: "SkerryLive", targets: ["SkerryLive"]),
+        // Parts of a page run by WebAssembly.
+        .library(name: "SkerryIslands", targets: ["SkerryIslands"]),
         .plugin(name: "SkerryPlugin", targets: ["SkerryPlugin"]),
         // `swift run skerry dev|build|preview` in a project, and
         // `swift run --package-path <this folder> skerry new my-site` outside one. A tool,
@@ -94,6 +96,13 @@ let package = Package(
         // `Live` and its event stream, plugged into the core as a SiteExtension.
         .target(name: "SkerryLive", dependencies: ["Skerry"]),
 
+        // `Island` and its loader, plugged into the core as a SiteExtension. The module
+        // itself is built from the site's own client package with the Swift SDK for Wasm.
+        .target(
+            name: "SkerryIslands",
+            dependencies: ["Skerry", .product(name: "Elementary", package: "elementary")]
+        ),
+
         // `serve(_:host:port:)` and `ServerCommand.run(site)`, which is `SiteCommand` with
         // `serve` wired to Hummingbird. Without its trait it holds only a message saying so.
         .target(
@@ -172,7 +181,7 @@ let package = Package(
             plugins: ["SkerryPlugin"]
         ),
 
-        .testTarget(name: "SkerryTests", dependencies: ["Skerry", "SkerryShared", "SkerryTesting", "SkerryAssets", "SkerryActions", "SkerryLive", "SkerryHTTP"]),
+        .testTarget(name: "SkerryTests", dependencies: ["Skerry", "SkerryShared", "SkerryTesting", "SkerryAssets", "SkerryActions", "SkerryLive", "SkerryHTTP", "SkerryIslands"]),
         .testTarget(
             name: "SkerryToolingTests",
             // The tool is built first so the template tests can run it as a user would.
