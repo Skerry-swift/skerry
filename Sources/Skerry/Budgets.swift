@@ -69,6 +69,8 @@ public struct Budgets<Route: Routable>: Sendable {
         let apply: @Sendable (inout Budget) -> Void
         /// The JS limit this override sets, if it sets one.
         let js: ByteSize?
+        /// The Wasm limit this override sets, if it sets one.
+        let wasm: ByteSize?
         public let reason: String
 
         public static func route(
@@ -84,7 +86,7 @@ public struct Budgets<Route: Routable>: Sendable {
                 if let images { budget.images = images }
                 if let requests { budget.requests = requests }
                 if let severity { budget.severity = severity }
-            }, js: js, reason: reason)
+            }, js: js, wasm: wasm, reason: reason)
         }
     }
 
@@ -108,6 +110,22 @@ public struct Budgets<Route: Routable>: Sendable {
         return budget
     }
 
+    /// The limits a page is held to. What the framework adds for a feature the page asked
+    /// for, such as an island's loader and module, raises them by its own size; a route that
+    /// sets `js:` or `wasm:` itself has said what it may ship in all.
+    func budget(for route: Route, shipping contributors: [RouteWeight.Contributor]) -> Budget {
+        var budget = budget(for: route)
+        let own = overrides.filter { $0.route == route }
+        let added = contributors.filter(\.raisesBudget)
+        if !own.contains(where: { $0.js != nil }) {
+            budget.js = ByteSize(bytes: added.filter { $0.kind == .js }.reduce(budget.js.bytes) { $0 + $1.size.bytes })
+        }
+        if !own.contains(where: { $0.wasm != nil }) {
+            budget.wasm = ByteSize(bytes: added.filter { $0.kind == .wasm }.reduce(budget.wasm.bytes) { $0 + $1.size.bytes })
+        }
+        return budget
+    }
+
     /// Why a route's inline framework scripts, such as the form enhancer, break its JS
     /// budget. They raise the default budget by their own size, so a page with a form needs
     /// no override; a route that sets `js:` itself has said what it may ship in all.
@@ -127,6 +145,8 @@ public struct RouteWeight: Sendable {
         public let name: String
         public let size: ByteSize
         public let uncompressed: Int
+        /// Whether the default budget grows by this size; see `Budgets.budget(for:shipping:)`.
+        package var raisesBudget = false
 
         public init(kind: Kind, name: String, size: ByteSize, uncompressed: Int) {
             self.kind = kind
@@ -190,7 +210,12 @@ public enum CompressionMethod: String, Sendable {
     case zlib = "zlib level 6 in process, an estimate: brotli files are smaller"
 }
 
-enum ByteMeasure {
+package enum ByteMeasure {
+    /// The default estimate of one blob's compressed size, for extensions' build steps.
+    package static func estimate(_ data: Data) -> Int {
+        inProcess(data, method: fallbackMethod)
+    }
+
     /// Compressed size of each blob, all in one pass so the brotli binary runs once.
     static func compressedSizes(_ blobs: [Data], method preferred: CompressionMethod? = nil) -> (sizes: [Int], method: CompressionMethod) {
         let method = preferred ?? defaultMethod

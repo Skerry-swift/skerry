@@ -1,0 +1,1 @@
+import{Component,h,render}from"./preact.mjs";class Counter extends Component{state={n:this.props.start};render(_,{n}){return h("button",{type:"button",onClick:()=>this.setState({n:n+1})},"Count: "+n)}}for(const e of document.querySelectorAll("[data-counter]")){e.textContent="";render(h(Counter,{start:+e.dataset.start}),e)}

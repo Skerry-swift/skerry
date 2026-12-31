@@ -313,7 +313,7 @@ public struct StaticBuilder<Route: Routable>: Sendable {
             }
             let weight = RouteWeight(path: summary.path, contributors: contributors)
             report.weights.append(weight)
-            let budget = site.budgets.budget(for: route)
+            let budget = site.budgets.budget(for: route, shipping: contributors)
             let violations = weight.violations(of: budget)
             switch budget.severity {
             case .error: problems += violations

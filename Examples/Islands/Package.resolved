@@ -1,0 +1,15 @@
+{
+  "originHash" : "b5f58c51e816e5990f4369ec8991edb491df2234bc04d93d1069a823d5f48901",
+  "pins" : [
+    {
+      "identity" : "elementary",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/elementary-swift/elementary.git",
+      "state" : {
+        "revision" : "71521f6f710b523d572293b90646ea12befa5b9f",
+        "version" : "0.9.0"
+      }
+    }
+  ],
+  "version" : 3
+}
