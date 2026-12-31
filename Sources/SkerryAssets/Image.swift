@@ -162,9 +162,27 @@ public struct ImageUse: Sendable {
     /// Eager and `fetchpriority="high"`: on the critical path for budgets.
     public let priority: Bool
     public let decorative: Bool
+    /// The variants of each of the image's sources. A browser loads one of these instead.
+    public var alternates: [[ImageVariant]] = []
+    /// Where an indexable image is served and listed: its largest fallback variant, at an
+    /// address that stays when the file is edited.
+    public var permanentPath: String?
+
+    var permanentVariant: ImageVariant? {
+        permanentPath == nil ? nil : largestFallback
+    }
+
+    /// Every variant the page references.
+    var allVariants: [ImageVariant] {
+        variants + alternates.flatMap { $0 }
+    }
 
     /// The largest variant in the best format: what a wide screen in a current browser loads.
     var largestModern: ImageVariant? {
+        Self.largestModern(of: variants)
+    }
+
+    static func largestModern(of variants: [ImageVariant]) -> ImageVariant? {
         let best = variants.first?.format
         return variants.filter { $0.format == best }.max { $0.width < $1.width }
     }
@@ -172,6 +190,25 @@ public struct ImageUse: Sendable {
     /// The largest fallback variant, for the image sitemap.
     var largestFallback: ImageVariant? {
         variants.filter { $0.format == asset.fallbackFormat }.max { $0.width < $1.width }
+    }
+}
+
+/// A page's social image from `Assets/`: encoded with the page's images, but not something a
+/// visitor downloads, so budgets and the image sitemap leave it out.
+struct SocialImageUse: Sendable {
+    let variant: ImageVariant
+}
+
+extension SocialImage {
+    /// A social image from `Assets/`, 1200 pixels wide or the image's own width if smaller,
+    /// as JPEG or PNG, which every crawler reads.
+    public init(_ asset: ImageAsset, alt: String) {
+        let width = min(asset.width, 1200), format = asset.fallbackFormat
+        let quality = format == .png ? 0 : ImageSettings.standard.quality[format] ?? 75
+        let variant = ImageVariant(asset: asset, width: width, format: format, quality: quality, effort: 0)
+        ImageVariant.rendered.withLock { $0[variant.href] = variant }
+        self.init(url: variant.href, alt: alt, width: width, height: max(1, (asset.height * width + asset.width / 2) / asset.width))
+        record = SocialImageUse(variant: variant)
     }
 }
 
@@ -209,43 +246,70 @@ public struct ImageOutput: Sendable {
 ///     Image(.diagram, alt: "How a build runs")                   // lazy, sizes="auto"
 ///     Image(decorative: .divider)                                 // alt=""
 ///
+/// `sources:` shows another image in dark mode or in a narrow window, each resized like the
+/// first:
+///
+///     Image(.hero, alt: "The harbour", sources: [
+///         .narrower(than: .rem(40), .heroCrop),
+///         .dark(.heroDark),
+///     ])
+///
 /// Lazy images get `sizes="auto, 100vw"`, so the browser picks a width from the laid-out
 /// size; browsers without `auto` read `100vw`. Pass `sizes:` when the layout is known.
 public struct Image: HTML, Sendable {
+    /// An image shown instead of the main one while its condition holds. A narrow window
+    /// wins over dark mode; give the crop its own `dark:` image for both. `.dark` follows the
+    /// system's setting, not a theme switch of the page's own.
+    public struct Source: Sendable {
+        let asset: ImageAsset
+        let condition: ScreenCondition
+        var darkAsset: ImageAsset?
+
+        /// Shown in dark mode.
+        public static func dark(_ asset: ImageAsset) -> Source {
+            Source(asset: asset, condition: ScreenCondition(below: nil, dark: true))
+        }
+
+        /// Shown in a window narrower than `width`, and `dark` there in dark mode.
+        public static func narrower(than width: Length, _ asset: ImageAsset, dark: ImageAsset? = nil) -> Source {
+            Source(asset: asset, condition: ScreenCondition(below: width, dark: false), darkAsset: dark)
+        }
+    }
+
     let asset: ImageAsset
     let alt: String
     let decorative: Bool
     let priority: Bool
     let sizes: String?
     let widths: [Int]?
+    let sources: [Source]
+    var indexable = true
 
-    public init(_ asset: ImageAsset, alt: String, priority: Bool = false, sizes: String? = nil, widths: [Int]? = nil) {
+    /// An indexable image, as they are by default, is served at a permanent `/media/` address
+    /// and listed in the sitemap. `indexable: false` leaves it out.
+    public init(_ asset: ImageAsset, alt: String, priority: Bool = false, sizes: String? = nil, widths: [Int]? = nil, sources: [Source] = [], indexable: Bool = true) {
         precondition(!alt.trimmingCharacters(in: .whitespaces).isEmpty, "Image alt text is empty; use Image(decorative:) for images that carry no meaning")
-        self.init(asset: asset, alt: alt, decorative: false, priority: priority, sizes: sizes, widths: widths)
+        self.init(asset: asset, alt: alt, decorative: false, priority: priority, sizes: sizes, widths: widths, sources: sources)
+        self.indexable = indexable
     }
 
     /// An image that adds nothing for screen-reader users: `alt=""`, and no sitemap entry.
-    public init(decorative asset: ImageAsset, priority: Bool = false, sizes: String? = nil, widths: [Int]? = nil) {
-        self.init(asset: asset, alt: "", decorative: true, priority: priority, sizes: sizes, widths: widths)
+    public init(decorative asset: ImageAsset, priority: Bool = false, sizes: String? = nil, widths: [Int]? = nil, sources: [Source] = []) {
+        self.init(asset: asset, alt: "", decorative: true, priority: priority, sizes: sizes, widths: widths, sources: sources)
     }
 
-    private init(asset: ImageAsset, alt: String, decorative: Bool, priority: Bool, sizes: String?, widths: [Int]?) {
+    private init(asset: ImageAsset, alt: String, decorative: Bool, priority: Bool, sizes: String?, widths: [Int]?, sources: [Source]) {
         self.asset = asset
         self.alt = alt
         self.decorative = decorative
         self.priority = priority
         self.sizes = sizes
         self.widths = widths
+        self.sources = sources
     }
 
-    public var body: some HTML {
-        let assets = PageRendering.siteExtension(AssetsExtension.self)
-        // With the extension set, its build step reports a missing encoder once per build.
-        if assets == nil, PageRendering.stage != nil {
-            PageRendering.problem("renders Image(.\(asset.stem)) but the site has no image encoder; add SkerryImages from the skerry-images package and set site.imageEncoder = .libvips")
-        }
-        let settings = assets?.images ?? .standard
-        let effort = settings.resolvedAVIFEffort(stage: PageRendering.stage)
+    /// Every variant of one asset, and a `srcset` per format.
+    private func encodings(of asset: ImageAsset, settings: ImageSettings, effort: Int) -> (formats: [ImageFormat], variants: [ImageVariant], srcsets: [ImageFormat: String]) {
         let widths = settings.widths(for: asset, requested: self.widths)
         let fallback = asset.fallbackFormat
         let formats = settings.formats.filter { $0 != fallback && $0 != .gif } + [fallback]
@@ -257,26 +321,64 @@ public struct Image: HTML, Sendable {
             variants += row
             srcsets[format] = row.map { "\(PageRendering.href($0.href)) \($0.width)w" }.joined(separator: ", ")
         }
-        ImageVariant.rendered.withLock { registry in
-            for variant in variants where registry[variant.href] == nil { registry[variant.href] = variant }
+        return (formats, variants, srcsets)
+    }
+
+    public var body: some HTML<HTMLTag.picture> {
+        let assets = PageRendering.siteExtension(AssetsExtension.self)
+        // With the extension set, its build step reports a missing encoder once per build.
+        if assets == nil, PageRendering.stage != nil {
+            PageRendering.problem("renders Image(.\(asset.stem)) but the site has no image encoder; add SkerryImages from the skerry-images package and set site.imageEncoder = .libvips")
         }
-        PageRendering.record(ImageUse(asset: asset, variants: variants, priority: priority, decorative: decorative))
-        // `src` for browsers without srcset: the largest fallback at or under 1280 pixels.
-        let src = variants.filter { $0.format == fallback }.last { $0.width <= 1280 } ?? variants.first { $0.format == fallback }!
+        let settings = assets?.images ?? .standard
+        let effort = settings.resolvedAVIFEffort(stage: PageRendering.stage)
+        let fallback = asset.fallbackFormat
+        let (formats, variants, srcsets) = encodings(of: asset, settings: settings, effort: effort)
+        let all = sources.flatMap { source in
+            (source.darkAsset.map { [Source(asset: $0, condition: ScreenCondition(below: source.condition.below, dark: true))] } ?? []) + [source]
+        }
+        let alternates = ScreenCondition.ordered(all, by: \.condition).map { (source: $0, encodings: encodings(of: $0.asset, settings: settings, effort: effort)) }
+        var use = ImageUse(asset: asset, variants: variants, priority: priority, decorative: decorative)
+        use.alternates = alternates.map(\.encodings.variants)
+        // `src` is what search engines index. Browsers with srcset keep to the hashed files.
+        var address: String?
+        if indexable && !decorative, let variant = use.largestFallback {
+            let path = PermanentFile.path(for: asset.source, extension: variant.format.fileExtension)
+            use.permanentPath = path
+            address = path
+            ImageVariant.rendered.withLock { $0[path] = variant }
+            PageRendering.record(PermanentFile(path: path, identity: variant.fileName))
+        }
+        ImageVariant.rendered.withLock { registry in
+            for variant in use.allVariants where registry[variant.href] == nil { registry[variant.href] = variant }
+        }
+        PageRendering.record(use)
+        // Else the largest fallback at or under 1280 pixels, for browsers without srcset.
+        let src = address ?? (variants.filter { $0.format == fallback }.last { $0.width <= 1280 } ?? variants.first { $0.format == fallback }!).href
         let sizesValue = priority ? (sizes ?? "100vw") : "auto, " + (sizes ?? "100vw")
         return picture {
+            // Before the main image's own sources, or those would match first.
+            for alternate in alternates {
+                for format in alternate.encodings.formats {
+                    source(
+                        .custom(name: "media", value: alternate.source.condition.media), .custom(name: "type", value: format.mimeType),
+                        .custom(name: "srcset", value: alternate.encodings.srcsets[format]!), .custom(name: "sizes", value: sizesValue),
+                        .custom(name: "width", value: String(alternate.source.asset.width)), .custom(name: "height", value: String(alternate.source.asset.height))
+                    )
+                }
+            }
             for format in formats.dropLast() {
                 source(.custom(name: "type", value: format.mimeType), .custom(name: "srcset", value: srcsets[format]!), .custom(name: "sizes", value: sizesValue))
             }
             if priority {
                 img(
-                    .src(PageRendering.href(src.href)), .custom(name: "srcset", value: srcsets[fallback]!), .custom(name: "sizes", value: sizesValue),
+                    .src(PageRendering.href(src)), .custom(name: "srcset", value: srcsets[fallback]!), .custom(name: "sizes", value: sizesValue),
                     .alt(alt), .custom(name: "width", value: String(asset.width)), .custom(name: "height", value: String(asset.height)),
                     .custom(name: "fetchpriority", value: "high")
                 )
             } else {
                 img(
-                    .src(PageRendering.href(src.href)), .custom(name: "srcset", value: srcsets[fallback]!), .custom(name: "sizes", value: sizesValue),
+                    .src(PageRendering.href(src)), .custom(name: "srcset", value: srcsets[fallback]!), .custom(name: "sizes", value: sizesValue),
                     .alt(alt), .custom(name: "width", value: String(asset.width)), .custom(name: "height", value: String(asset.height)),
                     .custom(name: "loading", value: "lazy"), .custom(name: "decoding", value: "async")
                 )

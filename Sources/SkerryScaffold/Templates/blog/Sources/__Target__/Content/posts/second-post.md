@@ -4,6 +4,8 @@ summary: Posts are Markdown files. This one shows what they can hold.
 date: 2026-10-21
 updated: 2026-10-23
 tags: [News, Writing]
+cover: covers/writing.svg
+coverAlt: "Lines of text on a page"
 ---
 
 Each post is a Markdown file in `Content/posts/`. The file's name becomes its address: this one is `/posts/second-post/`.
@@ -15,6 +17,7 @@ Each post is a Markdown file in `Content/posts/`. The file's name becomes its ad
 | `title`, `summary`, `date` | Every post has these. |
 | `updated` | Shows a second date, and tells feed readers and search engines. |
 | `tags` | A list such as `[News, Writing]`. Each tag gets a page. |
+| `cover`, `coverAlt` | A 1200×630 picture in `Public/` and what it shows. A `.jpg` or `.png` also appears in link previews. |
 | `draft` | `true` keeps the post out of the built site. `skerry dev` still shows it. |
 
 They fill the `Post` type in `Posts.swift`. A missing title or a mistyped date fails the build and names the line.

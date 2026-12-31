@@ -29,16 +29,17 @@ struct ScaffoldTests {
             #expect(files[path] != nil, "\(template) is missing \(path)")
         }
         for (path, text) in files {
-            #expect(!text.contains("{{") && !path.contains("__Target__"), "\(template): \(path) has an unfilled placeholder")
+            // `${{ … }}` in the README is GitHub's, not a placeholder.
+            #expect(text.firstMatch(of: #/\{\{\w/#) == nil && !path.contains("__Target__"), "\(template): \(path) has an unfilled placeholder")
         }
         // Every file the README's table names exists.
         for (name, _) in template.files {
             #expect(files.keys.contains { $0.hasPrefix("Sources/MySite/\(name)") }, "\(template): README names \(name)")
         }
         let manifest = try #require(files["Package.swift"])
-        // Static-only: no template needs the server, and only the blog has Markdown.
-        #expect(manifest.contains(template == .blog ? #".package(path: "../skerry", traits: ["Content"])"# : #".package(path: "../skerry")"#))
-        #expect(!manifest.contains("SkerryServer") && manifest.contains("SkerryContent") == (template == .blog))
+        // Static-only: no template needs the server, and the blog and docs have Markdown.
+        #expect(manifest.contains(template == .blog || template == .docs ? #".package(path: "../skerry", traits: ["Content"])"# : #".package(path: "../skerry")"#))
+        #expect(!manifest.contains("SkerryServer") && manifest.contains("SkerryContent") == (template == .blog || template == .docs))
         #expect(manifest.contains(#".plugin(name: "SkerryPlugin", package: "skerry")"#))
         #expect(files["Sources/MySite/main.swift"]?.contains("SiteCommand.run(site)") == true)
         // Layout primitives, not hand-written layout CSS.
@@ -69,6 +70,43 @@ struct ScaffoldTests {
                 try ProjectGenerator(name: bad, template: .landing, skerry: .local(skerry), destination: workspace)
             }
         }
+    }
+
+    @Test(arguments: ProjectTemplate.allCases)
+    func aSiteNameCanBeGiven(template: ProjectTemplate) throws {
+        let destination = FileManager.default.temporaryDirectory
+        let files = try ProjectGenerator(name: "my-site", template: template, siteName: "Acme: Notes", destination: destination).files()
+        let text = files.map(\.contents).joined()
+        #expect(text.contains(#""Acme: Notes""#))
+        #expect(!text.contains("My Site"))
+        for bad in ["", " ", #"a "b""#, #"a\b"#, "a\nb"] {
+            #expect(throws: ScaffoldError.self, "\(bad)") {
+                try ProjectGenerator(name: "my-site", template: template, siteName: bad, destination: destination)
+            }
+        }
+    }
+
+    @Test func aFailedBuildShowsTheErrorsWithoutTheCommands() {
+        let error = "/s/Layout.swift:11:34: \u{1B}[1;31merror: \u{1B}[1;39mno member\u{1B}[0;0m"
+        let output = """
+            [3 / 9] MySite
+            error: SwiftCompile normal arm64 failed with a nonzero exit code. Command line:     cd /s
+            \(error)
+             9 | Link(to: .home) {
+               |     `- error: no member
+            \(error)
+            Failed frontend command:
+            /usr/bin/swift-frontend -frontend -c /s/Layout.swift
+            error: Build failed
+            """
+        #expect(BuildOutput.errors(in: output) == error)
+        let linker = """
+            Undefined symbols for architecture arm64:
+            Failed frontend command:
+            /usr/bin/swift-frontend -frontend
+            error: link command failed
+            """
+        #expect(BuildOutput.errors(in: linker) == "Undefined symbols for architecture arm64:\nerror: link command failed")
     }
 
     /// Unless told to use a local copy, a site asks for Skerry by URL.

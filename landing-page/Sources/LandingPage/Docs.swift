@@ -1,9 +1,15 @@
+import Foundation
 import Skerry
 import SkerryContent
 
 /// A page of the documentation: a file in Content/docs/.
 struct Guide: Decodable, Sendable {
     let title: String
+    /// What the page's `<title>` says: more than the sidebar has room for.
+    let searchTitle: String
+    let published: Date
+    /// Change it with the text; it is the sitemap's `lastmod`.
+    let updated: Date
     let description: String
     let group: GuideGroup
     /// Its place in the group.
@@ -44,8 +50,13 @@ struct DocsPage: PrerenderedPage {
     let all: [Entry<Guide>]
 
     var meta: PageMeta {
-        let meta = PageMeta(title: guide.title, description: guide.description, image: socialCard).breadcrumbs()
-        return guide.route == .docs ? meta.breadcrumbTitle("Docs") : meta
+        PageMeta(
+            title: guide.searchTitle, description: guide.description,
+            schema: .article(headline: guide.searchTitle, published: guide.published, modified: guide.updated, style: .article),
+            image: socialCard
+        )
+        .breadcrumbs()
+        .breadcrumbTitle(guide.route == .docs ? "Docs" : guide.title)
     }
 
     var content: some HTML {

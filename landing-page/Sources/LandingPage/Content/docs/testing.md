@@ -1,5 +1,8 @@
 ---
 title: Checks and tests
+searchTitle: "Testing a Swift website: links, accessibility and headers"
+published: 2026-12-25
+updated: 2026-12-25
 description: What the build refuses to publish, and how to test pages, headers and structured data.
 group: ship
 order: 1

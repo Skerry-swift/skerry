@@ -185,8 +185,7 @@ struct SiteRunner {
         // Only errors are shown: a first-time reader should not have to judge dependency warnings.
         let output = try Self.combined(["build", "--product", site.product, "-c", configuration], in: directory)
         guard output.status == 0 else {
-            let errors = output.text.split(separator: "\n").filter { $0.contains("error:") }
-            print(errors.isEmpty ? output.text : errors.joined(separator: "\n"))
+            print(BuildOutput.errors(in: output.text))
             throw ScaffoldError("the build failed")
         }
     }

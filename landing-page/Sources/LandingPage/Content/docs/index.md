@@ -1,11 +1,14 @@
 ---
 title: Introduction
+searchTitle: "Getting started with Skerry, a Swift web framework"
+published: 2026-12-25
+updated: 2026-12-30
 description: Create a Skerry site from a template, run it while you edit, add a page and build it.
 group: start
 order: 1
 ---
 
-Skerry turns Swift values into HTML. Pages are built ahead of time unless you ask for a server, and they ship no JavaScript unless a page needs some. This page goes from an empty folder to a finished site.
+Skerry is a web framework for Swift that turns Swift values into HTML. Pages are built ahead of time unless you ask for a server, and they ship no JavaScript unless a page needs some. This page goes from an empty folder to a finished site.
 
 Skerry is a public preview. Nobody outside the project has reviewed its security, so don't run a production site on it yet.
 
@@ -17,6 +20,8 @@ You need Swift 6.4 or later, on macOS 15 or later or on Linux. Clone the release
 git clone --branch 0.2.1 --depth 1 https://github.com/Skerry-swift/skerry.git
 swift run --package-path skerry skerry new my-site --template landing
 ```
+
+Git may warn that `refs/tags/0.2.1 … is not a commit`. The clone is fine: the release tag is a signed tag that points to the commit.
 
 The new site is a Swift package that gets Skerry from GitHub, so you can delete the clone afterwards. There are four templates:
 

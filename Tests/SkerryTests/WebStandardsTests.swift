@@ -33,7 +33,7 @@ struct StagingNoindexTests {
         defer { try? FileManager.default.removeItem(at: out) }
         try await StaticBuilder(site: staging(), outputDirectory: out).build()
         let robots = try String(contentsOf: out.appending(path: "robots.txt"), encoding: .utf8)
-        #expect(robots.contains("User-agent: *\nDisallow:\n") && !robots.contains("Disallow: /"))
+        #expect(robots.contains("User-agent: *\nAllow: /\n") && !robots.contains("Disallow: /"))
         let headers = try String(contentsOf: out.appending(path: "_headers"), encoding: .utf8)
         #expect(headers.contains("/*\n") && headers.contains("  X-Robots-Tag: noindex\n"))
     }

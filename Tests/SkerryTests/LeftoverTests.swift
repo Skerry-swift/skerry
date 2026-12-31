@@ -286,6 +286,28 @@ struct ContentModelBuildTests {
         }
     }
 
+    @Test func imagesTakeAttributesAndADarkVersion() async throws {
+        struct Images: PageContent {
+            var meta: PageMeta<TestRoute> { .status(title: "t", description: "d") }
+            var content: some HTML {
+                let light = PublicAsset(source: "a.svg", contentHash: "0", integrity: "x", url: nil)
+                let dark = PublicAsset(source: "b.svg", contentHash: "1", integrity: "y", url: nil)
+                Img(src: "/a.png", alt: "A", width: 4, height: 3).attributes(.class("logo"))
+                Picture(light, alt: "Logo", width: 4, height: 3, sources: [
+                    .dark(dark),
+                    .narrower(than: .rem(40), light, width: 2, height: 2),
+                    .narrower(than: .px(320), light, width: 1, height: 1, dark: dark),
+                ]).attributes(.class("themed"))
+            }
+        }
+        let html = try await SiteRenderer(site: makeTestSite()).render(content: Images(), at: nil).html
+        #expect(html.contains(#"decoding="async" class="logo">"#))
+        #expect(html.contains(#"<picture class="themed"><source media="(width < 320px) and (prefers-color-scheme: dark)""#))
+        let media = html.matches(of: #/media="([^"]*)"/#).map { String($0.1) }
+        #expect(media == ["(width < 320px) and (prefers-color-scheme: dark)", "(width < 320px)", "(width < 40rem)", "(prefers-color-scheme: dark)"])
+        #expect(html.contains(#"alt="Logo" width="4" height="3""#))
+    }
+
     @Test func typedElementsRender() async throws {
         struct Typed: PageContent {
             var meta: PageMeta<TestRoute> { .status(title: "t", description: "d") }

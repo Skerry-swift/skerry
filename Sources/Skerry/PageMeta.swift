@@ -122,6 +122,8 @@ public struct SocialImage: Sendable {
     public var alt: String
     public var width: Int?
     public var height: Int?
+    /// What an extension needs to make the file, recorded on the pages that name the image.
+    package var record: (any Sendable)?
 
     /// `url` is absolute or root-relative; root-relative URLs are resolved against the site URL.
     public init(url: String, alt: String, width: Int? = nil, height: Int? = nil) {

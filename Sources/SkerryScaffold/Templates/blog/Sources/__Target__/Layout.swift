@@ -8,7 +8,7 @@ struct SiteChrome: SiteLayout {
             Stack(.horizontal, alignment: .center, spacing: 16) {
                 Link(to: .home) {
                     Img(decorative: .faviconSvg, width: 28, height: 28, loading: .eager)
-                    span { "{{SiteName}}" }
+                    span { siteName }
                 }
                 .attributes(.class("brand"))
                 Spacer()

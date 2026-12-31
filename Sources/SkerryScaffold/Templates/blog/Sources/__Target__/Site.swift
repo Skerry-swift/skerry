@@ -5,13 +5,16 @@ let author = Person(
     name: "Ada Example",
     url: "/about/",
     jobTitle: "Writer",
-    description: "Writes {{SiteName}}."
+    description: "Writes \(siteName)."
 )
+
+/// The site's name, shown in the header, footer, titles and text.
+let siteName = "{{SiteName}}"
 
 /// The site: its name and address, and which page renders each route in routes.manifest.
 func makeSite(url: String) -> Site<Route> {
     Site(
-        name: "{{SiteName}}",
+        name: siteName,
         url: url,
         description: "Notes and essays by \(author.name).",
         language: "en",

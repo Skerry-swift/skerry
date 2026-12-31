@@ -1,5 +1,8 @@
 ---
 title: Images and fonts
+searchTitle: "Responsive images and web fonts in a Swift website"
+published: 2026-12-25
+updated: 2026-12-25
 description: Put images and fonts in a folder and get small modern files, no layout shift and names checked by the compiler.
 group: pages
 order: 4

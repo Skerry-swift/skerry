@@ -11,6 +11,11 @@ struct Post: Decodable, Sendable {
     /// When the post last changed in a way readers should know about.
     var updated: Date?
     var tags: [String]?
+    /// A picture in `Public/`, such as `covers/writing.svg`, 1200×630. A `.jpg` or `.png` is
+    /// also the picture that link previews show.
+    var cover: String?
+    /// What the cover shows, for people who can't see it.
+    var coverAlt: String?
     /// `draft: true` shows the post under `skerry dev` and leaves it out of the built site.
     var draft: Bool?
 }
@@ -41,6 +46,18 @@ struct PostTag: Hashable, Sendable {
 
 extension Post {
     var tagList: [PostTag] { (tags ?? []).map(PostTag.init) }
+}
+
+extension Post {
+    var coverAsset: PublicAsset? {
+        cover.flatMap { name in PublicAsset.all.first { $0.source == name } }
+    }
+
+    /// The cover for link previews. Crawlers don't show SVG.
+    var socialImage: SocialImage? {
+        guard let asset = coverAsset, let coverAlt, !asset.source.hasSuffix(".svg") else { return nil }
+        return SocialImage(asset, alt: coverAlt, width: 1200, height: 630)
+    }
 }
 
 /// The lines at the top of a page that isn't a post.

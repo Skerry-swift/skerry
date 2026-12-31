@@ -1,5 +1,8 @@
 ---
 title: How a project is laid out
+searchTitle: "How a Skerry project is laid out"
+published: 2026-12-25
+updated: 2026-12-25
 description: What each file in a Skerry site is for, and the commands you use every day.
 group: start
 order: 2

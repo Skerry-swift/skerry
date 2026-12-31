@@ -1,4 +1,5 @@
 import Foundation
+import SkerryShared
 import Skerry
 
 /// Images and fonts for a site, plugged into the core as a ``SiteExtension``. Sites that
@@ -32,14 +33,14 @@ public struct AssetsExtension: SiteExtension {
         return fontFaces.head(for: page.fonts)
     }
 
-    /// `image:image` locations for a page: its non-decorative images, the largest fallback
-    /// variant of each, at most 1,000 (Google's limit per page).
+    /// `image:image` locations for a page: the permanent addresses of its indexable images,
+    /// at most 1,000 (Google's limit per page).
     public func sitemapImages(for records: [any Sendable], baseURL: String) -> [String] {
         var seen: Set<String> = []
         var out: [String] = []
-        for use in records.compactMap({ $0 as? ImageUse }) where !use.decorative {
-            guard let variant = use.largestFallback, seen.insert(variant.href).inserted else { continue }
-            out.append(baseURL + variant.href)
+        for use in records.compactMap({ $0 as? ImageUse }) {
+            guard let path = use.permanentPath, seen.insert(path).inserted else { continue }
+            out.append(baseURL + path)
             if out.count == 1_000 { break }
         }
         return out
@@ -54,15 +55,14 @@ public struct AssetsExtension: SiteExtension {
         let uses = pages.map { ($0.path, $0.records.compactMap { $0 as? ImageUse }) }
         var variants: [ImageVariant] = []
         var seen: Set<String> = []
-        for (_, pageUses) in uses {
-            for use in pageUses {
-                for variant in use.variants where seen.insert(variant.fileName).inserted { variants.append(variant) }
-            }
+        let social = pages.flatMap { $0.records.compactMap { ($0 as? SocialImageUse)?.variant } }
+        for variant in uses.flatMap({ $0.1.flatMap(\.allVariants) }) + social where seen.insert(variant.fileName).inserted {
+            variants.append(variant)
         }
         result.counters["images.variants"] = variants.count
         guard !variants.isEmpty else { return result }
         guard let imageEncoder else {
-            let sources = Set(uses.flatMap { $0.1.map(\.asset.source) }).sorted()
+            let sources = Set(variants.map(\.asset.source)).sorted()
             result.problems.append("pages render Image (\(sources.prefix(3).joined(separator: ", "))\(sources.count > 3 ? ", …" : "")) but the site has no image encoder; add SkerryImages from the skerry-images package and set site.imageEncoder = .libvips")
             return result
         }
@@ -92,9 +92,17 @@ public struct AssetsExtension: SiteExtension {
         var bytes: [String: Int] = [:]
         for (variant, size) in zip(variants, sizes) { bytes[variant.href] = try size.get() }
 
+        // Permanent addresses hold a copy, rewritten when the file behind them changes.
+        for use in uses.flatMap(\.1) {
+            guard let path = use.permanentPath, let variant = use.permanentVariant else { continue }
+            try output.write(Data(contentsOf: cache.file(for: variant)), to: String(path.dropFirst()))
+        }
+
         for case let (path?, pageUses) in uses {
             result.contributors[path] = pageUses.compactMap { use in
-                guard let variant = use.largestModern, let size = bytes[variant.href] else { return nil }
+                // A browser loads one of the image and its sources; budget the heaviest.
+                let largest = ([use.variants] + use.alternates).compactMap { ImageUse.largestModern(of: $0)?.href }
+                guard let size = largest.compactMap({ bytes[$0] }).max() else { return nil }
                 return RouteWeight.Contributor(kind: use.priority ? .image : .lazyImage, name: use.asset.source, size: ByteSize(bytes: size), uncompressed: size)
             }
         }
@@ -104,8 +112,10 @@ public struct AssetsExtension: SiteExtension {
     /// An image variant: from the built directory in production; in development, encoded
     /// through the cache the first time a rendered page's variant is requested.
     public func respond(to path: String, request: RequestInfo, context: ExtensionServeContext) async -> ServedResponse? {
-        guard path.hasPrefix(ImageVariant.prefix) else { return nil }
-        let name = String(path.dropFirst(ImageVariant.prefix.count))
+        // A permanent address is served from the build by the core; in development, here.
+        let isPermanent = path.hasPrefix("/media/") && context.prebuiltDirectory == nil
+        guard path.hasPrefix(ImageVariant.prefix) || isPermanent else { return nil }
+        let name = String(path.split(separator: "/").last ?? "")
         guard let format = ImageFormat.allCases.first(where: { name.hasSuffix("." + $0.fileExtension) }) else { return nil }
         var data: Data?
         if let prebuilt = context.prebuiltDirectory {
@@ -123,8 +133,13 @@ public struct AssetsExtension: SiteExtension {
         // Unknown variants fall through to the site's not-found page.
         guard let data else { return nil }
         // Variant names hash the source and settings, so the name is a strong validator.
-        let etag = "\"" + name + "\""
-        let headers = [("Content-Type", format.mimeType), ("ETag", etag)] + context.assetHeaders
+        var etag = "\"" + name + "\""
+        var headers = [("Content-Type", format.mimeType)] + context.assetHeaders
+        if isPermanent {
+            etag = "\"" + String(SHA256.hex([UInt8](data)).prefix(16)) + "\""
+            headers = headers.map { $0.0 == "Cache-Control" ? ($0.0, "public, max-age=0, must-revalidate") : $0 }
+        }
+        headers.append(("ETag", etag))
         if request.header("if-none-match") == etag {
             return ServedResponse(status: 304, headers: headers.filter { $0.0 != "Content-Type" }, body: Data())
         }

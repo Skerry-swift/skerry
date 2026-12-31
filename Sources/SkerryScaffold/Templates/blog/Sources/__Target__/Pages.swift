@@ -6,7 +6,7 @@ struct HomePage: PrerenderedPage {
 
     var meta: PageMeta {
         PageMeta(
-            title: "{{SiteName}}",
+            title: siteName,
             description: "Notes and essays by \(author.name).",
             schema: .collection(posts.map { CollectionItem(.post(slug: $0.id), name: $0.title) })
         )
@@ -16,7 +16,7 @@ struct HomePage: PrerenderedPage {
     var content: some HTML {
         Stack(.vertical, spacing: 40) {
             header {
-                Heading("{{SiteName}}")
+                Heading(siteName)
                 p(.class("lede")) { "Notes and essays by \(author.name)." }
             }
             PostList(posts: posts)
@@ -40,7 +40,8 @@ struct PostPage: PrerenderedPage {
         PageMeta(
             title: post.title,
             description: post.summary,
-            schema: .article(headline: post.title, published: post.date, modified: post.updated, author: author)
+            schema: .article(headline: post.title, published: post.date, modified: post.updated, author: author),
+            image: post.socialImage
         )
         .breadcrumbs()
     }
@@ -51,6 +52,7 @@ struct PostPage: PrerenderedPage {
                 Breadcrumbs()
                 Heading(post.title)
                 PostDetails(post: post)
+                Cover(post: post)
                 post.body
                 TagLinks(tags: post.tagList)
             }
@@ -101,7 +103,7 @@ struct TagPage: PrerenderedPage {
     var meta: PageMeta {
         PageMeta(
             title: "Posts tagged “\(tag.name)”",
-            description: "Everything on {{SiteName}} tagged “\(tag.name)”.",
+            description: "Everything on \(siteName) tagged “\(tag.name)”.",
             schema: .collection(posts.map { CollectionItem(.post(slug: $0.id), name: $0.title) })
         )
         .breadcrumbTitle(tag.name)

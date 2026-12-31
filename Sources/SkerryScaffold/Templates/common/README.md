@@ -24,7 +24,7 @@ Skerry stays at the version recorded in `Package.resolved` until you run `swift 
 {{TemplateFiles}}| `Sources/{{Target}}/Public/` | Files served as they are. `styles.css` becomes `.stylesCss` in Swift, with a content hash in its URL. |
 | `Tests/{{Target}}Tests/` | Checks every page renders, its structured data is valid and its security headers are strict. Run with `swift test`. |
 
-To add a page: add a line to `routes.manifest`, write a struct conforming to `PrerenderedPage`, add it to `pages:` and to the `switch` in `Site.swift`. The compiler points at each place you missed.
+To add a page: add a line to `routes.manifest`, write a struct conforming to `PrerenderedPage`, add it to `pages:` and to the `switch` in `Site.swift`. The compiler points at each place you missed. Then add its address to the list of pages in `Tests/{{Target}}Tests/SiteTests.swift`, or `swift test` fails.
 
 ## Publish it
 
@@ -42,3 +42,32 @@ SITE_URL=https://www.example.com swift run skerry build
 ```
 
 Upload `dist/` to Cloudflare Pages or Netlify, which read `_headers` and `_redirects`. Their build machines have no Swift, so build on your Mac or in GitHub Actions and upload the folder; Skerry's `Examples/CI/github-actions.yml` is a workflow that caches the build.
+
+### GitHub Pages
+
+GitHub Pages reads neither `_headers` nor `_redirects`. Add `staticHeaders: .metaFallback` to `Site(…)` in `Site.swift`, after `assets:`, which puts the security policy into each page and turns redirects into small pages; the build lists the headers it has to drop. Set `SITE_URL` to the whole address, with the path for a project site: `https://you.github.io/my-repo`.
+
+In the repository's settings, under Pages, choose **GitHub Actions** as the source, and set `SITE_URL` on the workflow's build step. Then add this job under `jobs:`:
+
+```yaml
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - id: deploy
+        uses: actions/deploy-pages@v4
+```

@@ -1,5 +1,8 @@
 ---
 title: Search engines and feeds
+searchTitle: "SEO, structured data and feeds in a Swift website"
+published: 2026-12-25
+updated: 2026-12-25
 description: Titles, structured data, sitemaps, breadcrumbs and an Atom feed, from what the site already knows.
 group: pages
 order: 5

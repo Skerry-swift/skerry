@@ -1,5 +1,8 @@
 ---
 title: Writing with Markdown
+searchTitle: "Writing a Swift website in Markdown"
+published: 2026-12-25
+updated: 2026-12-25
 description: Turn a folder of Markdown files into a blog, with typed frontmatter and checked links.
 group: pages
 order: 3

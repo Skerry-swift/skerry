@@ -1,6 +1,6 @@
 ---
 title: Hello, world
-summary: The first post on {{SiteName}}.
+summary: "The first post on {{SiteName}}."
 date: 2026-10-14
 tags: [News]
 ---

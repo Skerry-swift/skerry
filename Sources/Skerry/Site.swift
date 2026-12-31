@@ -258,7 +258,7 @@ public struct Robots<Route: Routable>: Sendable {
         // `X-Robots-Tag: noindex` every response carries. A `Disallow: /` would hide that
         // header, and a linked staging URL could still be indexed.
         guard stage == .production else {
-            return "# \(stage.rawValue): every response is sent with X-Robots-Tag: noindex, so crawling is allowed.\n# Put non-production sites behind authentication as well.\nUser-agent: *\nDisallow:\n"
+            return "# \(stage.rawValue): every response is sent with X-Robots-Tag: noindex, so crawling is allowed.\n# Put non-production sites behind authentication as well.\nUser-agent: *\nAllow: /\n"
         }
         var groups: [(String, [String])] = []
         for rule in rules {
@@ -275,7 +275,7 @@ public struct Robots<Route: Routable>: Sendable {
         for (agent, paths) in groups {
             out += "User-agent: \(agent)\n"
             if paths.isEmpty {
-                out += "Disallow:\n"
+                out += "Allow: /\n"
             } else {
                 for path in paths { out += "Disallow: \(basePath + path)\n" }
             }

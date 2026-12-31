@@ -1,6 +1,6 @@
 ---
 title: About
-summary: Who writes {{SiteName}}.
+summary: "Who writes {{SiteName}}."
 ---
 
 Ada Example writes {{SiteName}}. Say who you are and what you write about here, in `Content/pages/about.md`.

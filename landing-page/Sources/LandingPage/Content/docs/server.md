@@ -1,5 +1,8 @@
 ---
 title: Adding a server
+searchTitle: "Adding a Hummingbird server to a Swift website"
+published: 2026-12-25
+updated: 2026-12-25
 description: Render some pages for each visitor, read settings and secrets, and keep the rest of the site static.
 group: server
 order: 1

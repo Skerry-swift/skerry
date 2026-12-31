@@ -1,4 +1,5 @@
 import Foundation
+import SkerryShared
 
 /// Serves a built `dist/` folder the way Cloudflare Pages does, so the security headers,
 /// cache headers and redirects can be checked in a browser before deploying:
@@ -174,6 +175,11 @@ public struct StaticSitePreview: Sendable {
         if status == 200, request.headers["if-none-match"] == etag {
             return HTTPResponse(status: 304, headers: [("ETag", etag)])
         }
+        if status == 200, let range = ByteRange.resolve(request.headers["range"], count: data.count) {
+            guard !range.isEmpty else { return HTTPResponse(status: 416, headers: [("Content-Range", "bytes */\(data.count)")]) }
+            let part = Data(data.dropFirst(range.lowerBound).prefix(range.count))
+            return HTTPResponse(status: 206, headers: headers + [("Accept-Ranges", "bytes"), ("Content-Range", "bytes \(range.lowerBound)-\(range.upperBound - 1)/\(data.count)")], body: part)
+        }
         return HTTPResponse(status: status, headers: headers, body: data)
     }
 
@@ -214,6 +220,9 @@ public struct StaticSitePreview: Sendable {
         case "woff": "font/woff"
         case "woff2": "font/woff2"
         case "wasm": "application/wasm"
+        case "mp4", "m4v": "video/mp4"
+        case "webm": "video/webm"
+        case "vtt": "text/vtt; charset=utf-8"
         case "pdf": "application/pdf"
         default: "application/octet-stream"
         }

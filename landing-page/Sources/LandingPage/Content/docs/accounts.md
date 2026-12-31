@@ -1,5 +1,8 @@
 ---
 title: Sign-in and uploads
+searchTitle: "Sign-in and file uploads in a Swift website"
+published: 2026-12-25
+updated: 2026-12-25
 description: Remember who a visitor is, say which pages need an account, and accept files safely.
 group: server
 order: 4

@@ -1,13 +1,16 @@
 import Skerry
 
+/// The site's name, shown in the header, footer, titles and text.
+let siteName = "{{SiteName}}"
+
 /// The site: its name and address, and which page renders each route in routes.manifest.
 func makeSite(url: String) -> Site<Route> {
     Site(
-        name: "{{SiteName}}",
+        name: siteName,
         url: url,
-        description: "Documentation for {{SiteName}}: install it, learn the basics, look things up.",
+        description: "Documentation for \(siteName): install it, learn the basics, look things up.",
         language: "en",
-        publisher: .organization(name: "{{SiteName}}"),
+        publisher: .organization(name: siteName),
         pages: [HomePage.self, TopicPage.self],
         page: { route in
             switch route {

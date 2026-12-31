@@ -1,23 +1,26 @@
 import Skerry
+import SkerryContent
 
 struct HomePage: PrerenderedPage {
+    let guides: [Entry<Guide>]
+
     var meta: PageMeta {
         PageMeta(
-            title: "{{SiteName}} documentation",
-            description: "Documentation for {{SiteName}}: install it, learn the basics, look things up."
+            title: "\(siteName) documentation",
+            description: "Documentation for \(siteName): install it, learn the basics, look things up."
         )
         .breadcrumbTitle("Docs")
     }
 
     var content: some HTML {
         Stack(.vertical, spacing: 24) {
-            Heading("{{SiteName}} documentation")
-            p(.class("lede")) { "Start with the first topic, or pick one below." }
+            Heading("\(siteName) documentation")
+            p(.class("lede")) { "Start with the first page, or pick one below." }
             Grid(columns: .adaptive(minimum: .rem(15)), spacing: 16) {
-                for topic in Topic.all {
+                for guide in guides {
                     Article(.class("card")) {
-                        Heading { Link(to: .topic(slug: topic.slug)) { topic.title } }
-                        p { topic.summary }
+                        Heading { Link(to: .topic(slug: guide.id)) { guide.title } }
+                        p { guide.description }
                     }
                 }
             }
@@ -27,64 +30,108 @@ struct HomePage: PrerenderedPage {
     }
 
     static func routes(in site: Site<Route>) -> [Route] { [.home] }
-    static func load(_ route: Route, in context: PrerenderContext<Route>) -> HomePage { HomePage() }
+    static func load(_ route: Route, in context: PrerenderContext<Route>) async throws -> HomePage {
+        HomePage(guides: try await orderedGuides())
+    }
 }
 
 struct TopicPage: PrerenderedPage {
-    let topic: Topic
+    let guide: Entry<Guide>
+    let all: [Entry<Guide>]
 
     var meta: PageMeta {
-        PageMeta(title: topic.title, description: topic.summary)
+        PageMeta(title: guide.title, description: guide.description, lastModified: guide.updated)
             .breadcrumbs()
     }
 
     var content: some HTML {
-        // The sidebar sits beside the text on wide screens and above it below 48rem.
-        Stack(.horizontal, spacing: 32) {
-            Sidebar()
-            Article(.class("prose")) {
-                Breadcrumbs()
-                Heading(topic.title)
-                for paragraph in topic.paragraphs {
-                    p { paragraph }
+        // Three columns on a wide screen, one on a narrow one; styles.css decides.
+        div(.class("docs")) {
+            // Both lists are in the page, and the stylesheet shows the one that fits.
+            div(.class("side-wide")) { GuideList(guides: all) }
+            div(.class("side-narrow")) {
+                details {
+                    summary { "All pages" }
+                    GuideList(guides: all)
                 }
-                for part in topic.parts {
-                    Section {
-                        Heading(part.heading)
-                        for paragraph in part.paragraphs {
-                            p { paragraph }
-                        }
-                    }
-                }
-                if let next = nextTopic {
-                    footer {
-                        p {
-                            "Next: "
-                            Link(to: .topic(slug: next.slug)) { next.title }
+            }
+            if sections.count > 1 {
+                div(.class("toc")) {
+                    Nav(label: "On this page") {
+                        p(.class("nav-title")) { "On this page" }
+                        ul {
+                            for heading in sections {
+                                li { Link(to: .topic(slug: guide.id), fragment: Fragment(heading.id)) { heading.text } }
+                            }
                         }
                     }
                 }
             }
-            .frame(maxWidth: .fill)
+            Article(.class("prose")) {
+                Breadcrumbs()
+                Heading(guide.title)
+                p(.class("lede")) { guide.description }
+                guide.body
+                footer(.class("guide-foot")) {
+                    p(.class("muted")) {
+                        "Last updated "
+                        Time(guide.updated)
+                    }
+                    if previous != nil || next != nil {
+                        Nav(label: "Previous and next") {
+                            ul(.class("prev-next")) {
+                                if let previous { li { Neighbor(guide: previous, label: "Previous") } }
+                                if let next { li(.class("next")) { Neighbor(guide: next, label: "Next") } }
+                            }
+                        }
+                    }
+                }
+            }
         }
-        .collapse(below: .rem(48))
-        .frame(maxWidth: .rem(72))
-        .padding(.all, .rem(2))
     }
 
-    var nextTopic: Topic? {
-        guard let index = Topic.all.firstIndex(where: { $0.slug == topic.slug }), index + 1 < Topic.all.count else { return nil }
-        return Topic.all[index + 1]
+    var sections: [Markdown.Heading] { guide.body.headings.filter { $0.depth == 1 } }
+    var place: Int { all.firstIndex { $0.id == guide.id }! }
+    var previous: Entry<Guide>? { place > 0 ? all[place - 1] : nil }
+    var next: Entry<Guide>? { place + 1 < all.count ? all[place + 1] : nil }
+
+    /// One page per Markdown file.
+    static func routes(in site: Site<Route>) async throws -> [Route] {
+        try await orderedGuides().map { .topic(slug: $0.id) }
     }
 
-    /// One page per topic.
-    static func routes(in site: Site<Route>) -> [Route] {
-        Topic.all.map { .topic(slug: $0.slug) }
+    static func load(_ route: Route, in context: PrerenderContext<Route>) async throws -> TopicPage {
+        let all = try await orderedGuides()
+        guard case .topic(let slug) = route, let guide = all.first(where: { $0.id == slug }) else { throw PageError.notFound }
+        return TopicPage(guide: guide, all: all)
     }
+}
 
-    static func load(_ route: Route, in context: PrerenderContext<Route>) throws -> TopicPage {
-        guard case .topic(let slug) = route, let topic = Topic.find(slug) else { throw PageError.notFound }
-        return TopicPage(topic: topic)
+/// Every page by group, with the current one marked by `aria-current` automatically.
+struct GuideList: HTML {
+    let guides: [Entry<Guide>]
+
+    var body: some HTML {
+        Nav(label: "Documentation") {
+            for group in GuideGroup.allCases {
+                p(.class("nav-title")) { group.title }
+                ul(.class("sidebar")) {
+                    for guide in guides where guide.group == group {
+                        li { Link(to: .topic(slug: guide.id)) { guide.title } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct Neighbor: HTML {
+    let guide: Entry<Guide>
+    let label: String
+
+    var body: some HTML {
+        span(.class("muted")) { label }
+        Link(to: .topic(slug: guide.id)) { guide.title }
     }
 }
 

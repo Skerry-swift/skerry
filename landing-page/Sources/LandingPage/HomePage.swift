@@ -119,7 +119,7 @@ struct HomePage: PrerenderedPage {
 
     var meta: PageMeta {
         PageMeta(
-            title: "HTML-first websites in Swift",
+            title: "Skerry: a Swift web framework for HTML-first websites",
             description: "A Swift web framework modeled on Astro. Typed routes, zero JavaScript by default, strict security headers and accessibility checks built in.",
             extraSchema: [
                 SoftwareSourceCode(
@@ -137,6 +137,7 @@ struct HomePage: PrerenderedPage {
         // Proves to Google Search Console that we own the site. It has to stay to stay verified.
         .meta(.name("google-site-verification", content: "GMBcS-Qfyg88GnLUEiCb7OwAza2V4jJn0fWSVNTmoD4"))
         .breadcrumbTitle("Home")
+        .exactTitle()
     }
 
     var content: some HTML {

@@ -10,7 +10,7 @@ import SkerryScaffold
 //     swift run --package-path <checkout> skerry preview --dist my-site/dist
 
 let usage = """
-    usage: skerry new <name> [--template \(ProjectTemplate.allCases.map(\.rawValue).joined(separator: "|"))] [--skerry <path to a local copy>]
+    usage: skerry new <name> [--template \(ProjectTemplate.allCases.map(\.rawValue).joined(separator: "|"))] [--name <site name>] [--skerry <path to a local copy>]
            skerry dev [--port 4321] [--host 127.0.0.1] [--product <name>]
            skerry build [--out dist] [--product <name>]
            skerry preview [--dist dist] [--port 4321] [--host 127.0.0.1]
@@ -41,6 +41,8 @@ case "new":
     guard let template = ProjectTemplate(rawValue: templateName) else {
         fail("unknown template \(templateName); choose one of \(ProjectTemplate.allCases.map(\.rawValue).joined(separator: ", "))", code: 64)
     }
+    let siteName = option("--name")
+    if siteName == nil, arguments.contains("--name") { fail("--name needs the site's name, such as --name \"My Site\"", code: 64) }
     var skerry = SkerrySource.published
     if let path = option("--skerry") {
         let folder = URL(fileURLWithPath: path, relativeTo: cwd)
@@ -53,7 +55,7 @@ case "new":
     }
     guard let name = arguments.first, !name.hasPrefix("-") else { fail("name the project: skerry new my-site\n\(usage)", code: 64) }
     do {
-        let generator = try ProjectGenerator(name: name, template: template, skerry: skerry, destination: cwd)
+        let generator = try ProjectGenerator(name: name, template: template, siteName: siteName, skerry: skerry, destination: cwd)
         let files = try generator.write(into: cwd)
         print("Created \(name)/ from the \(template.rawValue) template (\(files.count) files). \(template.summary)")
         print("""

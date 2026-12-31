@@ -7,7 +7,7 @@ let site = makeSite(url: "https://example.com")
 
 @Test func everyRouteRenders() async throws {
     let check = try await checkEveryRoute(site)
-    #expect(check.prerendered.sorted() == (["/"] + Topic.all.map { "/docs/\($0.slug)/" }).sorted())
+    #expect(check.prerendered.sorted() == (["/"] + (try await orderedGuides()).map { "/docs/\($0.id)/" }).sorted())
 }
 
 @Test func structuredDataIsValid() async throws {
@@ -25,7 +25,7 @@ let site = makeSite(url: "https://example.com")
     }
 }
 
-@Test func sidebarMarksTheCurrentTopic() async throws {
+@Test func sidebarMarksTheCurrentPage() async throws {
     let html = try await render(Route.topic(slug: "basics"), in: site)
     #expect(html.contains("aria-current=\"page\""))
 }

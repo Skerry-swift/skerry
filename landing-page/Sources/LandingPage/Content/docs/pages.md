@@ -1,5 +1,8 @@
 ---
 title: Pages and layout
+searchTitle: "Building pages and layouts in Swift"
+published: 2026-12-25
+updated: 2026-12-25
 description: How to write a page's content in Swift, share parts between pages and lay them out without inline styles.
 group: pages
 order: 1

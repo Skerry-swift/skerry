@@ -1,5 +1,8 @@
 ---
 title: Deploying
+searchTitle: "Deploying a Swift website: Cloudflare, Netlify, GitHub Pages"
+published: 2026-12-25
+updated: 2026-12-30
 description: Publish a static site to any host, or run one with a server.
 group: ship
 order: 2
@@ -15,11 +18,11 @@ SITE_URL=https://www.example.com swift run skerry build
 
 **Cloudflare Pages and Netlify** also read the `_headers` and `_redirects` files in it, which carry the security headers, the caching rules and the redirects. Their build machines have no Swift, so build the site on your Mac or in GitHub Actions and upload the folder.
 
-**GitHub Pages** reads neither file. Pass `staticHeaders: .metaFallback` to the site, which puts the security policy into each page and turns redirects into small pages. The build lists the headers that can't be set this way.
+**GitHub Pages** reads neither file. Pass `staticHeaders: .metaFallback` to the site, which puts the security policy into each page and turns redirects into small pages. The build lists the headers that can't be set this way. For a project site, set `SITE_URL` with its path, such as `https://you.github.io/my-repo`.
 
 ## In GitHub Actions
 
-[This workflow](https://github.com/Skerry-swift/skerry/blob/main/Examples/CI/github-actions.yml) builds a site in the `swift:6.4` container and keeps the compiled packages between runs. Change the product's name at the top, and add your host's upload step at the end.
+[This workflow](https://github.com/Skerry-swift/skerry/blob/main/Examples/CI/github-actions.yml) builds a site in the `swift:6.4` container and keeps the compiled packages between runs. Change the product's name at the top, and add your host's upload step at the end. For GitHub Pages, uncomment the job at the bottom.
 
 ## A site with a server
 

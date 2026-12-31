@@ -72,7 +72,7 @@ struct ImageMarkupTests {
     @Test func imagesAndFontsUnderABasePath() async throws {
         let html = try await render(.home, in: makeGallerySite(url: "https://user.github.io/repo"))
         #expect(html.contains(#"<source type="image/avif" srcset="/repo/_skerry/images/hero-640."#))
-        #expect(html.contains(#"<img src="/repo/_skerry/images/photo-one-800."#))
+        #expect(html.contains(#"<img src="/repo/media/posts/photo-one.png"#))
         #expect(html.contains(#"<link rel="stylesheet" href="/repo/_skerry/fonts."#))
         #expect(!html.contains(#""/_skerry/"#) && !html.contains(#" /_skerry/"#))
     }
@@ -88,11 +88,29 @@ struct ImageMarkupTests {
         #expect(html.contains(#"<source type="image/webp" srcset="/_skerry/images/photo-one-640."#))
         #expect(html.contains(#"640w, /_skerry/images/photo-one-800."#))
         #expect(html.contains(#"sizes="auto, 100vw" alt="A photo" width="800" height="600" loading="lazy" decoding="async">"#))
-        #expect(html.contains(#"<img src="/_skerry/images/photo-one-800."#) && html.contains(".png\" srcset="))
+        #expect(html.contains(#"<img src="/media/posts/photo-one.png" srcset="#))
         // The decorative GIF: alt="", one width (it is smaller than every candidate), PNG fallback.
         #expect(html.contains(#"alt="" width="300" height="300" loading="lazy""#))
         #expect(html.contains("icon-300.") && !html.contains("icon-640."))
         #expect(!html.contains("image/gif"))
+    }
+
+    @Test func sourcesForDarkModeAndNarrowWindows() async throws {
+        struct Sources: PageContent {
+            var meta: PageMeta<TestRoute> { PageMeta(title: "t", description: "d", image: SocialImage(.testHero, alt: "Card")) }
+            var content: some HTML {
+                Image(.testPhoto, alt: "A photo", sources: [.dark(.testHero), .narrower(than: .rem(40), .testIcon, dark: .testHero)])
+            }
+        }
+        let page = try await SiteRenderer(site: makeGallerySite()).render(content: Sources(), at: nil)
+        let media = page.html.matches(of: #/media="([^"]*)" type="image/avif"/#).map { String($0.1) }
+        #expect(media == ["(width < 40rem) and (prefers-color-scheme: dark)", "(width < 40rem)", "(prefers-color-scheme: dark)"])
+        #expect(page.html.contains(#"srcset="/_skerry/images/icon-300."#))
+        // Every conditional source comes before the main image's own.
+        let main = try #require(page.html.firstRange(of: #"<source type="image/avif" srcset="/_skerry/images/photo-one-"#))
+        #expect(page.html.ranges(of: "media=\"(").allSatisfy { $0.lowerBound < main.lowerBound })
+        #expect(page.html.contains(#"<meta property="og:image" content="https://test.example/_skerry/images/hero-1200."#))
+        #expect(page.html.contains(#"<meta property="og:image:width" content="1200"><meta property="og:image:height" content="600">"#))
     }
 
     /// Variant names hash the source and the settings, never the encoder, so the HTML is
@@ -222,8 +240,8 @@ struct ImageBuildTests {
         // The sitemap lists the largest fallback of each non-decorative image.
         let sitemap = try String(contentsOf: out.appending(path: "sitemap.xml"), encoding: .utf8)
         #expect(sitemap.contains(#"xmlns:image="http://www.google.com/schemas/sitemap-image/1.1""#))
-        #expect(sitemap.contains("<image:image><image:loc>https://test.example/_skerry/images/hero-2000."))
-        #expect(sitemap.contains("photo-one-800.") && !sitemap.contains("icon-300."))
+        #expect(sitemap.contains("<image:image><image:loc>https://test.example/media/hero.jpg"))
+        #expect(sitemap.contains("/media/posts/photo-one.png") && !sitemap.contains("icon"))
     }
 
     @Test func sitesWithoutImagesKeepThePlainSitemap() async throws {
@@ -234,6 +252,24 @@ struct ImageBuildTests {
         let sitemap = try String(contentsOf: out.appending(path: "sitemap.xml"), encoding: .utf8)
         #expect(!sitemap.contains("xmlns:image"))
         #expect(!FileManager.default.fileExists(atPath: out.appending(path: "_skerry/images").path))
+    }
+
+    /// Built, not only rendered: what sources and social images name is encoded, and only
+    /// what a visitor can download counts against the page.
+    @Test func sourcesAndSocialImagesAreEncoded() async throws {
+        let out = temporary("sources-dist"), cache = temporary("sources-cache")
+        defer { try? FileManager.default.removeItem(at: out); try? FileManager.default.removeItem(at: cache) }
+        var site = makeTestSite(pages: [SourcesPage.self])
+        site.imageEncoder = PlaceholderImageEncoder()
+        site.imageCacheDirectory = cache
+        let report = try await StaticBuilder(site: site, outputDirectory: out).build()
+        // The icon and its dark hero, three formats each, and the photo as the social image.
+        let images = try FileManager.default.contentsOfDirectory(atPath: out.appending(path: "_skerry/images").path)
+        #expect(images.count == 3 + 15 + 1)
+        #expect(images.contains { $0.hasPrefix("photo-one-800.") && $0.hasSuffix(".png") })
+        let weight = try #require(report.weights.first)
+        #expect(weight.lazyImages.bytes == "placeholder avif 2000w q50\n".utf8.count)
+        #expect(weight.images.bytes == 0)
     }
 
     @Test func imagesWithoutAnEncoderFailTheBuild() async throws {
@@ -269,6 +305,16 @@ struct ImageBuildTests {
         #expect(error?.problems.contains { $0.contains("Assets/hero.jpg at 640px:") && $0.contains("corrupt data") } == true)
         #expect(try FileManager.default.contentsOfDirectory(atPath: cache.appending(path: "failing-1").path).isEmpty)
     }
+}
+
+struct SourcesPage: PrerenderedPage {
+    var meta: PageMeta<TestRoute> { PageMeta(title: "Sources", description: "Images", image: SocialImage(.testPhoto, alt: "Card")) }
+    var content: some HTML {
+        Heading("Sources")
+        Image(.testIcon, alt: "An icon", sources: [.dark(.testHero)])
+    }
+    static func routes(in site: Site<TestRoute>) -> [TestRoute] { [.home] }
+    static func load(_ route: TestRoute, in context: PrerenderContext<TestRoute>) -> SourcesPage { SourcesPage() }
 }
 
 @Suite("AVIF effort")

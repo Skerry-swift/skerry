@@ -168,6 +168,20 @@ public struct SiteServer<Route: Routable>: Sendable {
         return nil
     }
 
+    /// The part of a file a `Range` header asks for.
+    private func ranged(_ response: ServedResponse, request: RequestInfo) -> ServedResponse {
+        guard let range = ByteRange.resolve(request.header("range"), count: response.body.count) else { return response }
+        var part = response
+        let count = response.body.count
+        if range.isEmpty {
+            return ServedResponse(status: 416, headers: [("Content-Range", "bytes */\(count)")], body: Data())
+        }
+        part.status = 206
+        part.headers += [("Accept-Ranges", "bytes"), ("Content-Range", "bytes \(range.lowerBound)-\(range.upperBound - 1)/\(count)")]
+        part.body = Data(response.body.dropFirst(range.lowerBound).prefix(range.count))
+        return part
+    }
+
     private func route(_ request: RequestInfo, path: String) async -> ServedResponse {
         let (method, query) = (request.method, request.query)
         let isHead = method == "HEAD"
@@ -199,7 +213,17 @@ public struct SiteServer<Route: Routable>: Sendable {
             if request.header("if-none-match") == etag {
                 return ServedResponse(status: 304, headers: headers.filter { $0.0 != "Content-Type" }, body: Data())
             }
-            return finish(ServedResponse(status: 200, headers: headers, body: data), head: isHead)
+            return finish(ranged(ServedResponse(status: 200, headers: headers, body: data), request: request), head: isHead)
+        }
+        if path.hasPrefix("/media/"), !path.contains(".."),
+           let data = prebuiltFile(String(path.dropFirst())) ?? PermanentFile.rendered.withLock({ $0[path] }).flatMap({ try? $0.data() }) {
+            let etag = "\"" + String(SHA256.hex([UInt8](data)).prefix(16)) + "\""
+            let type = PublicAsset(source: path, contents: Data()).contentType
+            let headers = [("Content-Type", type), ("Cache-Control", FixedFile.cacheControl), ("ETag", etag)] + site.security.pageHeaders(stage: site.stage, target: .server, basePath: site.basePath)
+            if Self.notModified(request: request, etag: etag, lastModified: nil) {
+                return ServedResponse(status: 304, headers: headers.filter { $0.0 != "Content-Type" }, body: Data())
+            }
+            return finish(ranged(ServedResponse(status: 200, headers: headers, body: data), request: request), head: isHead)
         }
         if let sheet = GeneratedStylesheet.registered(path) {
             let etag = "\"" + sheet.contentHash + "\""

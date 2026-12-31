@@ -162,6 +162,11 @@ public struct StaticBuilder<Route: Routable>: Sendable {
             + FixedFileCheck.problems(site: site) + GeneratedFileCheck.problems(site: site, built: planned.map(\.route))
             + site.extensions.flatMap { $0.problems(stage: site.stage, serving: false) }
         var report = BuildReport()
+        // RFC 2606's example domains: the address was never set.
+        let host = URL(string: site.baseURL)?.host?.lowercased() ?? ""
+        if site.stage == .production, ["example.com", "example.org", "example.net"].contains(where: { host == $0 || host.hasSuffix("." + $0) }) {
+            report.warnings.append("the site's address is \(site.baseURL), so canonical links and the sitemap point there; set SITE_URL to your own address before you publish")
+        }
         var sitemap: [SitemapEntry] = []
         for pageType in site.pages {
             guard let onDemand = pageType as? any OnDemandPage<Route>.Type else { continue }
@@ -226,13 +231,24 @@ public struct StaticBuilder<Route: Routable>: Sendable {
                 problems.append("\(summary.path) links to \(target), which no page builds")
             }
             if !summary.noindex && !site.robots.blocksAllCrawlers(summary.path) {
-                sitemap.append(SitemapEntry(url: site.baseURL + summary.path, lastModified: summary.lastModified, images: site.extensions.flatMap { $0.sitemapImages(for: summary.records, baseURL: site.baseURL) }))
+                var seen: Set<String> = []
+                let images = (summary.records.compactMap { ($0 as? ImageListing).map { site.baseURL + $0.path } }
+                    + site.extensions.flatMap { $0.sitemapImages(for: summary.records, baseURL: site.baseURL) }).filter { seen.insert($0).inserted }
+                let videos = summary.records.compactMap { $0 as? VideoListing }.filter { seen.insert(site.baseURL + $0.path).inserted }
+                sitemap.append(SitemapEntry(url: site.baseURL + summary.path, lastModified: summary.lastModified, images: Array(images.prefix(1_000)), videos: videos.map { $0.absolute(under: site.baseURL) }))
             }
         }
 
         // Status pages render before images are encoded, so their images are included.
         let notFound = try await renderer.renderStatusPage(site.notFound, status: 404)
         let errorPage = try await renderer.renderStatusPage(site.error, status: 500)
+
+        // Indexable Public/ images and videos, at their permanent addresses.
+        let permanent = (summaries.flatMap(\.records) + notFound.records + errorPage.records).compactMap { $0 as? PermanentFile }
+        problems += PermanentFile.conflicts(permanent)
+        for file in permanent {
+            if let asset = file.asset { try writer.write(try asset.data(), to: String(file.path.dropFirst())) }
+        }
 
         // Extensions (such as images) write files for what the pages recorded.
         var extensionContributors: [String: [RouteWeight.Contributor]] = [:]
@@ -574,6 +590,8 @@ struct SitemapEntry: Sendable {
     let lastModified: Date?
     /// Absolute image URLs for `image:image`.
     var images: [String] = []
+    /// Videos, with absolute URLs.
+    var videos: [VideoListing] = []
 }
 
 enum Sitemap {
@@ -584,13 +602,15 @@ enum Sitemap {
     static let urlsetHeader = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n"
     /// The header when any page lists images, declaring Google's image namespace.
     static let urlsetImageHeader = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" xmlns:image=\"http://www.google.com/schemas/sitemap-image/1.1\">\n"
+    static let videoNamespace = " xmlns:video=\"http://www.google.com/schemas/sitemap-video/1.1\""
     static let urlsetFooter = "</urlset>\n"
 
     /// One `sitemap.xml`, or, past 50,000 URLs or 50 MB uncompressed, a sitemap index plus
     /// numbered sitemaps that each stay under both limits.
     static func files(for entries: [SitemapEntry], baseURL: String, maxURLs: Int = maxURLs, maxBytes: Int = maxBytes) -> [(name: String, contents: String)] {
         let sorted = entries.sorted { $0.url < $1.url }
-        let urlsetHeader = entries.contains { !$0.images.isEmpty } ? urlsetImageHeader : urlsetHeader
+        var urlsetHeader = entries.contains { !$0.images.isEmpty } ? urlsetImageHeader : urlsetHeader
+        if entries.contains(where: { !$0.videos.isEmpty }) { urlsetHeader = urlsetHeader.replacingOccurrences(of: "<urlset", with: "<urlset" + videoNamespace) }
         let overhead = urlsetHeader.utf8.count + urlsetFooter.utf8.count
         var chunks: [[String]] = [[]]
         var chunkBytes = overhead
@@ -621,6 +641,12 @@ enum Sitemap {
         var out = "  <url><loc>\(xmlEscape(entry.url))</loc>"
         if let date = entry.lastModified { out += "<lastmod>\(ISODate.day(date))</lastmod>" }
         for image in entry.images { out += "<image:image><image:loc>\(xmlEscape(image))</image:loc></image:image>" }
+        for video in entry.videos {
+            out += "<video:video><video:thumbnail_loc>\(xmlEscape(video.thumbnailPath))</video:thumbnail_loc><video:title>\(xmlEscape(video.title))</video:title>"
+            out += "<video:description>\(xmlEscape(video.description))</video:description><video:content_loc>\(xmlEscape(video.path))</video:content_loc>"
+            if let duration = video.duration { out += "<video:duration>\(duration)</video:duration>" }
+            out += "<video:publication_date>\(ISODate.timestamp(video.uploaded))</video:publication_date></video:video>"
+        }
         return out + "</url>\n"
     }
 

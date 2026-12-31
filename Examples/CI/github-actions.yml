@@ -61,3 +61,28 @@ jobs:
         with:
           name: dist
           path: dist
+
+# To publish on GitHub Pages, uncomment this job. Choose "GitHub Actions" as the source in
+# the repository's Pages settings, set SITE_URL on the build step above, and give the site
+# `staticHeaders: .metaFallback`, since Pages reads no _headers or _redirects file.
+#
+  # deploy:
+  #   needs: build
+  #   if: github.ref == 'refs/heads/main'
+  #   runs-on: ubuntu-latest
+  #   permissions:
+  #     pages: write
+  #     id-token: write
+  #   environment:
+  #     name: github-pages
+  #     url: ${{ steps.deploy.outputs.page_url }}
+  #   steps:
+  #     - uses: actions/download-artifact@v4
+  #       with:
+  #         name: dist
+  #         path: dist
+  #     - uses: actions/upload-pages-artifact@v3
+  #       with:
+  #         path: dist
+  #     - id: deploy
+  #       uses: actions/deploy-pages@v4

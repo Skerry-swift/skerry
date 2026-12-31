@@ -161,6 +161,24 @@ struct JSONLDGraph<Route: Routable> {
     /// The page's breadcrumb trail; a `BreadcrumbList` needs at least two steps.
     var breadcrumbs: [Breadcrumb] = []
 
+    /// The page's indexable videos, known once it has rendered.
+    var videos: [VideoListing] = []
+
+    private func videoNodes(pageURL: String) -> [JSON] {
+        videos.enumerated().map { index, video in
+            var node = JSONObject()
+            node.set("@type", "VideoObject")
+            node.set("@id", pageURL + "#video-\(index + 1)")
+            node.set("name", video.title)
+            node.set("description", video.description)
+            node.set("thumbnailUrl", site.baseURL + video.thumbnailPath)
+            node.set("contentUrl", site.baseURL + video.path)
+            node.set("uploadDate", ISODate.timestamp(video.uploaded))
+            if let duration = video.duration { node.set("duration", "PT\(duration)S") }
+            return node.json
+        }
+    }
+
     func build() -> JSON {
         let siteURL = site.baseURL + "/"
         let websiteID = siteURL + "#website"
@@ -316,7 +334,7 @@ struct JSONLDGraph<Route: Routable> {
             }))
             nodes.append(list.json)
         }
-        return graph(nodes + extraNodes(pageURL: pageURL))
+        return graph(nodes + videoNodes(pageURL: pageURL) + extraNodes(pageURL: pageURL))
     }
 
     /// The page's `extraSchema` nodes.

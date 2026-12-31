@@ -54,6 +54,8 @@ You need Swift 6.4 or later, on macOS 15 or later or on Linux.
 git clone --branch 0.2.1 --depth 1 https://github.com/Skerry-swift/skerry.git
 ```
 
+Git may warn that `refs/tags/0.2.1 … is not a commit`. The clone is fine: the release tag is a signed tag that points to the commit.
+
 ```bash
 swift run --package-path skerry skerry new my-site --template landing
 ```

@@ -1,5 +1,8 @@
 ---
 title: Live updates
+searchTitle: "Live page updates in Swift with server-sent events"
+published: 2026-12-25
+updated: 2026-12-25
 description: Update part of an open page when its data changes, without writing JavaScript.
 group: server
 order: 5

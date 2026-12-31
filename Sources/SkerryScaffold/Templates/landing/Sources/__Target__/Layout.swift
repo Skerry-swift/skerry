@@ -8,7 +8,7 @@ struct SiteChrome: SiteLayout {
             Stack(.horizontal, alignment: .center, spacing: 16) {
                 Link(to: .home) {
                     Img(decorative: .faviconSvg, width: 28, height: 28, loading: .eager)
-                    span { "{{SiteName}}" }
+                    span { siteName }
                 }
                 .attributes(.class("brand"))
                 Spacer()
@@ -27,7 +27,7 @@ struct SiteChrome: SiteLayout {
     var pageFooter: some HTML {
         footer(.class("site-footer")) {
             Stack(.horizontal, alignment: .center, spacing: 16) {
-                p { "© 2026 {{SiteName}}" }
+                p { "© 2026 \(siteName)" }
                 Spacer()
                 Link(to: .privacy) { "Privacy" }
             }

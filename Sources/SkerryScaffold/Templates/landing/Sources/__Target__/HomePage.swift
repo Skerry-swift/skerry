@@ -11,6 +11,12 @@ let features = [
     Feature(title: "Accessible", text: "Landmarks, heading levels and a skip link come with every page."),
 ]
 
+/// Shown on the home page, and given to search engines as structured data.
+let questions = [
+    (question: "Does it cost anything?", answer: "Say what it costs here, plainly."),
+    (question: "Where is my data stored?", answer: "Nowhere. This site sets no cookies and runs no scripts."),
+]
+
 struct HomePage: PrerenderedPage {
     /// Headings other pages can link to: `Link(to: .home, fragment: HomePage.Anchors.faq)`.
     enum Anchors: String, PageAnchor {
@@ -19,9 +25,14 @@ struct HomePage: PrerenderedPage {
 
     var meta: PageMeta {
         PageMeta(
-            title: "{{SiteName}}",
-            description: "{{SiteName}} helps you do the one thing it does, quickly and privately."
+            // Say what it is: people search for that more than for a name.
+            title: "\(siteName): do the one thing, beautifully",
+            description: "\(siteName) helps you do the one thing it does, quickly and privately.",
+            extraSchema: [FAQPage(questions.map { Question($0.question, answer: $0.answer) })]
+            // For link previews, put a 1200×630 og.png in Public/ and add:
+            // image: SocialImage(.ogPng, alt: "What the picture shows", width: 1200, height: 630)
         )
+        .exactTitle()
     }
 
     var content: some HTML {
@@ -56,17 +67,16 @@ struct HomePage: PrerenderedPage {
         .padding(.all, .rem(2))
         Section(.class("band")) {
             Heading("Questions", id: Anchors.faq)
-            details {
-                summary { "Does it cost anything?" }
-                p { "Say what it costs here, plainly." }
-            }
-            details {
-                summary { "Where is my data stored?" }
-                p {
-                    "Nowhere: read the "
-                    Link(to: .privacy) { "privacy policy" }
-                    "."
+            for item in questions {
+                details {
+                    summary { item.question }
+                    p { item.answer }
                 }
+            }
+            p {
+                "More in the "
+                Link(to: .privacy) { "privacy policy" }
+                "."
             }
         }
         .frame(maxWidth: .rem(48))

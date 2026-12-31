@@ -1,5 +1,8 @@
 ---
 title: A database
+searchTitle: "SQLite and Postgres in a Swift web app"
+published: 2026-12-25
+updated: 2026-12-25
 description: Write SQL with values that can't become code, decode rows into structs and change the schema safely.
 group: server
 order: 3

@@ -9,13 +9,13 @@ public enum ProjectTemplate: String, CaseIterable, Sendable {
         switch self {
         case .landing: "A one-page product site with a feature grid, questions and a privacy page."
         case .blog: "A blog with posts in Markdown, tags, drafts, a feed and an about page."
-        case .docs: "A documentation site with a sidebar and one page per topic."
+        case .docs: "A documentation site in Markdown, with a sidebar and a contents list."
         case .app: "A website for an iPhone or Mac app: home, support and privacy. A placeholder until `AppSite` ships in skerry-apple."
         }
     }
 
     /// The Skerry traits its pages need.
-    var traits: [String] { self == .blog ? ["Content"] : [] }
+    var traits: [String] { self == .blog || self == .docs ? ["Content"] : [] }
 
     /// Template-specific rows for the project README's file table.
     var files: [(String, String)] {
@@ -32,8 +32,9 @@ public enum ProjectTemplate: String, CaseIterable, Sendable {
             ("Pages.swift", "The home page, the post page, the tag page, the about page and the not-found page."),
         ]
         case .docs: [
-            ("Topics.swift", "The documentation, one `Topic` per page, in sidebar order."),
-            ("Pages.swift", "The home page, the topic page with its sidebar, and the not-found page."),
+            ("Content/docs/", "The documentation, one Markdown file per page. The lines at the top set its sidebar group and order."),
+            ("Guides.swift", "What those lines hold, and the sidebar's groups."),
+            ("Pages.swift", "The home page, the documentation page with its sidebar and contents list, and the not-found page."),
         ]
         case .app: [
             ("AppInfo.swift", "The app's name, tagline and App Store link, used by every page."),
@@ -79,6 +80,8 @@ public struct ProjectGenerator: Sendable {
     /// The package name and folder, such as `my-site`.
     public let name: String
     public let template: ProjectTemplate
+    /// The site's name as pages show it: `my-site` becomes `My Site` unless one is given.
+    public let siteName: String
     /// The `.package(…)` line for Skerry in the new `Package.swift`.
     public let dependency: String
     /// What the new `Package.swift` calls Skerry in `.product(name:package:)`: `skerry`, from
@@ -90,8 +93,16 @@ public struct ProjectGenerator: Sendable {
     ///     to the new project when it is nearby, such as `../skerry`, and as an absolute path
     ///     otherwise.
     ///   - destination: the folder the project will be created in.
-    public init(name: String, template: ProjectTemplate, skerry: SkerrySource = .published, destination: URL) throws {
+    ///   - siteName: the name pages show, when it is not the one made from `name`.
+    public init(name: String, template: ProjectTemplate, siteName: String? = nil, skerry: SkerrySource = .published, destination: URL) throws {
         try Self.validate(name: name)
+        if let siteName {
+            // It is written into Swift string literals and quoted Markdown frontmatter as it is.
+            guard !siteName.allSatisfy(\.isWhitespace), !siteName.contains(where: { $0 == "\"" || $0 == "\\" || $0.isNewline }) else {
+                throw ScaffoldError("the site name cannot be empty or hold quotes, backslashes or line breaks")
+            }
+        }
+        self.siteName = siteName ?? Self.siteName(for: name)
         self.name = name
         self.template = template
         switch skerry {
@@ -115,8 +126,7 @@ public struct ProjectGenerator: Sendable {
             .joined()
     }
 
-    /// The site's display name: `my-site` becomes `My Site`.
-    var siteName: String {
+    static func siteName(for name: String) -> String {
         name.split(whereSeparator: { $0 == "-" || $0 == "_" })
             .map { $0.prefix(1).uppercased() + $0.dropFirst() }
             .joined(separator: " ")

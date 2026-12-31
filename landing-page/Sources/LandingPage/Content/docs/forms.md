@@ -1,5 +1,8 @@
 ---
 title: Forms
+searchTitle: "Server-side forms in Swift, with or without JavaScript"
+published: 2026-12-25
+updated: 2026-12-25
 description: Declare a form's fields once and get the HTML, the validation, the errors and the protection against spam.
 group: server
 order: 2

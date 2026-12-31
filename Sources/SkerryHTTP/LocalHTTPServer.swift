@@ -360,6 +360,7 @@ public final class LocalHTTPServer: Sendable {
         case 303: "See Other"
         case 304: "Not Modified"
         case 307: "Temporary Redirect"
+        case 206: "Partial Content"
         case 308: "Permanent Redirect"
         case 400: "Bad Request"
         case 403: "Forbidden"
@@ -367,6 +368,7 @@ public final class LocalHTTPServer: Sendable {
         case 405: "Method Not Allowed"
         case 411: "Length Required"
         case 413: "Content Too Large"
+        case 416: "Range Not Satisfiable"
         case 500: "Internal Server Error"
         default: "Status"
         }

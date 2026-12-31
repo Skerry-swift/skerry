@@ -135,6 +135,7 @@ public struct SiteRenderer<Route: Routable>: Sendable {
             trail = try await breadcrumbTrail(for: route, meta: meta, visitor: visitor)
         }
         let context = RenderContext(currentPath: route?.path, language: site.language, basePath: site.basePath, breadcrumbs: trail, extensions: site.extensions, stage: site.stage, request: request, resolveLink: { [site] in site.resolveLink($0, in: $1) })
+        if let record = meta.image?.record { context.record(record) }
         let canonical: String? = switch meta.canonical {
         case .current: route.map(site.url(for:))
         case .route(let other): site.url(for: other)
@@ -152,7 +153,17 @@ public struct SiteRenderer<Route: Routable>: Sendable {
         let rendered = try await RenderContext.$current.withValue(context) {
             try await "<!DOCTYPE html>" + document.renderAsync()
         }
-        let (html, layoutStylesheet) = context.finishLayout(rendered)
+        var (html, layoutStylesheet) = context.finishLayout(rendered)
+        // The graph is in the head, written before the body said which videos it has.
+        var graph = jsonLD
+        let videos = context.recorded.compactMap { $0 as? VideoListing }
+        if !videos.isEmpty, let route {
+            var builder = JSONLDGraph(site: site, meta: meta, pageURL: site.url(for: route), breadcrumbs: trail ?? [])
+            var seen: Set<String> = []
+            builder.videos = videos.filter { seen.insert($0.path).inserted }
+            graph = builder.build()
+            html = html.replacingOccurrences(of: jsonLD.serialized(), with: graph.serialized())
+        }
         let headMetaProblems = HeadMeta.merged(site: site.meta, page: meta.headMeta).compactMap { tag in
             tag.reservedReason.map { "\(tag.description) cannot be set with HeadMeta; \($0)" }
         }
@@ -173,7 +184,7 @@ public struct SiteRenderer<Route: Routable>: Sendable {
             cacheControl: !storable ? "no-store" : route.map { meta.cachePolicy.headerValue(for: site.rendering(of: $0)) } ?? "no-cache",
             contentModelProblems: context.contentModelProblems + context.remoteImageOrigins.subtracting(site.security.imageOrigins).sorted().map {
                 "an image loads from \($0), which the CSP blocks; allow it with SecurityPolicy.allowImages(from:)"
-            } + JSONLDGraph<Route>.problems(in: jsonLD) + headMetaProblems + MarkupCheck.problems(in: html) + head.problems.map { "\(P.self) \($0)" } + scriptProblems,
+            } + JSONLDGraph<Route>.problems(in: graph) + headMetaProblems + MarkupCheck.problems(in: html) + head.problems.map { "\(P.self) \($0)" } + scriptProblems,
             layoutStylesheet: layoutStylesheet, warnings: warnings, records: context.recorded, preloads: head.preloads,
             responseHeaders: context.responseHeaders, isPersonal: !storable, scripts: context.scripts, scriptWeights: scriptWeights
         )

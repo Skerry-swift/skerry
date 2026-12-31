@@ -8,7 +8,7 @@ struct PrivacyPage: PrerenderedPage {
     var meta: PageMeta {
         PageMeta(
             title: "Privacy",
-            description: "{{SiteName}} sets no cookies, runs no scripts and uses no analytics.",
+            description: "\(siteName) sets no cookies, runs no scripts and uses no analytics.",
             lastModified: Self.updated
         )
         .breadcrumbs()

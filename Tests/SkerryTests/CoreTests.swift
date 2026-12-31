@@ -120,7 +120,7 @@ struct PlumbingTests {
 
     @Test func stagingAllowsCrawlingAndSaysNoindex() {
         let text = Robots<TestRoute>.allowAll.disallow(.missing).blockAICrawlers().render(sitemapURL: "x", stage: .staging)
-        #expect(text.hasSuffix("User-agent: *\nDisallow:\n"))
+        #expect(text.hasSuffix("User-agent: *\nAllow: /\n"))
         #expect(!text.contains("Disallow: /"))
         let headers = SecurityPolicy.strict.pageHeaders(stage: .staging, target: .server)
         #expect(headers.contains { $0 == ("X-Robots-Tag", "noindex") })

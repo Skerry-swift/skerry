@@ -8,13 +8,13 @@ struct SiteChrome: SiteLayout {
             Stack(.horizontal, alignment: .center, spacing: 16) {
                 Link(to: .home) {
                     Img(decorative: .faviconSvg, width: 28, height: 28, loading: .eager)
-                    span { "{{SiteName}} docs" }
+                    span { "\(siteName) docs" }
                 }
                 .attributes(.class("brand"))
                 Spacer()
                 Nav(label: "Main") {
                     ul(.class("nav-links")) {
-                        li { Link(to: .topic(slug: Topic.all[0].slug)) { "Get started" } }
+                        li { Link(to: .topic(slug: "install")) { "Get started" } }
                     }
                 }
             }
@@ -25,23 +25,9 @@ struct SiteChrome: SiteLayout {
 
     var pageFooter: some HTML {
         footer(.class("site-footer")) {
-            p { "© 2026 {{SiteName}}" }
+            p { "© 2026 \(siteName)" }
                 .frame(maxWidth: .rem(72))
                 .padding(.horizontal)
         }
-    }
-}
-
-/// Every topic, in order, with the current one marked by `aria-current` automatically.
-struct Sidebar: HTML, Sendable {
-    var body: some HTML {
-        Nav(label: "Documentation") {
-            ol(.class("sidebar")) {
-                for topic in Topic.all {
-                    li { Link(to: .topic(slug: topic.slug)) { topic.title } }
-                }
-            }
-        }
-        .frame(minWidth: .rem(12))
     }
 }

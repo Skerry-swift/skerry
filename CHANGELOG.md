@@ -2,6 +2,24 @@
 
 Skerry follows [semantic versioning](https://semver.org). Before 1.0, a minor version (0.2.0) may change the API and break a site; a patch (0.1.1) does not. New sites ask for patches only, so moving to a new minor version is always your choice.
 
+## Unreleased
+
+- Indexable images, which all with alt text are unless `indexable: false`, are served at permanent `/media/` addresses and listed in the sitemap.
+- `Video`, with required title, description, thumbnail and captions, listed in the sitemap and JSON-LD.
+- A `robots.txt` with nothing to disallow says `Allow: /`.
+- A production build warns when the site's address is still an example domain.
+- The `docs` template is written in Markdown, with a grouped sidebar that folds away on a phone, a list of the headings on each page, previous and next links and a date.
+- The `blog` template takes a cover picture for a post, also used in link previews, and shows the newest post large.
+- Headers in every template mark the current page.
+- The `landing` template has a fuller home title and describes its questions as structured data.
+- `Image` takes `sources:` for a different image in dark mode or in a narrow window, resized like the first.
+- A social image can come from `Assets/`: `PageMeta(image: SocialImage(.hero, alt: …))`.
+- `Img` takes attributes, such as `.attributes(.class("logo"))`, and so does `Image`.
+- `Picture` shows a different file in dark mode or in a narrow window, and the browser downloads only the one it shows.
+- `skerry new --name "My Site"` sets the site's name, and new sites keep it in one place.
+- A failed `skerry build` or `dev` shows the compiler's errors without its command lines.
+- New projects' README and the CI example say how to publish on GitHub Pages.
+
 ## 0.2.1 (2026-12-25)
 
 Still a public preview: nobody outside the project has reviewed its security, so don't run a production site on it yet.

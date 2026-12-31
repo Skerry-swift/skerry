@@ -1,5 +1,8 @@
 ---
 title: Routes and links
+searchTitle: "Typed routes and links the Swift compiler checks"
+published: 2026-12-25
+updated: 2026-12-25
 description: Name every URL once in routes.manifest, link to pages by name, and keep old addresses working.
 group: pages
 order: 2
