@@ -208,6 +208,23 @@ struct LayoutTests {
         }
     }
 
+    @Test(arguments: [
+        #"<p onclick="x()">t</p>"#,
+        #"<svg OnLoad=x()></svg>"#,
+        #"<a href="javascript:x()">t</a>"#,
+        "<a href=\" \u{1}Java\tScript:x()\">t</a>",
+        #"<form action="javascript:x()"></form>"#,
+    ])
+    func inlineScriptsAreProblems(html: String) {
+        let problems = MarkupCheck.problems(in: html)
+        #expect(problems.count == 1 && problems[0].contains("script-src"), "\(problems)")
+    }
+
+    @Test func linksAndTextThatOnlyMentionScriptAreFine() {
+        let html = #"<a href="/javascript:-guide">javascript: URLs</a><p data-onclick="x" title="onclick=">onclick="x"</p><a href="/on">on</a>"#
+        #expect(MarkupCheck.problems(in: html) == [])
+    }
+
     @Test func scannerSkipsCommentsScriptsAndQuotedValues() {
         let html = #"<!-- <p style="x"> --><script type="application/ld+json">{"a":"<b style=1>"}</script><a title="style=&quot;x&quot;" href="/">ok</a><img alt='a > b' style=width:1px>"#
         #expect(MarkupCheck.problems(in: html) == [
