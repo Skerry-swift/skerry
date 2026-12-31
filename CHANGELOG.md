@@ -4,6 +4,7 @@ Skerry follows [semantic versioning](https://semver.org). Before 1.0, a minor ve
 
 ## Unreleased
 
+- `try site.processStylesheets()` runs your stylesheets through [lightningcss](https://lightningcss.dev), which you install: newer syntax such as nesting is rewritten for older browsers, and the result is minified.
 - The build fails on inline event handlers, such as `onclick`, and on `javascript:` URLs. The Content-Security-Policy already blocked them in browsers, so they never ran.
 - `SkerryTesting` checks a page's accessibility without a browser: `expectAccessible(html)` fails on controls without names, repeated ids, references to missing ids and a page without exactly one `<main>`.
 - `Announce` makes a live region that screen readers speak.
