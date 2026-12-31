@@ -154,7 +154,7 @@ public struct SiteRenderer<Route: Routable>: Sendable {
             try await "<!DOCTYPE html>" + document.renderAsync()
         }
         if site.viewTransitions { context.recordLayout([.viewTransitions], warnings: []) }
-        var (html, layoutStylesheet) = context.finishLayout(rendered)
+        var (html, layoutStylesheet) = context.finishLayout(rendered, tool: site.cssTool)
         // The graph is in the head, written before the body said which videos it has.
         var graph = jsonLD
         let videos = context.recorded.compactMap { $0 as? VideoListing }

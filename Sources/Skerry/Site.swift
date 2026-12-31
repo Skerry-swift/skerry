@@ -74,6 +74,8 @@ public struct Site<Route: Routable>: Sendable {
     /// Fades from one page to the next in browsers with cross-document view transitions,
     /// unless the reader asks for less motion. `.transitionName(_:)` carries an element over.
     public var viewTransitions = false
+    /// Set by ``processStylesheets(with:)``, for the styles pages generate.
+    var cssTool: LightningCSS?
     /// When the server may reuse on-demand pages that don't call `context.cache.set`, by route.
     public var cacheRules: @Sendable (Route) -> CacheRule? = { _ in nil }
     /// Where reused pages are kept; this process's memory by default.
