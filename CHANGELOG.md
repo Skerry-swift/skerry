@@ -4,6 +4,7 @@ Skerry follows [semantic versioning](https://semver.org). Before 1.0, a minor ve
 
 ## Unreleased
 
+- `Style` writes a CSS class from Swift, with `RawCSS` for anything it has no call for, and `.style(_:)` applies it. The rules go in the page's stylesheet, not in `style` attributes.
 - `Popover` and `PopoverButton`, a floating panel that needs no script.
 - `site.viewTransitions = true` fades between pages in browsers that support it, and `.transitionName(_:)` carries an element from one page to the next.
 - `site.speculation = Speculation(…)` has browsers fetch or render pages before the reader opens them.

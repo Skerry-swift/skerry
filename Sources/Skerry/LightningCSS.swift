@@ -25,7 +25,7 @@ public struct LightningCSS: Sendable {
     }
 
     /// `css` rewritten for the targets and minified. `name` is the file in error messages.
-    func transform(_ css: Data, name: String) throws -> Data {
+    func transform(_ css: Data, name: String, as label: String? = nil) throws -> Data {
         guard let tool = find() else {
             throw SiteBuildError(["lightningcss is not on PATH; install it (the lightningcss-cli package) or pass LightningCSS(executable:)"])
         }
@@ -46,7 +46,7 @@ public struct LightningCSS: Sendable {
         let message = errors.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         guard process.terminationStatus == 0 else {
-            throw SiteBuildError(["lightningcss failed on Public/\(name): " + String(decoding: message, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)])
+            throw SiteBuildError(["lightningcss failed on \(label ?? "Public/" + name): " + String(decoding: message, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)])
         }
         return try Data(contentsOf: folder.appending(path: "out.css"))
     }
@@ -58,8 +58,10 @@ extension Site {
     ///
     ///     try site.processStylesheets()
     ///
-    /// The stylesheets Skerry generates are left as they are, and `@import` is not bundled.
+    /// Generated stylesheets that hold a ``Style`` go through it too, as pages render; those
+    /// with only layout classes are left as they are. `@import` is not bundled.
     public mutating func processStylesheets(with tool: LightningCSS = LightningCSS()) throws {
+        cssTool = tool
         for (index, original) in stylesheets.enumerated() {
             let processed = PublicAsset(source: original.source, contents: try tool.transform(try original.data(), name: original.source))
             stylesheets[index] = processed
