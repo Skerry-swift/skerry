@@ -30,7 +30,21 @@ Needs the Swift 6.4.1 toolchain from swift.org, its Embedded Wasm SDK and `wasm-
 cd Gate && pnpm install && ./run.py
 ```
 
-Mount time is not measured yet, so the phase 5 gate is **not met**.
+## Mount time (ms, 30 cold runs each, Apple M5 on AC power, Chrome 159, 2026-12-31)
+
+| What | Median | p90 | Longest animation frame |
+| --- | ---: | ---: | ---: |
+| Skerry island | 17.7 | 38.7 | 203 |
+| Plain JavaScript | 8.2 | 13.6 | 169 |
+| Preact 11.3.0 | 14.4 | 24.5 | 190 |
+
+Each run is a new headless Chrome over localhost, so this is compile and run time, not network
+time. Each variant had 30 long animation frames in 30 runs, so the longest frame is mostly page
+startup, which plain JavaScript pays too.
+
+Both halves of the phase 5 gate are now measured. The Skerry counter is 5.9 times the size of
+the Preact one and about 3 ms slower to mount at the median (14 ms at p90). DESIGN.md sets no
+pass mark, so whether that is good enough is still to be decided.
 
 ## Deviations from DESIGN.md
 
