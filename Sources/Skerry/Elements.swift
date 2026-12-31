@@ -344,3 +344,28 @@ extension Calendar {
         return calendar
     }()
 }
+
+/// How urgently a screen reader speaks a change in an ``Announce``.
+public enum Politeness: Sendable {
+    /// When the reader next pauses.
+    case polite
+    /// At once, interrupting. For errors that cannot wait.
+    case assertive
+}
+
+/// A live region: a screen reader speaks what a script or a live update puts inside it.
+public struct Announce<Content: HTML>: HTML {
+    let politeness: Politeness
+    let content: Content
+
+    public init(_ politeness: Politeness = .polite, @HTMLBuilder content: () -> Content) {
+        self.politeness = politeness
+        self.content = content()
+    }
+
+    public var body: some HTML {
+        div(.custom(name: "role", value: politeness == .polite ? "status" : "alert")) { content }
+    }
+}
+
+extension Announce: Sendable where Content: Sendable {}
