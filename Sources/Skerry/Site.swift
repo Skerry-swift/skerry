@@ -69,6 +69,11 @@ public struct Site<Route: Routable>: Sendable {
     public var security: SecurityPolicy
     public var budgets: Budgets<Route>
     public var staticHeaders: StaticHeaders
+    /// Pages the browser should fetch or render ahead; none by default. See ``Speculation``.
+    public var speculation: Speculation<Route>?
+    /// Fades from one page to the next in browsers with cross-document view transitions,
+    /// unless the reader asks for less motion. `.transitionName(_:)` carries an element over.
+    public var viewTransitions = false
     /// When the server may reuse on-demand pages that don't call `context.cache.set`, by route.
     public var cacheRules: @Sendable (Route) -> CacheRule? = { _ in nil }
     /// Where reused pages are kept; this process's memory by default.

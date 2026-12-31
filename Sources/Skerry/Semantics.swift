@@ -192,3 +192,56 @@ public struct DialogButton<Content: HTML>: HTML {
 }
 
 extension DialogButton: Sendable where Content: Sendable {}
+
+// MARK: - Popovers
+
+/// A panel that floats above the page without blocking it, opened by a ``PopoverButton`` with
+/// the same id. It closes on Esc, on a click outside it and with its own button, all without
+/// script. Use ``Dialog`` when the reader must answer before going on.
+public struct Popover<Content: HTML>: HTML {
+    let id: Fragment
+    let title: String
+    let closeLabel: String
+    let content: Content
+
+    public init(_ id: Fragment, title: String, closeLabel: String = "Close", @HTMLBuilder content: () -> Content) {
+        precondition(!title.trimmingCharacters(in: .whitespaces).isEmpty, "Popover needs a title")
+        self.id = id
+        self.title = title
+        self.closeLabel = closeLabel
+        self.content = content()
+    }
+
+    public var body: some HTML<HTMLTag.div> {
+        let titleID = id.id + "-title"
+        Elementary.div(
+            .id(id.id), .custom(name: "popover", value: "auto"), .custom(name: "role", value: "dialog"),
+            .custom(name: "aria-labelledby", value: titleID)
+        ) {
+            Elementary.h2(.id(titleID)) { title }
+            content
+            Elementary.button(.type(.button), .custom(name: "popovertarget", value: id.id), .custom(name: "popovertargetaction", value: "hide")) {
+                closeLabel
+            }
+        }
+    }
+}
+
+extension Popover: Sendable where Content: Sendable {}
+
+/// A button that shows and hides the ``Popover`` with the same id.
+public struct PopoverButton<Content: HTML>: HTML {
+    let id: Fragment
+    let content: Content
+
+    public init(opens id: Fragment, @HTMLBuilder content: () -> Content) {
+        self.id = id
+        self.content = content()
+    }
+
+    public var body: some HTML<HTMLTag.button> {
+        Elementary.button(.type(.button), .custom(name: "popovertarget", value: id.id)) { content }
+    }
+}
+
+extension PopoverButton: Sendable where Content: Sendable {}

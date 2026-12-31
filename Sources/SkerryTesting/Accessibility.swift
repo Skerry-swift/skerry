@@ -18,7 +18,7 @@ public func accessibilityProblems(in html: String) -> [String] {
     }
 
     for element in elements {
-        for attribute in ["aria-labelledby", "aria-describedby", "aria-controls", "commandfor", "for"] {
+        for attribute in ["aria-labelledby", "aria-describedby", "aria-controls", "commandfor", "popovertarget", "for"] {
             guard attribute != "for" || element.name == "label", let value = element.attributes[attribute] else { continue }
             for id in value.split(whereSeparator: \.isWhitespace) where ids[String(id)] == nil {
                 problems.append("<\(element.name) \(attribute)=\"\(value)\"> points at an id the page does not have: \(id)")
