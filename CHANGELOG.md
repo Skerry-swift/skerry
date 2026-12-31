@@ -4,6 +4,8 @@ Skerry follows [semantic versioning](https://semver.org). Before 1.0, a minor ve
 
 ## Unreleased
 
+- `SkerryTesting` checks a page's accessibility without a browser: `expectAccessible(html)` fails on controls without names, repeated ids, references to missing ids and a page without exactly one `<main>`.
+- `Announce` makes a live region that screen readers speak.
 - Every template scrolls smoothly to a linked heading, unless the reader asks for less motion.
 - Indexable images, which all with alt text are unless `indexable: false`, are served at permanent `/media/` addresses and listed in the sitemap.
 - `Video`, with required title, description, thumbnail and captions, listed in the sitemap and JSON-LD.

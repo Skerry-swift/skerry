@@ -48,6 +48,12 @@ struct SampleRouteTests {
         #expect(Set(check.onDemand) == ["/search/?q=swift", "/search/?q=security", "/search/", "/subscribe/", "/readers/"])
     }
 
+    @Test func everyRouteIsAccessible() async throws {
+        for (path, html) in try await checkEveryRoute(site).html.sorted(by: { $0.key < $1.key }) {
+            #expect(accessibilityProblems(in: html) == [], "\(path)")
+        }
+    }
+
     @Test func fragmentLinkLandsOnAHeading() async throws {
         let home = try await render(Route.home, in: site)
         #expect(home.contains(#"<a href="/posts/typed-routes/#link-checking">How links are checked</a>"#))
