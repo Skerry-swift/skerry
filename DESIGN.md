@@ -817,11 +817,12 @@ The web-API surface should be reachable through three layers: raw `JSObject`, ge
 
 ## CSS strategy
 
-CSS stays real CSS: a typed Swift CSS DSL adds the least value of any layer here, so styles are authored as CSS and processed by native tools.
+CSS stays real CSS: a Swift DSL covering all of CSS adds the least value of any layer here, so styles are authored as CSS and processed by native tools. A small set of Swift calls, with raw CSS beside them, covers styles that belong with a component.
 
 - **Authoring.** Plain CSS next to components, with scoping done by the framework (a generated attribute and rewritten selectors, as Astro does).
-- **Processing.** Shell out to the lightningcss binary for nesting, prefixes and minification.
-- **Typed tokens (optional).** coenttb/swift-css-types, BinaryBirds/swift-css or PointFreeHTML are candidates for design tokens or styles generated from Swift data; their APIs and maintenance are unverified.
+- **Styles from Swift.** `Style("card") { Padding(.rem(1)); RawCSS("&:hover { color: red }") }`, applied with `.style(card)`, is a named class in the generated stylesheet, never a `style` attribute. Typed calls cover common declarations (padding, margin, gap, corner radius, border, colors, font size and weight); `RawCSS` covers everything else, so the typed set does not have to grow to match CSS. `RawCSS` takes only text written in the source, and unbalanced braces, comments or quotes are rejected, so it cannot spill out of its rule. The rules sit in `@layer skerry.styles`, above the layout classes and below the site's own CSS. Two different styles with one name on a page fail the build, and styles on one element apply in name order, not the order they are chained.
+- **Processing.** Shell out to the lightningcss binary for nesting, prefixes and minification. Styles from Swift go through it too when the site processes its stylesheets; without that, raw CSS is sent as written.
+- **Design tokens (later).** Styles take lengths, hex colors and custom property names; typed tokens are not designed yet.
 
 **Native cascade tools.** Framework CSS sits in a low-priority `@layer` ([MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@layer)), so author CSS always wins without specificity fights. Components respond to their own width through container queries ([MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Containment/Container_queries)), which the layout primitives use. Scoping uses native `@scope` ([MDN](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@scope); on by default in Firefox 146) once the browser floor includes it, and the generated-attribute rewriting from `css_scoping.rs` below it.
 
